@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
 !define MUI_UNICON "..\..\assets\RuneterraVault.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "安装 RuneterraVault"
-!define MUI_WELCOMEPAGE_TEXT "符文藏馆 RuneterraVault (${VERSION}) — 英雄联盟数据提取与语音转写桌面工作台。$\r$\n$\r$\n安装程序将部署自包含运行环境，个人配置与转写缓存独立保存在本地应用数据目录。"
+!define MUI_WELCOMEPAGE_TEXT "符文藏馆 RuneterraVault (${VERSION}) — 英雄联盟数据提取与语音转文字桌面工作台。$\r$\n$\r$\n安装程序将部署自包含运行环境，个人配置与语音备注独立保存在本地应用数据目录。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY

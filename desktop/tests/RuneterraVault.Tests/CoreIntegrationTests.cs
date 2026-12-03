@@ -8,7 +8,7 @@ namespace RuneterraVault.Tests;
 public class CoreIntegrationTests
 {
     private readonly ITestOutputHelper _out;
-    private const string TestDataRoot = @"C:\Users\Nelson\.gemini\antigravity\brain\5d0ee50b-e13c-461d-874a-4cd323fb8c3a\scratch\lol-testdata\Game\DATA";
+    private const string TestDataRoot = @"D:\RuneterraVault_TestCache\lol-testdata\Game\DATA";
 
     public CoreIntegrationTests(ITestOutputHelper output) => _out = output;
 
@@ -138,6 +138,168 @@ public class CoreIntegrationTests
         finally
         {
             if (Directory.Exists(tmpOut)) Directory.Delete(tmpOut, true);
+        }
+    }
+
+    [Fact]
+    public void Submesh_Materials_Skeleton_Animation_And_AnimatedGlb_Work()
+    {
+        var settings = new AppSettingsStore();
+        var names = new HashTableService(settings, new VaultApiClient(settings)).LoadBestAvailable();
+        var champs = ChampionCatalogService.DiscoverChampions(TestDataRoot);
+
+        // Verify Ahri per-submesh textures, hidden submeshes, skeleton, animation & GLB
+        var ahri = champs.First(c => c.Alias.Equals("Ahri", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("九尾妖狐", ahri.ChineseName);
+        var skins = ChampionCatalogService.LoadChampionSkins(ahri, names);
+        var skin0 = skins.First(s => s.SkinIndex == 0);
+
+        Assert.Contains("Body_Proxy", skin0.InitialHiddenSubmeshes ?? new HashSet<string>());
+        Assert.NotNull(skin0.SubmeshTextures);
+        Assert.True(skin0.SubmeshTextures!.TryGetValue("Body", out var bodyTex) && bodyTex.Contains("ahri_base_tx_cm", StringComparison.OrdinalIgnoreCase));
+        Assert.True(skin0.SubmeshTextures.TryGetValue("Tails", out var tailsTex) && tailsTex.Contains("ahri_base_tails_tx_cm", StringComparison.OrdinalIgnoreCase));
+        Assert.NotEqual(bodyTex, tailsTex);
+        Assert.NotEmpty(skin0.AnimationPaths ?? Array.Empty<string>());
+
+        using var wad = ReadOnlyWadArchive.Open(ahri.BaseWadPath);
+        Assert.True(wad.TryGetBytesByPath(skin0.SimpleSkinPath!, out var sknBytes));
+        Assert.True(wad.TryGetBytesByPath(skin0.SkeletonPath!, out var sklBytes));
+        var model = ModelService.Decode(sknBytes, "skn");
+        var rig = RigSkeleton.Parse(sklBytes, "Ahri_Base");
+        Assert.True(rig.Joints.Count > 20);
+
+        IAnimationEvaluator? idleClip = null;
+        foreach (var ap in skin0.AnimationPaths!.Take(10))
+        {
+            if (wad.TryGetBytesByPath(ap, out var aBytes))
+            {
+                try
+                {
+                    idleClip = AnimationLoader.Parse(aBytes, Path.GetFileNameWithoutExtension(ap), ap);
+                    if (idleClip.Duration > 0.2f && idleClip.TrackCount > 5) break;
+                }
+                catch { }
+            }
+        }
+        Assert.NotNull(idleClip);
+        var poseBind = ModelService.EvaluateSkinPose(model, rig, null, 0f);
+        var poseAnim = ModelService.EvaluateSkinPose(model, rig, idleClip, idleClip!.Duration * 0.4f);
+        Assert.Equal(rig.Joints.Count, poseAnim.JointWorldPositions.Length);
+        Assert.NotEmpty(poseAnim.BoneSegments);
+
+        // Ensure animated vertices are finite, reasonable bounds, and moved cleanly
+        float minYBind = float.MaxValue, maxYBind = float.MinValue;
+        float minYAnim = float.MaxValue, maxYAnim = float.MinValue;
+        float deltaSum = 0f;
+        for (int i = 0; i < poseBind.Parts[0].VertexCount; i++)
+        {
+            float by = poseBind.Parts[0].Positions[i * 3 + 1];
+            float ay = poseAnim.Parts[0].Positions[i * 3 + 1];
+            Assert.False(float.IsNaN(ay));
+            minYBind = MathF.Min(minYBind, by); maxYBind = MathF.Max(maxYBind, by);
+            minYAnim = MathF.Min(minYAnim, ay); maxYAnim = MathF.Max(maxYAnim, ay);
+            deltaSum += MathF.Abs(ay - by);
+        }
+        _out.WriteLine($"Ahri Rig={rig.Joints.Count} joints, Anim={idleClip.Name} ({idleClip.Duration:F2}s @ {idleClip.Fps:F0}fps, {idleClip.TrackCount} tracks), BindY=[{minYBind:F1},{maxYBind:F1}], AnimY=[{minYAnim:F1},{maxYAnim:F1}], avgDeltaY={deltaSum / poseBind.Parts[0].VertexCount:F2}");
+        Assert.InRange(maxYAnim - minYAnim, (maxYBind - minYBind) * 0.4f, (maxYBind - minYBind) * 2.2f);
+        Assert.True(deltaSum > 0.1f);
+
+        // Verify Viego Skin4 resolves weapon + body + wraith distinct textures + hides Recall/Wraith
+        var viego = champs.First(c => c.Alias.Equals("Viego", StringComparison.OrdinalIgnoreCase));
+        var vSkin4 = ChampionCatalogService.LoadChampionSkins(viego, names).First(s => s.SkinIndex == 4);
+        Assert.Contains("Recall", vSkin4.InitialHiddenSubmeshes ?? new HashSet<string>());
+        Assert.True(vSkin4.SubmeshTextures!.TryGetValue("Sword", out var swordTex) && swordTex.Contains("weapon", StringComparison.OrdinalIgnoreCase));
+
+        // Verify rigged animated multi-material GLB output
+        var subTexPngs = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (sm, tp) in skin0.SubmeshTextures)
+        {
+            if (wad.TryGetBytesByPath(tp, out var tb))
+            {
+                var dec = TextureService.Decode(tb, Path.GetExtension(tp));
+                subTexPngs[sm] = PngWriter.EncodeRgbaToPngBytes(dec.Width, dec.Height, dec.Rgba);
+            }
+        }
+        var tmpGlb = Path.Combine(Path.GetTempPath(), $"rv-rig-{Guid.NewGuid():N}.glb");
+        try
+        {
+            ModelService.ExportGlb(model, tmpGlb, null, subTexPngs, rig, new[] { (idleClip.Name, idleClip) }, skin0.InitialHiddenSubmeshes);
+            var bytes = File.ReadAllBytes(tmpGlb);
+            Assert.True(bytes.Length > 50000);
+            uint jsonLen = BitConverter.ToUInt32(bytes, 12);
+            var json = System.Text.Encoding.UTF8.GetString(bytes, 20, (int)jsonLen);
+            Assert.Contains("\"skins\"", json);
+            Assert.Contains("\"animations\"", json);
+            Assert.Contains("\"materials\"", json);
+            _out.WriteLine($"Exported rigged animated GLB: {bytes.Length:N0} bytes");
+        }
+        finally
+        {
+            if (File.Exists(tmpGlb)) File.Delete(tmpGlb);
+        }
+    }
+
+    [Fact]
+    public void LeagueClientPlugins_Provide_Localization_And_GameData()
+    {
+        var (_, pluginsDir) = WadScanner.ResolveInstallDirectories(@"D:\RuneterraVault_TestCache\lol-testdata\LeagueClient\Plugins");
+        Assert.False(string.IsNullOrEmpty(pluginsDir));
+
+        using var lcu = new LeagueClientDataService(pluginsDir!);
+        Assert.True(lcu.HasData);
+
+        var items = lcu.LoadCategory("items");
+        var perks = lcu.LoadCategory("perks");
+        var spells = lcu.LoadCategory("spells");
+        var wards = lcu.LoadCategory("wards");
+        var boots = items.FirstOrDefault(i => i.Id == "1001");
+        Assert.NotNull(boots);
+        Assert.Equal("鞋子", boots!.Name);
+        Assert.NotEmpty(perks);
+        Assert.NotEmpty(spells);
+        Assert.NotEmpty(wards);
+
+        var iconBytes = lcu.TryReadGameDataAsset(boots.IconAssetPath, out var resolvedPath);
+        Assert.NotNull(iconBytes);
+        Assert.True(iconBytes!.Length > 500);
+        _out.WriteLine($"LCU items={items.Count}, perks={perks.Count}, spells={spells.Count}, wards={wards.Count}, bootsIcon={resolvedPath} ({iconBytes.Length} B)");
+    }
+
+    [Fact]
+    public void AudioNoteStore_Isolates_Notes_By_Holos_Account()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"rv-notes-{Guid.NewGuid():N}");
+        try
+        {
+            var settings = new AppSettingsStore(tmpDir);
+            var api = new VaultApiClient(settings);
+            var auth = new HolosAuthService(settings, api);
+            var store = new AudioNoteStore(settings, auth, api);
+
+            // Guest account note
+            store.UpsertLocal("Ahri", "Skin 0", "zh_CN", "Play_vo_Ahri_Move", 12345u, "访客备注内容", "manual");
+            Assert.Single(store.ListOrdered());
+
+            // Simulate signed-in Account A
+            settings.Current.HolosAccessToken = "tok-a";
+            settings.Current.HolosSub = "user-a-001";
+            var recA = store.UpsertLocal("Ahri", "Skin 0", "zh_CN", "Play_vo_Ahri_Move", 12345u, "账号A转文字备注", "whisper");
+            Assert.Equal("ahri_zh_cn_12345", recA.Id);
+            Assert.Equal("账号A转文字备注", store.LoadAll()["ahri_zh_cn_12345"].Note);
+
+            // Simulate signed-in Account B -> must not leak Account A's notes
+            settings.Current.HolosAccessToken = "tok-b";
+            settings.Current.HolosSub = "user-b-002";
+            Assert.Empty(store.ListOrdered());
+
+            // Switch back to Account A -> note persists
+            settings.Current.HolosSub = "user-a-001";
+            Assert.Single(store.ListOrdered());
+            Assert.Equal("账号A转文字备注", store.ListOrdered()[0].Note);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
         }
     }
 }

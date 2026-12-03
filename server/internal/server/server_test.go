@@ -150,4 +150,30 @@ func TestAuthenticatedTranscriptsAndPresets(t *testing.T) {
 	if srv.maintenance.Load() != "测试公告" {
 		t.Fatalf("maintenance not updated: %v", srv.maintenance.Load())
 	}
+
+	// Authenticated per-account voice notes batch upsert, filter, and delete
+	notesPayload := `{"items":[{"id":"ahri_zh_cn_1181676615","champion":"Ahri","skin":"Skin 0","locale":"zh_CN","eventName":"Play_vo_Ahri_Move3D","wemId":"1181676615","note":"狐狸出场台词备注","source":"whisper"}]}`
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/lol/notes", bytes.NewBufferString(notesPayload))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("狐狸出场台词备注")) {
+		t.Fatalf("put notes failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/lol/notes?champion=Ahri", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("1181676615")) {
+		t.Fatalf("list notes failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/lol/notes/ahri_zh_cn_1181676615", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete note failed: %d %s", rec.Code, rec.Body.String())
+	}
 }

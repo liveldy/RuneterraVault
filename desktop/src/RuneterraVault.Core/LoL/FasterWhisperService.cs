@@ -150,7 +150,7 @@ public sealed class FasterWhisperService : IAsyncDisposable
             }, ct).ConfigureAwait(false);
 
             if (!res.Ok)
-                throw new InvalidOperationException($"faster-whisper 转写失败: {res.Error}");
+                throw new InvalidOperationException($"faster-whisper 转文字失败: {res.Error}");
             return res;
         }
         finally

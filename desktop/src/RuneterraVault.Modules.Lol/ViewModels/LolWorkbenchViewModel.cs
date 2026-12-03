@@ -11,8 +11,22 @@ using NAudio.Wave;
 using RuneterraVault.Core.LoL;
 using RuneterraVault.Core.Modular;
 using RuneterraVault.Core.Services;
+using RuneterraVault.Modules.Lol.Controls;
 
 namespace RuneterraVault.Modules.Lol.ViewModels;
+
+public sealed record SkinScenePayload(
+    bool IsWadPreview,
+    DecodedModel? Model,
+    DecodedTexture? DefaultTexture,
+    IReadOnlyDictionary<string, DecodedTexture>? SubmeshTextures,
+    IReadOnlyDictionary<string, string>? SubmeshTexturePaths,
+    IReadOnlySet<string>? InitialHiddenSubmeshes,
+    RigSkeleton? Rig,
+    IReadOnlyList<TextureChoice>? AvailableTextures,
+    Func<string, DecodedTexture?>? TextureLoader,
+    IReadOnlyList<AnimationChoice>? AnimationChoices,
+    Func<string, IAnimationEvaluator?>? AnimationLoader);
 
 public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposable
 {
@@ -20,11 +34,16 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     private readonly HashTableService _hashService;
     private readonly FasterWhisperService _whisper;
     private NameTable _names = NameTable.Empty;
+    private LeagueClientDataService? _clientData;
+    private Dictionary<string, ClientChampionLocalization> _clientLoc = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<WadEntryItem> _currentWadAllEntries = new();
+    private readonly List<VoiceLineRowVm> _allVoiceLines = new();
+    private readonly List<EncyclopediaRowVm> _allEncyclopediaRows = new();
+
     private IWavePlayer? _waveOut;
     private AudioFileReader? _audioReader;
     private CancellationTokenSource? _opCts;
-    private readonly List<WadEntryItem> _currentWadAllEntries = new();
-    private readonly List<VoiceLineRowVm> _allVoiceLines = new();
+    private readonly Action _authChangedHandler;
 
     public LolWorkbenchViewModel(VaultShellContext shell)
     {
@@ -41,16 +60,24 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             : shell.Settings.Current.LastExportDirectory;
         _selectedWhisperModel = shell.Settings.Current.WhisperModel;
         _selectedWhisperDevice = shell.Settings.Current.WhisperDevice;
+
+        foreach (var cat in LeagueClientDataService.EncyclopediaCategories)
+            EncyclopediaCategories.Add(new EncyclopediaCategoryTab(cat.Key, cat.Label));
+        _selectedEncyclopediaCategory = EncyclopediaCategories.FirstOrDefault();
+
+        _authChangedHandler = () => Application.Current.Dispatcher.BeginInvoke(() => _ = OnAuthAccountChangedAsync());
+        _shell.AuthService.AuthStateChanged += _authChangedHandler;
     }
 
-    public event Action<DecodedModel?, DecodedTexture?>? PreviewModelUpdated;
+    public event Action<SkinScenePayload>? SkinSceneUpdated;
 
-    // Navigation inside LoL module (0: Catalog, 1: Voice & Whisper, 2: WAD Explorer, 3: Batch Export)
+    // 0: 英雄与实体目录, 1: 语音与转文字, 2: 资源百科 (Plugins), 3: WAD 档案浏览器, 4: 导出设置与日志
     [ObservableProperty] private int _activeTabIndex;
 
     // Common Source & Hash State
     [ObservableProperty] private string _gameDataPath;
-    [ObservableProperty] private bool _includeClientPlugins;
+    [ObservableProperty] private bool _includeClientPlugins = true;
+    [ObservableProperty] private string _sourceDetectionStatus = "待扫描数据源";
     [ObservableProperty] private string _hashStatus = "未加载哈希表";
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string _busyMessage = "";
@@ -65,9 +92,10 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private ChampionSkinNode? _selectedSkin;
     [ObservableProperty] private ImageSource? _catalogSkinTexture;
     [ObservableProperty] private string _catalogSkinSummary = "";
+    [ObservableProperty] private string _catalogChampionBio = "";
     [ObservableProperty] private string _catalogBinText = "";
 
-    // Voice & Whisper Studio
+    // Voice & Speech-to-Text + Account Notes
     public ObservableCollection<string> VoiceLocales { get; } = new() { "zh_CN", "en_US" };
     public ObservableCollection<string> SemanticGroups { get; } = new()
         { "全部", "Ability", "Attack", "Move", "Interaction", "Joke", "Taunt", "Recall", "Death", "Kill", "Other", "Unmapped" };
@@ -86,6 +114,19 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _nowPlayingLabel = "未在播放";
     [ObservableProperty] private AudioOutputFormat _voiceExportFormat = AudioOutputFormat.Mp3;
 
+    // LeagueClient Plugins Encyclopedia
+    public ObservableCollection<EncyclopediaCategoryTab> EncyclopediaCategories { get; } = new();
+    public ObservableCollection<EncyclopediaRowVm> FilteredEncyclopediaItems { get; } = new();
+    [ObservableProperty] private EncyclopediaCategoryTab? _selectedEncyclopediaCategory;
+    [ObservableProperty] private string _encyclopediaSearch = "";
+    [ObservableProperty] private EncyclopediaRowVm? _selectedEncyclopediaItem;
+    [ObservableProperty] private string _encyclopediaSummary = "扫描后可浏览 LeagueClient\\Plugins 内的全量装备、符文、召唤师技能、守卫、头像、云顶与地图数据";
+    [ObservableProperty] private ImageSource? _encyclopediaPreviewIcon;
+    [ObservableProperty] private string _encyclopediaDetailTitle = "";
+    [ObservableProperty] private string _encyclopediaDetailSubTitle = "";
+    [ObservableProperty] private string _encyclopediaDetailDesc = "";
+    [ObservableProperty] private string _encyclopediaDetailJson = "";
+
     // WAD Explorer
     private readonly List<WadNodeRow> _allWads = new();
     public ObservableCollection<WadNodeRow> Wads { get; } = new();
@@ -102,7 +143,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private bool _showWadModelPreview;
     [ObservableProperty] private bool _showWadTextPreview = true;
     public ObservableCollection<string> ExtensionFilters { get; } = new()
-        { "全部", "tex", "dds", "skn", "skl", "bin", "bnk", "wpk", "json", "txt" };
+        { "全部", "tex", "dds", "skn", "skl", "anm", "bin", "bnk", "wpk", "json", "png", "jpg", "txt" };
 
     // Batch Export & Presets
     [ObservableProperty] private string _exportOutputDir;
@@ -134,6 +175,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     partial void OnWadSearchTextChanged(string value) => RefreshWadFilterView();
     partial void OnEntrySearchTextChanged(string value) => ApplyWadEntryFilter();
     partial void OnEntryExtensionFilterChanged(string value) => ApplyWadEntryFilter();
+    partial void OnEncyclopediaSearchChanged(string value) => ApplyEncyclopediaFilter();
 
     partial void OnSelectedChampionChanged(ChampionCatalogItem? value)
     {
@@ -171,12 +213,24 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         _ = PreviewWadEntryAsync(SelectedWad.Summary, value.Entry);
     }
 
+    partial void OnSelectedEncyclopediaCategoryChanged(EncyclopediaCategoryTab? value)
+    {
+        if (value is null) return;
+        _ = LoadEncyclopediaCategoryAsync(value);
+    }
+
+    partial void OnSelectedEncyclopediaItemChanged(EncyclopediaRowVm? value)
+    {
+        if (value is null) return;
+        _ = ShowEncyclopediaDetailAsync(value);
+    }
+
     [RelayCommand]
     private void BrowseGameData()
     {
         var dlg = new OpenFolderDialog
         {
-            Title = "选择英雄联盟 Game\\DATA 或安装根目录",
+            Title = "选择英雄联盟根目录、Game\\DATA 或 LeagueClient\\Plugins",
             InitialDirectory = Directory.Exists(GameDataPath) ? GameDataPath : ""
         };
         if (dlg.ShowDialog() == true)
@@ -217,13 +271,36 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             _shell.Settings.Save();
         }
 
-        await RunBusyAsync("正在扫描游戏资源归档...", async () =>
+        await RunBusyAsync("正在扫描 Game\\DATA 与 LeagueClient\\Plugins...", async () =>
         {
-            var champs = await Task.Run(() => ChampionCatalogService.DiscoverChampions(GameDataPath));
+            var (gameDir, pluginsDir) = WadScanner.ResolveInstallDirectories(GameDataPath);
+
+            var newClientData = (!string.IsNullOrEmpty(pluginsDir) && IncludeClientPlugins)
+                ? await Task.Run(() => new LeagueClientDataService(pluginsDir))
+                : null;
+            var locMap = newClientData is { HasData: true }
+                ? await Task.Run(() => newClientData.LoadChampionLocalizations())
+                : new Dictionary<string, ClientChampionLocalization>(StringComparer.OrdinalIgnoreCase);
+
+            var champs = await Task.Run(() => ChampionCatalogService.DiscoverChampions(GameDataPath, locMap));
             var wads = await Task.Run(() => WadScanner.ScanWads(GameDataPath, IncludeClientPlugins));
 
             Application.Current.Dispatcher.Invoke(() =>
             {
+                _clientData?.Dispose();
+                _clientData = newClientData;
+                _clientLoc = locMap;
+
+                bool hasGame = !string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir);
+                bool hasPlugins = _clientData is { HasData: true };
+                SourceDetectionStatus = (hasGame, hasPlugins) switch
+                {
+                    (true, true) => "双源就绪: Game\\DATA + Plugins",
+                    (true, false) => "仅 Game\\DATA",
+                    (false, true) => "仅 LeagueClient\\Plugins",
+                    _ => "未发现可用资源包"
+                };
+
                 Champions.Clear();
                 foreach (var c in champs) Champions.Add(c);
                 ApplyChampionFilter();
@@ -231,13 +308,20 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                 _allWads.Clear();
                 foreach (var w in wads)
                 {
-                    _allWads.Add(new WadNodeRow(w, w.RelativePath, $"{w.SizeLabel} · {w.EntryCount:N0} 项"));
+                    var prefix = w.IsClientPlugin ? "[Plugins] " : "";
+                    _allWads.Add(new WadNodeRow(w, prefix + w.RelativePath, $"{w.SizeLabel} · {w.EntryCount:N0} 项"));
                 }
                 RefreshWadFilterView();
-                if (Champions.Count > 0 && SelectedChampion is null)
+                if (SelectedWad is null && Wads.Count > 0)
+                    SelectedWad = Wads[0];
+                if (Champions.Count > 0)
                     SelectedChampion = Champions[0];
             });
-            AppendLog($"扫描完成：{champs.Count} 位英雄，{wads.Count} 个 WAD 归档");
+
+            if (newClientData is { HasData: true } && SelectedEncyclopediaCategory is not null)
+                await LoadEncyclopediaCategoryAsync(SelectedEncyclopediaCategory);
+
+            AppendLog($"扫描完成：{champs.Count} 位英雄，{wads.Count} 个 WAD 归档（{_clientLoc.Count} 个客户端中文词条）");
         });
     }
 
@@ -263,9 +347,17 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     {
         try
         {
-            var skins = await Task.Run(() => ChampionCatalogService.LoadChampionSkins(champ, _names));
+            ClientChampionLocalization? detail = null;
+            if (_clientData is { HasData: true } && _clientLoc.TryGetValue(champ.Alias, out var summaryLoc))
+            {
+                detail = await Task.Run(() => _clientData.LoadChampionDetail(summaryLoc.ChampionId));
+            }
+            var skins = await Task.Run(() => ChampionCatalogService.LoadChampionSkins(champ, _names, detail?.SkinNames));
             Application.Current.Dispatcher.Invoke(() =>
             {
+                CatalogChampionBio = detail is not null
+                    ? $"{detail.Name} · {detail.Title}：{detail.ShortBio}"
+                    : "";
                 SelectedChampionSkins.Clear();
                 foreach (var s in skins) SelectedChampionSkins.Add(s);
                 SelectedSkin = skins.FirstOrDefault();
@@ -290,13 +382,60 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     model = ModelService.Decode(sknBytes, "skn");
                 }
 
-                DecodedTexture? mainTex = null;
-                var candidateTex = skin.TexturePaths.FirstOrDefault(t => !t.Contains("loadscreen", StringComparison.OrdinalIgnoreCase))
-                                   ?? skin.TexturePaths.FirstOrDefault();
-                if (!string.IsNullOrEmpty(candidateTex) && wad.TryGetBytesByPath(candidateTex, out var texBytes))
+                RigSkeleton? rig = null;
+                if (!string.IsNullOrEmpty(skin.SkeletonPath) && wad.TryGetBytesByPath(skin.SkeletonPath, out var sklBytes))
                 {
-                    mainTex = TextureService.Decode(texBytes, Path.GetExtension(candidateTex));
+                    try { rig = RigSkeleton.Parse(sklBytes, $"{champ.Alias}_skin{skin.SkinIndex}"); }
+                    catch { }
                 }
+
+                // Decode default texture + each resolved per-submesh texture with local dedup cache
+                var decodedCache = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+                DecodedTexture? DecodeWadTex(string? path)
+                {
+                    if (string.IsNullOrWhiteSpace(path)) return null;
+                    if (decodedCache.TryGetValue(path, out var hit)) return hit;
+                    if (!wad.TryGetBytesByPath(path, out var texBytes)) return null;
+                    try
+                    {
+                        var dec = TextureService.Decode(texBytes, Path.GetExtension(path));
+                        decodedCache[path] = dec;
+                        return dec;
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                }
+
+                var submeshTexMap = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+                if (skin.SubmeshTextures is not null)
+                {
+                    foreach (var (sub, tp) in skin.SubmeshTextures)
+                    {
+                        var dec = DecodeWadTex(tp);
+                        if (dec is not null) submeshTexMap[sub] = dec;
+                    }
+                }
+
+                var candidateDefault = skin.DefaultTexturePath
+                    ?? skin.TexturePaths.FirstOrDefault(t => !t.Contains("loadscreen", StringComparison.OrdinalIgnoreCase))
+                    ?? skin.TexturePaths.FirstOrDefault();
+                var defaultTex = DecodeWadTex(candidateDefault)
+                    ?? submeshTexMap.Values.FirstOrDefault();
+
+                var texChoices = skin.TexturePaths
+                    .Where(p => !p.Contains("/particles/", StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => new TextureChoice(Path.GetFileName(p), p))
+                    .ToList();
+
+                var animChoices = (skin.AnimationPaths ?? Array.Empty<string>())
+                    .OrderBy(AnimationPriorityScore)
+                    .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+                    .Take(120)
+                    .Select(p => new AnimationChoice(FormatAnimDisplayName(p), p))
+                    .ToList();
 
                 string binText = "";
                 if (wad.TryGetBytesByPath(skin.BinPath, out var binBytes))
@@ -304,12 +443,42 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     binText = PropertyBinDocument.Parse(binBytes).ToRitobinText(_names, 1200);
                 }
 
+                var wadFilePath = champ.BaseWadPath;
+                DecodedTexture? OnDemandTexLoader(string entryPath)
+                {
+                    using var w = ReadOnlyWadArchive.Open(wadFilePath);
+                    return w.TryGetBytesByPath(entryPath, out var raw)
+                        ? TextureService.Decode(raw, Path.GetExtension(entryPath))
+                        : null;
+                }
+
+                IAnimationEvaluator? OnDemandAnimLoader(string entryPath)
+                {
+                    using var w = ReadOnlyWadArchive.Open(wadFilePath);
+                    if (!w.TryGetBytesByPath(entryPath, out var raw)) return null;
+                    return AnimationLoader.Parse(raw, Path.GetFileNameWithoutExtension(entryPath), entryPath);
+                }
+
+                var payload = new SkinScenePayload(
+                    IsWadPreview: false,
+                    Model: model,
+                    DefaultTexture: defaultTex,
+                    SubmeshTextures: submeshTexMap,
+                    SubmeshTexturePaths: skin.SubmeshTextures,
+                    InitialHiddenSubmeshes: skin.InitialHiddenSubmeshes,
+                    Rig: rig,
+                    AvailableTextures: texChoices,
+                    TextureLoader: OnDemandTexLoader,
+                    AnimationChoices: animChoices,
+                    AnimationLoader: OnDemandAnimLoader);
+
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    CatalogSkinSummary = $"{champ.Alias} · {skin.Label} | 模型: {model?.Summary ?? "无"} | 贴图: {skin.TexturePaths.Count} 张 | 音频事件: {skin.EventCount}";
+                    var rigLabel = rig is not null ? $" | 骨骼: {rig.Joints.Count} | 动作: {animChoices.Count}" : "";
+                    CatalogSkinSummary = $"{champ.DisplayTitle} · {skin.Label} | {model?.Summary ?? "无"}{rigLabel} | 贴图: {skin.TexturePaths.Count}";
                     CatalogBinText = binText;
-                    CatalogSkinTexture = mainTex is not null ? CreateBitmap(mainTex) : null;
-                    PreviewModelUpdated?.Invoke(model, mainTex);
+                    CatalogSkinTexture = defaultTex is not null ? CreateBitmap(defaultTex) : null;
+                    SkinSceneUpdated?.Invoke(payload);
                 });
             }
             catch (Exception ex)
@@ -327,14 +496,29 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         {
             var report = await Task.Run(() =>
                 ChampionCatalogService.MapChampionVoice(champ, skin, locale, _names, IncludeSfxInVoice));
+            var notesMap = await Task.Run(() => _shell.NoteStore.LoadAll());
 
             Application.Current.Dispatcher.Invoke(() =>
             {
                 _allVoiceLines.Clear();
                 foreach (var line in report.Lines)
-                    _allVoiceLines.Add(new VoiceLineRowVm(line));
+                {
+                    var vm = new VoiceLineRowVm(line);
+                    var id = AudioNoteStore.BuildNoteId(line.Champion, line.Locale, line.WemId);
+                    if (notesMap.TryGetValue(id, out var savedNote))
+                    {
+                        vm.SetNoteSilent(savedNote.Note);
+                        if (string.IsNullOrEmpty(vm.Transcript) && savedNote.Source == "whisper")
+                        {
+                            vm.Transcript = savedNote.Note;
+                            vm.TranscriptStatus = "已缓存结果";
+                        }
+                    }
+                    vm.NoteEditedCallback = OnVoiceRowNoteEdited;
+                    _allVoiceLines.Add(vm);
+                }
 
-                VoiceMappingSummary = $"{champ.Alias} · {skin.Label} [{locale}] — 共 {report.TotalWems} 条音频，HIRC+BIN 精准映射 {report.MappedWems} 条 ({report.CoveragePercent:F1}%)";
+                VoiceMappingSummary = $"{champ.DisplayTitle} · {skin.Label} [{locale}] — 共 {report.TotalWems} 条音频，映射 {report.MappedWems} 条 ({report.CoveragePercent:F1}%) · 已载入账号备注 {notesMap.Count} 条";
                 ApplyVoiceFilter();
             });
         }
@@ -345,6 +529,49 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         }
     }
 
+    private void OnVoiceRowNoteEdited(VoiceLineRowVm row, string newNote)
+    {
+        var rec = _shell.NoteStore.UpsertLocal(
+            row.Model.Champion,
+            row.Model.Skin,
+            row.Model.Locale,
+            row.PrimaryEventName,
+            row.WemId,
+            newNote,
+            source: "manual");
+
+        if (_shell.AuthService.IsSignedIn)
+        {
+            _ = Task.Run(async () =>
+            {
+                if (string.IsNullOrWhiteSpace(rec.Note))
+                    await _shell.ApiClient.DeleteVoiceNoteAsync(rec.Id);
+                else
+                    await _shell.ApiClient.UpsertVoiceNotesAsync(new[] { rec });
+            });
+        }
+    }
+
+    private async Task OnAuthAccountChangedAsync()
+    {
+        try
+        {
+            if (_shell.AuthService.IsSignedIn)
+                await _shell.NoteStore.SyncWithCloudAsync();
+            var notesMap = _shell.NoteStore.LoadAll();
+            foreach (var row in _allVoiceLines)
+            {
+                var id = AudioNoteStore.BuildNoteId(row.Model.Champion, row.Model.Locale, row.WemId);
+                row.SetNoteSilent(notesMap.TryGetValue(id, out var rec) ? rec.Note : "");
+            }
+            AppendLog($"账号状态变更：已切换为 {_shell.AuthService.ActiveAccountKey} 的音频备注空间 ({notesMap.Count} 条)");
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"账号备注刷新异常: {ex.Message}");
+        }
+    }
+
     [RelayCommand]
     private async Task ExportCurrentSkinBundleAsync()
     {
@@ -352,7 +579,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         var champ = SelectedChampion;
         var skin = SelectedSkin;
 
-        await RunBusyAsync($"正在导出 {champ.Alias} {skin.Label} 资源...", async () =>
+        await RunBusyAsync($"正在导出 {champ.Alias} {skin.Label} 完整资源包...", async () =>
         {
             var skinDir = WadScanner.SafeCombineUnderRoot(ExportOutputDir, Path.Combine("Champions", champ.Alias, $"Skin_{skin.SkinIndex}"));
             Directory.CreateDirectory(skinDir);
@@ -361,21 +588,64 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             {
                 using var wad = ReadOnlyWadArchive.Open(champ.BaseWadPath);
                 byte[]? mainPng = null;
+                var submeshPngs = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+                var pathToPng = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+
                 foreach (var texPath in skin.TexturePaths)
                 {
                     if (!wad.TryGetBytesByPath(texPath, out var tBytes)) continue;
                     var decoded = TextureService.Decode(tBytes, Path.GetExtension(texPath));
                     var pngBytes = PngWriter.EncodeRgbaToPngBytes(decoded.Width, decoded.Height, decoded.Rgba);
+                    pathToPng[texPath] = pngBytes;
                     if (mainPng is null && !texPath.Contains("loadscreen", StringComparison.OrdinalIgnoreCase))
                         mainPng = pngBytes;
                     var outFile = Path.Combine(skinDir, Path.GetFileNameWithoutExtension(texPath) + ".png");
                     File.WriteAllBytes(outFile, pngBytes);
                 }
 
+                if (skin.SubmeshTextures is not null)
+                {
+                    foreach (var (sub, tp) in skin.SubmeshTextures)
+                    {
+                        if (pathToPng.TryGetValue(tp, out var pb))
+                            submeshPngs[sub] = pb;
+                    }
+                }
+
+                RigSkeleton? rig = null;
+                if (!string.IsNullOrEmpty(skin.SkeletonPath) && wad.TryGetBytesByPath(skin.SkeletonPath, out var sklBytes))
+                {
+                    try { rig = RigSkeleton.Parse(sklBytes, champ.Alias); } catch { }
+                }
+
+                var anims = new List<(string Name, IAnimationEvaluator Clip)>();
+                if (skin.AnimationPaths is not null)
+                {
+                    foreach (var ap in skin.AnimationPaths.OrderBy(AnimationPriorityScore).Take(8))
+                    {
+                        if (wad.TryGetBytesByPath(ap, out var aBytes))
+                        {
+                            try
+                            {
+                                var name = Path.GetFileNameWithoutExtension(ap);
+                                anims.Add((name, AnimationLoader.Parse(aBytes, name, ap)));
+                            }
+                            catch { }
+                        }
+                    }
+                }
+
                 if (!string.IsNullOrEmpty(skin.SimpleSkinPath) && wad.TryGetBytesByPath(skin.SimpleSkinPath, out var sknBytes))
                 {
                     var model = ModelService.Decode(sknBytes, "skn");
-                    ModelService.ExportGlb(model, Path.Combine(skinDir, $"{champ.Alias}_skin{skin.SkinIndex}.glb"), mainPng);
+                    ModelService.ExportGlb(
+                        model,
+                        Path.Combine(skinDir, $"{champ.Alias}_skin{skin.SkinIndex}.glb"),
+                        mainPng,
+                        submeshPngs,
+                        rig,
+                        anims,
+                        skin.InitialHiddenSubmeshes);
                     ModelService.ExportObj(model, Path.Combine(skinDir, $"{champ.Alias}_skin{skin.SkinIndex}.obj"));
                 }
 
@@ -386,7 +656,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                 }
             });
 
-            AppendLog($"导出皮肤包完成: {skinDir}");
+            AppendLog($"导出完整皮肤包完成 (含骨骼/动画/多材质): {skinDir}");
             _shell.ShowToast("皮肤资源导出成功", skinDir);
         });
     }
@@ -453,7 +723,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             _shell.ShowToast("未选择语音", "请先勾选或选中至少一条语音");
             return;
         }
-        await RunTranscriptionBatchAsync(targets);
+        await RunSpeechToTextBatchAsync(targets);
     }
 
     [RelayCommand]
@@ -461,10 +731,10 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     {
         var targets = FilteredVoiceLines.ToList();
         if (targets.Count == 0) return;
-        await RunTranscriptionBatchAsync(targets);
+        await RunSpeechToTextBatchAsync(targets);
     }
 
-    private async Task RunTranscriptionBatchAsync(IReadOnlyList<VoiceLineRowVm> targets)
+    private async Task RunSpeechToTextBatchAsync(IReadOnlyList<VoiceLineRowVm> targets)
     {
         _shell.Settings.Current.WhisperModel = SelectedWhisperModel;
         _shell.Settings.Current.WhisperDevice = SelectedWhisperDevice;
@@ -478,12 +748,13 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
 
             var lang = SelectedVoiceLocale.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
             int done = 0;
+            var notesToPush = new List<RemoteVoiceNoteRecord>();
 
             foreach (var row in targets)
             {
                 _opCts!.Token.ThrowIfCancellationRequested();
                 done++;
-                BusyMessage = $"[{done}/{targets.Count}] 转写 {row.PrimaryEventName}...";
+                BusyMessage = $"[{done}/{targets.Count}] 转文字 {row.PrimaryEventName}...";
                 ProgressPercent = done * 100.0 / targets.Count;
 
                 try
@@ -502,19 +773,41 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     }
 
                     var res = await _whisper.TranscribeAsync(wavPath, lang, SelectedWhisperModel, SelectedWhisperDevice, ct: _opCts.Token);
+                    var cleanText = string.IsNullOrWhiteSpace(res.Text) ? "(无语音内容)" : res.Text.Trim();
+
                     Application.Current.Dispatcher.Invoke(() =>
                     {
-                        row.Transcript = string.IsNullOrWhiteSpace(res.Text) ? "(无语音内容)" : res.Text;
+                        row.Transcript = cleanText;
                         row.DetectedLanguage = res.Language;
                         row.TranscriptStatus = $"完成 ({res.Duration:F1}s)";
+                        if (cleanText != "(无语音内容)")
+                            row.SetNoteSilent(cleanText);
                     });
+
+                    if (cleanText != "(无语音内容)")
+                    {
+                        notesToPush.Add(_shell.NoteStore.UpsertLocal(
+                            row.Model.Champion,
+                            row.Model.Skin,
+                            row.Model.Locale,
+                            row.PrimaryEventName,
+                            row.WemId,
+                            cleanText,
+                            source: "whisper"));
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Application.Current.Dispatcher.Invoke(() => row.TranscriptStatus = "失败: " + ex.Message);
                 }
             }
-            AppendLog($"faster-whisper 批量转写完成：{done} 条");
+
+            if (notesToPush.Count > 0 && _shell.AuthService.IsSignedIn)
+            {
+                await _shell.ApiClient.UpsertVoiceNotesAsync(notesToPush, _opCts!.Token);
+            }
+
+            AppendLog($"faster-whisper 语音转文字完成：{done} 条（已自动写入备注并绑定至账号）");
         });
     }
 
@@ -525,7 +818,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         if (targets.Count == 0) targets = FilteredVoiceLines.ToList();
         if (targets.Count == 0) return;
 
-        await RunBusyAsync($"正在导出 {targets.Count} 条语音及字幕...", async () =>
+        await RunBusyAsync($"正在导出 {targets.Count} 条语音与备注文本...", async () =>
         {
             var vgm = AudioTranscoder.FindVgmstream(_shell.Settings);
             if (VoiceExportFormat != AudioOutputFormat.KeepWem && string.IsNullOrEmpty(vgm))
@@ -563,10 +856,9 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     var baseNoExt = Path.Combine(subDir, row.Model.SemanticExportName);
                     var exportedPath = AudioTranscoder.ExportAudioStream(vgm, wemBytes, baseNoExt, VoiceExportFormat, _opCts.Token);
 
-                    if (!string.IsNullOrWhiteSpace(row.Transcript) && row.Transcript != "(无语音内容)")
-                    {
-                        File.WriteAllText(baseNoExt + ".txt", row.Transcript + Environment.NewLine);
-                    }
+                    var textToWrite = !string.IsNullOrWhiteSpace(row.Note) ? row.Note : row.Transcript;
+                    if (!string.IsNullOrWhiteSpace(textToWrite) && textToWrite != "(无语音内容)")
+                        File.WriteAllText(baseNoExt + ".txt", textToWrite + Environment.NewLine);
 
                     manifest.Add(new
                     {
@@ -574,6 +866,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                         group = row.SemanticGroup,
                         events = row.Model.EventNames,
                         file = Path.GetRelativePath(outRoot, exportedPath),
+                        note = row.Note,
                         transcript = row.Transcript
                     });
                 }
@@ -581,7 +874,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
             }, _opCts!.Token);
 
-            AppendLog($"语音导出完成：{targets.Count} 条 -> {outRoot}");
+            AppendLog($"语音与备注导出完成：{targets.Count} 条 -> {outRoot}");
             _shell.ShowToast("语音导出成功", outRoot);
         });
     }
@@ -591,24 +884,31 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     {
         if (!_shell.AuthService.IsSignedIn)
         {
-            _shell.ShowToast("需要登录 Holos", "请先点击右上角登录 Holos 账号以同步转写台词至云端。");
-            return;
-        }
-        var items = _allVoiceLines.Where(x => !string.IsNullOrWhiteSpace(x.Transcript) && x.Transcript != "(无语音内容)").ToList();
-        if (items.Count == 0)
-        {
-            _shell.ShowToast("无转写内容", "请先使用 faster-whisper 转写至少一条语音。");
+            _shell.ShowToast("需要登录 Holos", "请点击右上角个人中心登录 Holos，以将备注与文本同步到云端账号。");
             return;
         }
 
-        await RunBusyAsync($"正在上传 {items.Count} 条转写台词至服务器...", async () =>
+        await RunBusyAsync("正在双向同步账号音频备注与文本...", async () =>
         {
-            int ok = 0;
-            foreach (var row in items)
+            var (pushed, pulled, total) = await _shell.NoteStore.SyncWithCloudAsync(_opCts!.Token);
+            var notesMap = _shell.NoteStore.LoadAll();
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                foreach (var row in _allVoiceLines)
+                {
+                    var id = AudioNoteStore.BuildNoteId(row.Model.Champion, row.Model.Locale, row.WemId);
+                    if (notesMap.TryGetValue(id, out var rec))
+                        row.SetNoteSilent(rec.Note);
+                }
+            });
+
+            // Also share completed Whisper lines to public library if present
+            int pubOk = 0;
+            foreach (var row in _allVoiceLines.Where(x => !string.IsNullOrWhiteSpace(x.Transcript) && x.Transcript != "(无语音内容)"))
             {
                 var rec = new RemoteTranscriptRecord
                 {
-                    Id = $"{row.Model.Champion}_{row.Model.Locale}_{row.WemId}",
+                    Id = AudioNoteStore.BuildNoteId(row.Model.Champion, row.Model.Locale, row.WemId),
                     Champion = row.Model.Champion,
                     Skin = row.Model.Skin,
                     Locale = row.Model.Locale,
@@ -619,9 +919,11 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     Model = SelectedWhisperModel,
                     Shared = true
                 };
-                if (await _shell.ApiClient.PutTranscriptAsync(rec, _opCts!.Token)) ok++;
+                if (await _shell.ApiClient.PutTranscriptAsync(rec, _opCts!.Token)) pubOk++;
             }
-            _shell.ShowToast("云端同步完成", $"成功同步 {ok}/{items.Count} 条台词");
+
+            AppendLog($"账号备注同步完成：共 {total} 条（上传 {pushed}，拉取 {pulled}，公共台词 {pubOk}）");
+            _shell.ShowToast("账号同步成功", $"账号备注共 {total} 条 · 上传 {pushed} / 拉取 {pulled}");
         });
     }
 
@@ -632,7 +934,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         var items = await _shell.ApiClient.SearchPublicTranscriptsAsync(SelectedChampion.Alias, SelectedVoiceLocale);
         if (items.Count == 0)
         {
-            _shell.ShowToast("云端暂无匹配台词", $"{SelectedChampion.Alias} [{SelectedVoiceLocale}]");
+            _shell.ShowToast("云端暂无匹配文本", $"{SelectedChampion.Alias} [{SelectedVoiceLocale}]");
             return;
         }
         var map = items.ToDictionary(i => i.WemId, i => i.Text, StringComparer.OrdinalIgnoreCase);
@@ -643,12 +945,167 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             {
                 row.Transcript = text;
                 row.TranscriptStatus = "云端匹配";
+                if (string.IsNullOrWhiteSpace(row.Note))
+                {
+                    row.SetNoteSilent(text);
+                    _shell.NoteStore.UpsertLocal(row.Model.Champion, row.Model.Skin, row.Model.Locale, row.PrimaryEventName, row.WemId, text, "cloud");
+                }
                 filled++;
             }
         }
-        _shell.ShowToast("云端台词匹配完成", $"已回填 {filled} 条台词");
+        _shell.ShowToast("云端文本匹配完成", $"已回填 {filled} 条文本");
     }
 
+    // LeagueClient\Plugins Data Encyclopedia
+    private async Task LoadEncyclopediaCategoryAsync(EncyclopediaCategoryTab tab)
+    {
+        if (_clientData is not { HasData: true })
+        {
+            EncyclopediaSummary = "未检测到 LeagueClient\\Plugins\\rcp-be-lol-game-data（请勾选包含客户端插件并选择游戏根目录或 Plugins 目录重新扫描）";
+            _allEncyclopediaRows.Clear();
+            FilteredEncyclopediaItems.Clear();
+            return;
+        }
+
+        try
+        {
+            var items = await Task.Run(() => _clientData.LoadCategory(tab.Key));
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                _allEncyclopediaRows.Clear();
+                foreach (var it in items)
+                    _allEncyclopediaRows.Add(new EncyclopediaRowVm(it));
+                EncyclopediaSummary = $"{tab.Label} · 共 {items.Count:N0} 项来自 LeagueClient\\Plugins";
+                ApplyEncyclopediaFilter();
+                SelectedEncyclopediaItem = FilteredEncyclopediaItems.FirstOrDefault();
+            });
+        }
+        catch (Exception ex)
+        {
+            EncyclopediaSummary = $"读取 {tab.Label} 失败: {ex.Message}";
+        }
+    }
+
+    private async Task ShowEncyclopediaDetailAsync(EncyclopediaRowVm row)
+    {
+        EncyclopediaDetailTitle = $"{row.Name}  (ID: {row.Id})";
+        EncyclopediaDetailSubTitle = row.SubTitle;
+        EncyclopediaDetailDesc = string.IsNullOrWhiteSpace(row.Description) ? "暂无文本描述" : row.Description;
+        EncyclopediaDetailJson = row.Record.RawJson;
+
+        if (_clientData is null || string.IsNullOrWhiteSpace(row.Record.IconAssetPath))
+        {
+            EncyclopediaPreviewIcon = null;
+            return;
+        }
+
+        var iconBytes = await Task.Run(() => _clientData.TryReadGameDataAsset(row.Record.IconAssetPath, out _));
+        if (iconBytes is null || iconBytes.Length == 0)
+        {
+            EncyclopediaPreviewIcon = null;
+            return;
+        }
+
+        try
+        {
+            var ext = Path.GetExtension(row.Record.IconAssetPath).TrimStart('.').ToLowerInvariant();
+            if (ext is "tex" or "dds" or "tga")
+            {
+                var dec = TextureService.Decode(iconBytes, ext);
+                EncyclopediaPreviewIcon = CreateBitmap(dec);
+            }
+            else
+            {
+                EncyclopediaPreviewIcon = LoadStandardBitmap(iconBytes);
+            }
+        }
+        catch
+        {
+            EncyclopediaPreviewIcon = null;
+        }
+    }
+
+    [RelayCommand]
+    private void ExportSelectedEncyclopediaItem()
+    {
+        if (SelectedEncyclopediaItem is null) return;
+        var row = SelectedEncyclopediaItem;
+        var dir = WadScanner.SafeCombineUnderRoot(ExportOutputDir, Path.Combine("Encyclopedia", row.Record.Category));
+        Directory.CreateDirectory(dir);
+        var stem = WadScanner.SanitizeSegment($"{row.Id}_{row.Name}");
+        File.WriteAllText(Path.Combine(dir, $"{stem}.json"), row.Record.RawJson);
+        if (_clientData is not null && !string.IsNullOrWhiteSpace(row.Record.IconAssetPath))
+        {
+            var icon = _clientData.TryReadGameDataAsset(row.Record.IconAssetPath, out _);
+            if (icon is not null)
+            {
+                var ext = Path.GetExtension(row.Record.IconAssetPath);
+                if (string.Equals(ext, ".tex", StringComparison.OrdinalIgnoreCase) || string.Equals(ext, ".dds", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dec = TextureService.Decode(icon, ext);
+                    PngWriter.WriteRgbaToFile(dec.Width, dec.Height, dec.Rgba, Path.Combine(dir, $"{stem}.png"));
+                }
+                else
+                {
+                    File.WriteAllBytes(Path.Combine(dir, $"{stem}{ext}"), icon);
+                }
+            }
+        }
+        AppendLog($"导出资料词条完成: {dir}\\{stem}");
+        _shell.ShowToast("词条导出完成", dir);
+    }
+
+    [RelayCommand]
+    private async Task ExportCategoryEncyclopediaAsync()
+    {
+        if (_clientData is not { HasData: true } || SelectedEncyclopediaCategory is null || _allEncyclopediaRows.Count == 0) return;
+        var tab = SelectedEncyclopediaCategory;
+        var rows = FilteredEncyclopediaItems.ToList();
+
+        await RunBusyAsync($"正在批量导出 {tab.Label} ({rows.Count} 项)...", async () =>
+        {
+            var outDir = WadScanner.SafeCombineUnderRoot(ExportOutputDir, Path.Combine("Encyclopedia", tab.Label));
+            var iconsDir = Path.Combine(outDir, "icons");
+            Directory.CreateDirectory(iconsDir);
+
+            await Task.Run(() =>
+            {
+                var summaryList = new List<object>(rows.Count);
+                int done = 0;
+                foreach (var r in rows)
+                {
+                    _opCts!.Token.ThrowIfCancellationRequested();
+                    done++;
+                    if (done % 25 == 0 || done == rows.Count)
+                    {
+                        BusyMessage = $"[{done}/{rows.Count}] {r.Name}";
+                        ProgressPercent = done * 100.0 / rows.Count;
+                    }
+                    string? savedIcon = null;
+                    if (!string.IsNullOrWhiteSpace(r.Record.IconAssetPath))
+                    {
+                        var bytes = _clientData.TryReadGameDataAsset(r.Record.IconAssetPath, out _);
+                        if (bytes is not null)
+                        {
+                            var ext = Path.GetExtension(r.Record.IconAssetPath);
+                            if (string.IsNullOrEmpty(ext)) ext = ".png";
+                            var iconFile = WadScanner.SanitizeSegment($"{r.Id}_{r.Name}") + ext;
+                            File.WriteAllBytes(Path.Combine(iconsDir, iconFile), bytes);
+                            savedIcon = "icons/" + iconFile;
+                        }
+                    }
+                    summaryList.Add(new { r.Id, r.Name, r.SubTitle, r.Description, iconFile = savedIcon });
+                }
+                File.WriteAllText(Path.Combine(outDir, $"{tab.Key}.json"),
+                    JsonSerializer.Serialize(summaryList, new JsonSerializerOptions { WriteIndented = true }));
+            }, _opCts!.Token);
+
+            AppendLog($"批量导出客户端资料 [{tab.Label}] {rows.Count} 项 -> {outDir}");
+            _shell.ShowToast("批量资料导出完成", outDir);
+        });
+    }
+
+    // WAD Explorer
     private async Task LoadWadEntriesAsync(WadNodeRow wadRow)
     {
         try
@@ -692,25 +1149,85 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             }
             else if (ext is "png" or "jpg" or "jpeg")
             {
-                var bmp = new BitmapImage();
-                using var ms = new MemoryStream(bytes);
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.StreamSource = ms;
-                bmp.EndInit();
-                bmp.Freeze();
-                WadPreviewImage = bmp;
+                WadPreviewImage = LoadStandardBitmap(bytes);
                 ShowWadImagePreview = true;
                 ShowWadModelPreview = false;
                 ShowWadTextPreview = false;
             }
             else if (ext is "skn" or "scb" or "sco")
             {
-                var model = await Task.Run(() => ModelService.Decode(bytes, ext));
-                PreviewModelUpdated?.Invoke(model, null);
+                SkinScenePayload payload = await Task.Run(() =>
+                {
+                    var model = ModelService.Decode(bytes, ext);
+                    RigSkeleton? rig = null;
+                    DecodedTexture? tex = null;
+                    var texChoices = new List<TextureChoice>();
+                    var animChoices = new List<AnimationChoice>();
+
+                    using var wad = ReadOnlyWadArchive.Open(wadSum.FullPath);
+                    if (!string.IsNullOrEmpty(entry.Path))
+                    {
+                        var sklCandidate = Path.ChangeExtension(entry.Path, ".skl");
+                        if (wad.TryGetBytesByPath(sklCandidate, out var sklBytes))
+                        {
+                            try { rig = RigSkeleton.Parse(sklBytes, Path.GetFileNameWithoutExtension(sklCandidate)); } catch { }
+                        }
+                        var folder = Path.GetDirectoryName(entry.Path)?.Replace('\\', '/') ?? "";
+                        var sameFolder = _currentWadAllEntries
+                            .Where(e => e.Path is not null && e.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+
+                        foreach (var te in sameFolder.Where(x => x.Extension is "tex" or "dds" && !x.Path!.Contains("/particles/", StringComparison.OrdinalIgnoreCase)).Take(40))
+                        {
+                            texChoices.Add(new TextureChoice(te.DisplayName, te.Path!));
+                            if (tex is null && wad.TryGetBytesByPath(te.Path!, out var tb))
+                            {
+                                try { tex = TextureService.Decode(tb, te.Extension); } catch { }
+                            }
+                        }
+                        var animRoot = folder + "/animations";
+                        foreach (var ae in _currentWadAllEntries.Where(x => x.Extension == "anm" && x.Path is not null && x.Path.StartsWith(animRoot, StringComparison.OrdinalIgnoreCase)).Take(80))
+                            animChoices.Add(new AnimationChoice(FormatAnimDisplayName(ae.Path!), ae.Path!));
+                    }
+
+                    DecodedTexture? LoadWadTex(string p)
+                    {
+                        using var w = ReadOnlyWadArchive.Open(wadSum.FullPath);
+                        return w.TryGetBytesByPath(p, out var raw) ? TextureService.Decode(raw, Path.GetExtension(p)) : null;
+                    }
+                    IAnimationEvaluator? LoadWadAnim(string p)
+                    {
+                        using var w = ReadOnlyWadArchive.Open(wadSum.FullPath);
+                        return w.TryGetBytesByPath(p, out var raw) ? AnimationLoader.Parse(raw, Path.GetFileNameWithoutExtension(p), p) : null;
+                    }
+
+                    return new SkinScenePayload(
+                        IsWadPreview: true,
+                        Model: model,
+                        DefaultTexture: tex,
+                        SubmeshTextures: null,
+                        SubmeshTexturePaths: null,
+                        InitialHiddenSubmeshes: null,
+                        Rig: rig,
+                        AvailableTextures: texChoices,
+                        TextureLoader: LoadWadTex,
+                        AnimationChoices: animChoices,
+                        AnimationLoader: LoadWadAnim);
+                });
+
+                SkinSceneUpdated?.Invoke(payload);
                 ShowWadImagePreview = false;
                 ShowWadModelPreview = true;
                 ShowWadTextPreview = false;
+            }
+            else if (ext == "skl")
+            {
+                var sk = await Task.Run(() => ModelService.DecodeSkeleton(bytes, entry.DisplayName));
+                WadPreviewText = $"骨骼名: {sk.Name}\n关节数量: {sk.JointCount}\n受影响骨骼数: {sk.InfluenceCount}\n\n" +
+                                 string.Join("\n", sk.JointNames.Select((n, idx) => $"[{idx:D3}] {n}"));
+                ShowWadImagePreview = false;
+                ShowWadModelPreview = false;
+                ShowWadTextPreview = true;
             }
             else if (ext == "bin")
             {
@@ -787,7 +1304,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     {
         if (!_shell.AuthService.IsSignedIn)
         {
-            _shell.ShowToast("需要登录 Holos", "请先登录 Holos 账号再保存云端预设");
+            _shell.ShowToast("需要登录 Holos", "请点击右上角个人中心登录 Holos 账号再保存云端预设");
             return;
         }
         var ok = await _shell.ApiClient.PutPresetAsync(
@@ -825,8 +1342,13 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         FilteredChampions.Clear();
         foreach (var c in Champions)
         {
-            if (string.IsNullOrEmpty(q) || c.Alias.Contains(q, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(q) ||
+                c.Alias.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(c.ChineseName) && c.ChineseName.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(c.ChineseTitle) && c.ChineseTitle.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            {
                 FilteredChampions.Add(c);
+            }
         }
     }
 
@@ -841,9 +1363,28 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             if (!string.IsNullOrEmpty(q) &&
                 !v.PrimaryEventName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !v.WemId.ToString().Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !v.Note.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !v.Transcript.Contains(q, StringComparison.OrdinalIgnoreCase))
                 continue;
             FilteredVoiceLines.Add(v);
+        }
+    }
+
+    private void ApplyEncyclopediaFilter()
+    {
+        var q = EncyclopediaSearch.Trim();
+        FilteredEncyclopediaItems.Clear();
+        int cap = 0;
+        foreach (var row in _allEncyclopediaRows)
+        {
+            if (!string.IsNullOrEmpty(q) &&
+                !row.Name.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !row.Id.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !row.SubTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !row.Description.Contains(q, StringComparison.OrdinalIgnoreCase))
+                continue;
+            FilteredEncyclopediaItems.Add(row);
+            if (++cap >= 2000) break;
         }
     }
 
@@ -872,6 +1413,31 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
             FilteredWadEntries.Add(new WadEntryRow(e, label, string.IsNullOrEmpty(e.Extension) ? "-" : e.Extension, WadSummaryItem.FormatBytes(e.UncompressedSize), e.Category));
             if (++cap >= 2000) break;
         }
+    }
+
+    private static int AnimationPriorityScore(string path)
+    {
+        var n = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+        if (n.StartsWith("idle1") || n == "idle") return 0;
+        if (n.Contains("idle")) return 1;
+        if (n.StartsWith("run") || n.Contains("_run")) return 2;
+        if (n.StartsWith("attack") || n.Contains("attack")) return 3;
+        if (n.StartsWith("spell") || n.Contains("spell")) return 4;
+        if (n.Contains("recall") || n.Contains("dance")) return 5;
+        if (n.Contains("laugh") || n.Contains("joke") || n.Contains("taunt")) return 6;
+        if (n.Contains("death")) return 7;
+        return 20;
+    }
+
+    private static string FormatAnimDisplayName(string path)
+    {
+        var file = Path.GetFileNameWithoutExtension(path);
+        var lower = file.ToLowerInvariant();
+        foreach (var prefix in new[] { "ahri_", "yasuo_", "jinx_", "lux_", "thresh_", "viego_" })
+        {
+            if (lower.StartsWith(prefix)) { file = file[prefix.Length..]; break; }
+        }
+        return file;
     }
 
     private async Task RunBusyAsync(string initialMessage, Func<Task> action)
@@ -930,6 +1496,18 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         return bmp;
     }
 
+    private static BitmapImage LoadStandardBitmap(byte[] bytes)
+    {
+        var bmp = new BitmapImage();
+        using var ms = new MemoryStream(bytes);
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.StreamSource = ms;
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
     private static bool LooksLikeText(byte[] bytes)
     {
         int len = Math.Min(bytes.Length, 1024);
@@ -966,7 +1544,9 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
 
     public void Dispose()
     {
+        _shell.AuthService.AuthStateChanged -= _authChangedHandler;
         StopAudio();
+        _clientData?.Dispose();
         _opCts?.Cancel();
         _opCts?.Dispose();
         _whisper.DisposeAsync().AsTask().GetAwaiter().GetResult();

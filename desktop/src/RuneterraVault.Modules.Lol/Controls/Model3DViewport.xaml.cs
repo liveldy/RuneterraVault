@@ -1,151 +1,708 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
+using System.Windows.Threading;
 using RuneterraVault.Core.LoL;
+using SysVec3 = System.Numerics.Vector3;
 
 namespace RuneterraVault.Modules.Lol.Controls;
+
+public sealed record TextureChoice(string DisplayName, string FullPath);
+
+public sealed record AnimationChoice(string DisplayName, string EntryPath);
+
+public sealed class SubmeshDebugRow : INotifyPropertyChanged
+{
+    private bool _isVisible;
+    private string _selectedTexturePath;
+
+    public SubmeshDebugRow(
+        string name,
+        bool isVisible,
+        bool isInitiallyHidden,
+        int vertexCount,
+        int triangleCount,
+        string selectedTexturePath,
+        IReadOnlyList<TextureChoice> availableTextures)
+    {
+        Name = name;
+        _isVisible = isVisible;
+        IsInitiallyHidden = isInitiallyHidden;
+        StatsText = isInitiallyHidden
+            ? $"{vertexCount}V · {triangleCount}F · 默认隐藏"
+            : $"{vertexCount}V · {triangleCount}F";
+        _selectedTexturePath = selectedTexturePath;
+        AvailableTextures = availableTextures;
+    }
+
+    public string Name { get; }
+    public bool IsInitiallyHidden { get; }
+    public string StatsText { get; }
+    public IReadOnlyList<TextureChoice> AvailableTextures { get; }
+
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set
+        {
+            if (_isVisible == value) return;
+            _isVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SelectedTexturePath
+    {
+        get => _selectedTexturePath;
+        set
+        {
+            if (_selectedTexturePath == value) return;
+            _selectedTexturePath = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? prop = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
+}
 
 public partial class Model3DViewport : UserControl
 {
     private DecodedModel? _currentModel;
-    private DecodedTexture? _currentTexture;
+    private DecodedTexture? _defaultTexture;
+    private Dictionary<string, DecodedTexture> _submeshTextures = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _submeshTexturePaths = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _initialHidden = new(StringComparer.OrdinalIgnoreCase);
+    private RigSkeleton? _rig;
+    private Func<string, DecodedTexture?>? _textureLoader;
+    private Func<string, IAnimationEvaluator?>? _animationLoader;
+    private IAnimationEvaluator? _currentAnim;
+    private SkinnedPoseResult? _currentPose;
+
+    private readonly Dictionary<string, Material> _materialCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, MeshGeometry3D> _activeMeshes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ObservableCollection<SubmeshDebugRow> _submeshRows = new();
+    private readonly DispatcherTimer _animTimer;
+    private readonly Stopwatch _frameClock = new();
+
+    private readonly ScaleTransform3D _scaleTransform = new(1, 1, 1);
+    private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 0);
+    private readonly Transform3DGroup _modelTransform = new();
+
+    private bool _isPlaying;
+    private float _animTime;
+    private double _playbackSpeed = 1.0;
+    private bool _suppressSliderEvent;
+    private bool _suppressSelectionEvent;
+    private bool _suppressSubmeshEvent;
 
     public Model3DViewport()
     {
         InitializeComponent();
+
+        _modelTransform.Children.Add(_scaleTransform);
+        _modelTransform.Children.Add(new RotateTransform3D(_yawRotation));
+        ModelRoot.Transform = _modelTransform;
+        WireframeLines.Transform = _modelTransform;
+        BoneLines.Transform = _modelTransform;
+        BoneJointPoints.Transform = _modelTransform;
+
+        SubmeshListControl.ItemsSource = _submeshRows;
+
+        _animTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(33)
+        };
+        _animTimer.Tick += AnimTimer_Tick;
+
+        Unloaded += (_, _) => StopAnimation();
     }
 
-    public void SetModel(DecodedModel? model, DecodedTexture? texture = null)
+    public void SetModel(DecodedModel? model, DecodedTexture? texture = null) =>
+        SetSkinScene(model, texture);
+
+    public void SetSkinScene(
+        DecodedModel? model,
+        DecodedTexture? defaultTexture = null,
+        IReadOnlyDictionary<string, DecodedTexture>? submeshTextures = null,
+        IReadOnlyDictionary<string, string>? submeshTexturePaths = null,
+        IReadOnlySet<string>? initialHiddenSubmeshes = null,
+        RigSkeleton? rig = null,
+        IReadOnlyList<TextureChoice>? availableTextures = null,
+        Func<string, DecodedTexture?>? textureLoader = null,
+        IReadOnlyList<AnimationChoice>? animationChoices = null,
+        Func<string, IAnimationEvaluator?>? animationLoader = null)
     {
+        StopAnimation();
         _currentModel = model;
-        _currentTexture = texture;
-        RebuildScene();
+        _defaultTexture = defaultTexture;
+        _submeshTextures = submeshTextures is not null
+            ? new Dictionary<string, DecodedTexture>(submeshTextures, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        _submeshTexturePaths = submeshTexturePaths is not null
+            ? new Dictionary<string, string>(submeshTexturePaths, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _initialHidden = initialHiddenSubmeshes is not null
+            ? new HashSet<string>(initialHiddenSubmeshes, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _rig = rig;
+        _textureLoader = textureLoader;
+        _animationLoader = animationLoader;
+        _currentAnim = null;
+        _currentPose = null;
+        _animTime = 0f;
+        _materialCache.Clear();
+
+        // Populate Submesh Debug Rows
+        _suppressSubmeshEvent = true;
+        try
+        {
+            _submeshRows.Clear();
+            var texOptions = new List<TextureChoice> { new("（默认基础贴图）", "") };
+            if (availableTextures is not null) texOptions.AddRange(availableTextures);
+
+            if (model is not null)
+            {
+                bool showHiddenByDefault = ChkShowHiddenSubmeshes.IsChecked == true;
+                foreach (var part in model.Parts)
+                {
+                    bool hidden = _initialHidden.Contains(part.Name);
+                    _submeshTexturePaths.TryGetValue(part.Name, out var assignedTex);
+                    if (!string.IsNullOrEmpty(assignedTex) && !texOptions.Any(x => string.Equals(x.FullPath, assignedTex, StringComparison.OrdinalIgnoreCase)))
+                        texOptions.Add(new TextureChoice(System.IO.Path.GetFileName(assignedTex), assignedTex));
+
+                    _submeshRows.Add(new SubmeshDebugRow(
+                        part.Name,
+                        isVisible: showHiddenByDefault || !hidden,
+                        isInitiallyHidden: hidden,
+                        part.VertexCount,
+                        part.TriangleCount,
+                        assignedTex ?? "",
+                        texOptions));
+                }
+            }
+            SubmeshHeaderText.Text = $"子网格 ({_submeshRows.Count})";
+        }
+        finally
+        {
+            _suppressSubmeshEvent = false;
+        }
+
+        // Populate Animations Bar
+        _suppressSelectionEvent = true;
+        try
+        {
+            var animList = new List<AnimationChoice> { new("绑定姿态 (Bind Pose)", "") };
+            if (animationChoices is not null) animList.AddRange(animationChoices);
+            AnimSelector.ItemsSource = animList;
+            AnimSelector.SelectedIndex = 0;
+            AnimTimelineSlider.Minimum = 0;
+            AnimTimelineSlider.Maximum = 1;
+            AnimTimelineSlider.Value = 0;
+            AnimTimeText.Text = "Bind Pose";
+            AnimationBar.Visibility = _rig is not null && _rig.Joints.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _suppressSelectionEvent = false;
+        }
+
+        // Reset transforms cleanly for new model
+        YawSlider.Value = 0;
+        ScaleSlider.Value = 1.0;
+
+        RebuildScene(refitCamera: true);
     }
 
-    public void Clear()
+    private void RebuildScene(bool refitCamera)
     {
-        _currentModel = null;
-        _currentTexture = null;
-        ModelContainer.Content = null;
-        StatsLabel.Text = "暂无模型";
-    }
+        ModelRoot.Content = null;
+        _activeMeshes.Clear();
+        WireframeLines.Points.Clear();
+        BoneLines.Points.Clear();
+        BoneJointPoints.Points.Clear();
 
-    private void RebuildScene()
-    {
         if (_currentModel is null || _currentModel.Parts.Count == 0)
         {
-            Clear();
+            HudInfoText.Text = "尚未加载模型";
             return;
         }
 
-        Material material;
-        if (WireframeToggle.IsChecked == true)
-        {
-            material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(34, 211, 238)));
-        }
-        else if (_currentTexture is not null)
-        {
-            var bmp = BitmapSource.Create(
-                _currentTexture.Width,
-                _currentTexture.Height,
-                96, 96,
-                PixelFormats.Bgra32,
-                null,
-                RgbaToBgra(_currentTexture.Rgba),
-                _currentTexture.Stride);
-            bmp.Freeze();
-            var brush = new ImageBrush(bmp)
-            {
-                ViewportUnits = BrushMappingMode.Absolute,
-                TileMode = TileMode.Tile
-            };
-            material = new DiffuseMaterial(brush);
-        }
-        else
-        {
-            material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(148, 163, 184)));
-        }
+        bool showMesh = ChkShowMesh.IsChecked != false;
+        bool showSkeleton = ChkShowSkeleton.IsChecked == true;
+        bool doubleSided = ChkDoubleSided.IsChecked != false;
+        bool forceOpaque = ChkForceOpaqueAlpha.IsChecked == true;
+        bool flipV = ChkFlipV.IsChecked == true;
+        bool invertNormals = ChkInvertNormals.IsChecked == true;
+        bool wireOverlay = ChkShowWireOverlay.IsChecked == true;
+        string shadingMode = (ShadingModeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "LitTextured";
 
-        var group = new Model3DGroup();
-        foreach (var part in _currentModel.Parts)
+        _currentPose = _rig is not null
+            ? ModelService.EvaluateSkinPose(_currentModel, _rig, _currentAnim, _animTime)
+            : new SkinnedPoseResult(_currentModel.Parts, Array.Empty<SysVec3>(), Array.Empty<(int, int)>());
+
+        var visibleSet = _submeshRows.Where(r => r.IsVisible).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (showMesh && shadingMode != "Wireframe")
         {
-            var mesh = new MeshGeometry3D();
-            for (int i = 0; i < part.VertexCount; i++)
+            var group = new Model3DGroup();
+            foreach (var part in _currentPose.Parts)
             {
-                mesh.Positions.Add(new Point3D(
-                    part.Positions[i * 3],
-                    part.Positions[i * 3 + 2],
-                    part.Positions[i * 3 + 1]));
-                if (part.TexCoords.Length >= (i + 1) * 2)
-                    mesh.TextureCoordinates.Add(new Point(part.TexCoords[i * 2], part.TexCoords[i * 2 + 1]));
-                if (part.Normals.Length >= (i + 1) * 3)
-                    mesh.Normals.Add(new Vector3D(part.Normals[i * 3], part.Normals[i * 3 + 2], part.Normals[i * 3 + 1]));
+                if (!visibleSet.Contains(part.Name) || part.VertexCount == 0 || part.Indices.Length == 0)
+                    continue;
+
+                var mesh = BuildMeshGeometry(part, flipV, invertNormals);
+                _activeMeshes[part.Name] = mesh;
+
+                var mat = ResolveSubmeshMaterial(part.Name, shadingMode, forceOpaque);
+                var geo = new GeometryModel3D(mesh, mat)
+                {
+                    BackMaterial = doubleSided ? mat : null
+                };
+                group.Children.Add(geo);
             }
-            foreach (int idx in part.Indices)
-                mesh.TriangleIndices.Add(idx);
-
-            var geom = new GeometryModel3D(mesh, material) { BackMaterial = material };
-            group.Children.Add(geom);
+            ModelRoot.Content = group;
         }
 
-        ModelContainer.Content = group;
-        StatsLabel.Text = _currentModel.Summary + (_currentTexture is not null ? $" · 贴图 {_currentTexture.Width}×{_currentTexture.Height}" : "");
-        FrameHeroCamera(group.Bounds);
+        if (wireOverlay || shadingMode == "Wireframe")
+            UpdateWireframeVisual(_currentPose, visibleSet);
+
+        if (showSkeleton && _rig is not null)
+            UpdateSkeletonVisual(_currentPose);
+
+        var hiddenCount = _submeshRows.Count(r => !r.IsVisible);
+        var rigSummary = _rig is not null ? $" · {_rig.Joints.Count} 骨骼" : "";
+        HudInfoText.Text = hiddenCount > 0
+            ? $"{_currentModel.Summary}{rigSummary} · 隐藏 {hiddenCount}"
+            : $"{_currentModel.Summary}{rigSummary}";
+
+        if (refitCamera)
+            ApplyCameraPreset(CameraPreset.ThreeQuarter);
     }
 
-    private void FrameHeroCamera(Rect3D bounds)
+    private static MeshGeometry3D BuildMeshGeometry(ModelMeshPart part, bool flipV, bool invertNormals)
     {
-        if (bounds.IsEmpty || bounds.SizeX + bounds.SizeY + bounds.SizeZ <= 0.001)
+        var mesh = new MeshGeometry3D();
+        int vc = part.VertexCount;
+
+        var positions = new Point3DCollection(vc);
+        for (int i = 0; i < vc; i++)
+            positions.Add(new Point3D(part.Positions[i * 3], part.Positions[i * 3 + 1], part.Positions[i * 3 + 2]));
+        mesh.Positions = positions;
+
+        var texCoords = new PointCollection(vc);
+        for (int i = 0; i < vc; i++)
         {
-            Viewport.ZoomExtents(150);
-            return;
+            float u = part.TexCoords[i * 2];
+            float v = part.TexCoords[i * 2 + 1];
+            texCoords.Add(new Point(u, flipV ? 1.0 - v : v));
         }
-        var center = new Point3D(
-            bounds.X + bounds.SizeX * 0.5,
-            bounds.Y + bounds.SizeY * 0.5,
-            bounds.Z + bounds.SizeZ * 0.52);
-        var radius = Math.Max(bounds.SizeX, Math.Max(bounds.SizeY, bounds.SizeZ)) * 1.35;
-        if (radius < 1) radius = 100;
-        var pos = new Point3D(
-            center.X + radius * 0.28,
-            center.Y + radius * 1.12,
-            center.Z + radius * 0.16);
-        var look = new Vector3D(center.X - pos.X, center.Y - pos.Y, center.Z - pos.Z);
-        if (Viewport.Camera is PerspectiveCamera cam)
+        mesh.TextureCoordinates = texCoords;
+
+        if (part.Normals.Length == part.Positions.Length)
         {
-            cam.Position = pos;
-            cam.LookDirection = look;
-            cam.UpDirection = new Vector3D(0, 0, 1);
-            cam.FieldOfView = 42;
+            var normals = new Vector3DCollection(vc);
+            float sign = invertNormals ? -1f : 1f;
+            for (int i = 0; i < vc; i++)
+                normals.Add(new Vector3D(part.Normals[i * 3] * sign, part.Normals[i * 3 + 1] * sign, part.Normals[i * 3 + 2] * sign));
+            mesh.Normals = normals;
+        }
+
+        var indices = new Int32Collection(part.Indices.Length);
+        if (invertNormals)
+        {
+            for (int i = 0; i + 2 < part.Indices.Length; i += 3)
+            {
+                indices.Add(part.Indices[i]);
+                indices.Add(part.Indices[i + 2]);
+                indices.Add(part.Indices[i + 1]);
+            }
         }
         else
         {
-            Viewport.ZoomExtents(150);
+            foreach (int idx in part.Indices) indices.Add(idx);
         }
+        mesh.TriangleIndices = indices;
+        return mesh;
     }
 
-    private static byte[] RgbaToBgra(byte[] rgba)
+    private void UpdateDeformedPoseOnly()
+    {
+        if (_currentModel is null || _rig is null) return;
+        _currentPose = ModelService.EvaluateSkinPose(_currentModel, _rig, _currentAnim, _animTime);
+
+        bool invertNormals = ChkInvertNormals.IsChecked == true;
+        float sign = invertNormals ? -1f : 1f;
+
+        foreach (var part in _currentPose.Parts)
+        {
+            if (!_activeMeshes.TryGetValue(part.Name, out var mesh)) continue;
+            int vc = part.VertexCount;
+
+            var pos = new Point3DCollection(vc);
+            for (int i = 0; i < vc; i++)
+                pos.Add(new Point3D(part.Positions[i * 3], part.Positions[i * 3 + 1], part.Positions[i * 3 + 2]));
+            mesh.Positions = pos;
+
+            if (part.Normals.Length == part.Positions.Length)
+            {
+                var norm = new Vector3DCollection(vc);
+                for (int i = 0; i < vc; i++)
+                    norm.Add(new Vector3D(part.Normals[i * 3] * sign, part.Normals[i * 3 + 1] * sign, part.Normals[i * 3 + 2] * sign));
+                mesh.Normals = norm;
+            }
+        }
+
+        if (ChkShowWireOverlay.IsChecked == true || ((ShadingModeCombo.SelectedItem as ComboBoxItem)?.Tag as string) == "Wireframe")
+            UpdateWireframeVisual(_currentPose, _submeshRows.Where(r => r.IsVisible).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+        if (ChkShowSkeleton.IsChecked == true)
+            UpdateSkeletonVisual(_currentPose);
+    }
+
+    private Material ResolveSubmeshMaterial(string submeshName, string shadingMode, bool forceOpaque)
+    {
+        if (shadingMode == "Clay")
+        {
+            return new MaterialGroup
+            {
+                Children =
+                {
+                    new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(186, 198, 214))),
+                    new SpecularMaterial(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), 24)
+                }
+            };
+        }
+
+        DecodedTexture? tex = null;
+        if (!_submeshTextures.TryGetValue(submeshName, out tex))
+            tex = _defaultTexture;
+        tex ??= _defaultTexture;
+
+        if (tex is null)
+            return new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(148, 163, 184)));
+
+        var cacheKey = $"{submeshName}|{shadingMode}|{forceOpaque}|{tex.Width}x{tex.Height}|{tex.Rgba.Length}";
+        if (_materialCache.TryGetValue(cacheKey, out var cached))
+            return cached;
+
+        var pixels = ConvertTextureBytes(tex.Rgba, forceOpaque);
+        var fmt = forceOpaque ? PixelFormats.Bgra32 : PixelFormats.Pbgra32;
+        var bmp = BitmapSource.Create(tex.Width, tex.Height, 96, 96, fmt, null, pixels, tex.Stride);
+        bmp.Freeze();
+
+        var brush = new ImageBrush(bmp)
+        {
+            ViewportUnits = BrushMappingMode.RelativeToBoundingBox,
+            Viewport = new Rect(0, 0, 1, 1),
+            ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
+            Viewbox = new Rect(0, 0, 1, 1),
+            Stretch = Stretch.Fill,
+            TileMode = TileMode.Tile
+        };
+        brush.Freeze();
+
+        Material mat = shadingMode == "UnlitTextured"
+            ? new EmissiveMaterial(brush)
+            : new DiffuseMaterial(brush);
+        mat.Freeze();
+        _materialCache[cacheKey] = mat;
+        return mat;
+    }
+
+    private void UpdateWireframeVisual(SkinnedPoseResult pose, IReadOnlySet<string> visibleSet)
+    {
+        var pts = new Point3DCollection();
+        const int maxWireTriangles = 18000;
+        int drawn = 0;
+
+        foreach (var part in pose.Parts)
+        {
+            if (!visibleSet.Contains(part.Name) || part.VertexCount == 0) continue;
+            for (int i = 0; i + 2 < part.Indices.Length && drawn < maxWireTriangles; i += 3, drawn++)
+            {
+                int i0 = part.Indices[i], i1 = part.Indices[i + 1], i2 = part.Indices[i + 2];
+                if ((uint)i0 >= (uint)part.VertexCount || (uint)i1 >= (uint)part.VertexCount || (uint)i2 >= (uint)part.VertexCount)
+                    continue;
+
+                var p0 = new Point3D(part.Positions[i0 * 3], part.Positions[i0 * 3 + 1], part.Positions[i0 * 3 + 2]);
+                var p1 = new Point3D(part.Positions[i1 * 3], part.Positions[i1 * 3 + 1], part.Positions[i1 * 3 + 2]);
+                var p2 = new Point3D(part.Positions[i2 * 3], part.Positions[i2 * 3 + 1], part.Positions[i2 * 3 + 2]);
+                pts.Add(p0); pts.Add(p1);
+                pts.Add(p1); pts.Add(p2);
+                pts.Add(p2); pts.Add(p0);
+            }
+        }
+        WireframeLines.Points = pts;
+    }
+
+    private void UpdateSkeletonVisual(SkinnedPoseResult pose)
+    {
+        var linePts = new Point3DCollection(pose.BoneSegments.Length * 2);
+        var jointPts = new Point3DCollection(pose.JointWorldPositions.Length);
+
+        foreach (var jp in pose.JointWorldPositions)
+            jointPts.Add(new Point3D(jp.X, jp.Y, jp.Z));
+
+        foreach (var (pIdx, cIdx) in pose.BoneSegments)
+        {
+            var a = pose.JointWorldPositions[pIdx];
+            var b = pose.JointWorldPositions[cIdx];
+            linePts.Add(new Point3D(a.X, a.Y, a.Z));
+            linePts.Add(new Point3D(b.X, b.Y, b.Z));
+        }
+
+        BoneLines.Points = linePts;
+        BoneJointPoints.Points = jointPts;
+    }
+
+    private static byte[] ConvertTextureBytes(byte[] rgba, bool forceOpaque)
     {
         var bgra = new byte[rgba.Length];
-        for (int i = 0; i < rgba.Length; i += 4)
+        if (forceOpaque)
         {
-            bgra[i] = rgba[i + 2];
-            bgra[i + 1] = rgba[i + 1];
-            bgra[i + 2] = rgba[i];
-            bgra[i + 3] = rgba[i + 3];
+            for (int i = 0; i < rgba.Length; i += 4)
+            {
+                bgra[i] = rgba[i + 2];
+                bgra[i + 1] = rgba[i + 1];
+                bgra[i + 2] = rgba[i];
+                bgra[i + 3] = 255;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < rgba.Length; i += 4)
+            {
+                byte a = rgba[i + 3];
+                bgra[i] = (byte)((rgba[i + 2] * a + 127) / 255);
+                bgra[i + 1] = (byte)((rgba[i + 1] * a + 127) / 255);
+                bgra[i + 2] = (byte)((rgba[i] * a + 127) / 255);
+                bgra[i + 3] = a;
+            }
         }
         return bgra;
     }
 
-    private void WireframeToggle_Click(object sender, RoutedEventArgs e) => RebuildScene();
+    private enum CameraPreset { ThreeQuarter, Front, Side, Back }
 
-    private void ResetCamera_Click(object sender, RoutedEventArgs e)
+    private void ApplyCameraPreset(CameraPreset preset)
     {
-        if (ModelContainer.Content is Model3DGroup grp)
-            FrameHeroCamera(grp.Bounds);
-        else
-            Viewport.ZoomExtents(250);
+        if (_currentModel is null) return;
+        var center = _currentModel.Center;
+        var size = _currentModel.Size;
+        double radius = Math.Max(40, Math.Sqrt(size.X * size.X + size.Y * size.Y + size.Z * size.Z));
+        double dist = radius * 1.48;
+
+        var offset = preset switch
+        {
+            CameraPreset.Front => new Vector3D(0, dist * 0.14, dist),
+            CameraPreset.Side => new Vector3D(dist, dist * 0.14, 0),
+            CameraPreset.Back => new Vector3D(0, dist * 0.14, -dist),
+            _ => new Vector3D(dist * 0.34, dist * 0.22, dist * 0.91)
+        };
+
+        var target = new Point3D(center.X, center.Y, center.Z);
+        if (Viewport.Camera is PerspectiveCamera cam)
+        {
+            cam.Position = target + offset;
+            cam.LookDirection = -offset;
+            cam.UpDirection = new Vector3D(0, 1, 0);
+            cam.NearPlaneDistance = Math.Max(0.5, radius * 0.01);
+            cam.FarPlaneDistance = Math.Max(8000, radius * 40);
+        }
     }
+
+    private void AnimTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_isPlaying || _currentAnim is null || _currentAnim.Duration <= 0f) return;
+
+        float elapsed = (float)_frameClock.Elapsed.TotalSeconds;
+        _frameClock.Restart();
+        _animTime += elapsed * (float)_playbackSpeed;
+        if (_animTime > _currentAnim.Duration)
+            _animTime %= _currentAnim.Duration;
+
+        _suppressSliderEvent = true;
+        AnimTimelineSlider.Value = _animTime;
+        _suppressSliderEvent = false;
+        AnimTimeText.Text = $"{_animTime:F2} / {_currentAnim.Duration:F2}s";
+
+        UpdateDeformedPoseOnly();
+    }
+
+    private void PlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentAnim is null)
+        {
+            if (AnimSelector.Items.Count > 1)
+                AnimSelector.SelectedIndex = 1;
+            if (_currentAnim is null) return;
+        }
+
+        if (_isPlaying)
+        {
+            StopAnimation();
+        }
+        else
+        {
+            _isPlaying = true;
+            PlayPauseBtn.Content = "暂停";
+            _frameClock.Restart();
+            _animTimer.Start();
+        }
+    }
+
+    private void StopAnimation()
+    {
+        _isPlaying = false;
+        _animTimer.Stop();
+        _frameClock.Reset();
+        if (PlayPauseBtn is not null)
+            PlayPauseBtn.Content = "播放";
+    }
+
+    private void ResetPose_Click(object sender, RoutedEventArgs e)
+    {
+        StopAnimation();
+        _animTime = 0f;
+        _suppressSliderEvent = true;
+        AnimTimelineSlider.Value = 0;
+        _suppressSliderEvent = false;
+        if (_currentAnim is not null)
+            AnimTimeText.Text = $"0.00 / {_currentAnim.Duration:F2}s";
+        UpdateDeformedPoseOnly();
+    }
+
+    private void AnimSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelectionEvent || !IsLoaded) return;
+        StopAnimation();
+
+        if (AnimSelector.SelectedItem is not AnimationChoice choice || string.IsNullOrEmpty(choice.EntryPath))
+        {
+            _currentAnim = null;
+            _animTime = 0f;
+            AnimTimelineSlider.Maximum = 1;
+            AnimTimelineSlider.Value = 0;
+            AnimTimeText.Text = "Bind Pose";
+            RebuildScene(refitCamera: false);
+            return;
+        }
+
+        _currentAnim = _animationLoader?.Invoke(choice.EntryPath);
+        _animTime = 0f;
+        if (_currentAnim is not null)
+        {
+            _suppressSliderEvent = true;
+            AnimTimelineSlider.Minimum = 0;
+            AnimTimelineSlider.Maximum = Math.Max(0.05, _currentAnim.Duration);
+            AnimTimelineSlider.Value = 0;
+            _suppressSliderEvent = false;
+            AnimTimeText.Text = $"0.00 / {_currentAnim.Duration:F2}s";
+            UpdateDeformedPoseOnly();
+
+            // Automatically start playing selected clip for instant visual feedback
+            _isPlaying = true;
+            PlayPauseBtn.Content = "暂停";
+            _frameClock.Restart();
+            _animTimer.Start();
+        }
+    }
+
+    private void AnimTimelineSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppressSliderEvent || _currentAnim is null) return;
+        _animTime = (float)e.NewValue;
+        AnimTimeText.Text = $"{_animTime:F2} / {_currentAnim.Duration:F2}s";
+        UpdateDeformedPoseOnly();
+    }
+
+    private void SpeedSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SpeedSelector.SelectedItem is ComboBoxItem item &&
+            double.TryParse(item.Tag?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var sp))
+        {
+            _playbackSpeed = sp;
+        }
+    }
+
+    private void InspectorToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (InspectorPanel is null) return;
+        InspectorPanel.Visibility = InspectorToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void DebugOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        RebuildScene(refitCamera: false);
+    }
+
+    private void ShowHiddenSubmeshes_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        bool show = ChkShowHiddenSubmeshes.IsChecked == true;
+        foreach (var r in _submeshRows)
+        {
+            if (r.IsInitiallyHidden) r.IsVisible = show;
+        }
+        RebuildScene(refitCamera: false);
+    }
+
+    private void GridAxisOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        GroundGrid.Visible = ChkShowGrid.IsChecked != false;
+        Viewport.ShowCoordinateSystem = ChkShowAxis.IsChecked == true;
+    }
+
+    private void TransformSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        if (ReferenceEquals(sender, YawSlider))
+        {
+            _yawRotation.Angle = e.NewValue;
+            if (YawValueText is not null) YawValueText.Text = $"{e.NewValue:F0}°";
+        }
+        else if (ReferenceEquals(sender, ScaleSlider))
+        {
+            _scaleTransform.ScaleX = e.NewValue;
+            _scaleTransform.ScaleY = e.NewValue;
+            _scaleTransform.ScaleZ = e.NewValue;
+            if (ScaleValueText is not null) ScaleValueText.Text = $"{e.NewValue:F2}x";
+        }
+    }
+
+    private void SubmeshVisibility_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _suppressSubmeshEvent) return;
+        RebuildScene(refitCamera: false);
+    }
+
+    private void SubmeshTexture_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _suppressSubmeshEvent || sender is not ComboBox cb || cb.DataContext is not SubmeshDebugRow row) return;
+        if (string.IsNullOrEmpty(row.SelectedTexturePath))
+        {
+            _submeshTextures.Remove(row.Name);
+        }
+        else if (_textureLoader?.Invoke(row.SelectedTexturePath) is { } loaded)
+        {
+            _submeshTextures[row.Name] = loaded;
+        }
+        _materialCache.Clear();
+        RebuildScene(refitCamera: false);
+    }
+
+    private void FitView_Click(object sender, RoutedEventArgs e) => ApplyCameraPreset(CameraPreset.ThreeQuarter);
+    private void FrontView_Click(object sender, RoutedEventArgs e) => ApplyCameraPreset(CameraPreset.Front);
+    private void SideView_Click(object sender, RoutedEventArgs e) => ApplyCameraPreset(CameraPreset.Side);
+    private void BackView_Click(object sender, RoutedEventArgs e) => ApplyCameraPreset(CameraPreset.Back);
 }

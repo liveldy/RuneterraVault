@@ -10,12 +10,20 @@ public partial class LolWorkbenchView : UserControl
         InitializeComponent();
         DataContext = viewModel;
 
-        viewModel.PreviewModelUpdated += (model, texture) =>
+        viewModel.SkinSceneUpdated += payload =>
         {
-            if (viewModel.ActiveTabIndex == 2)
-                WadModelViewport.SetModel(model, texture);
-            else
-                CatalogModelViewport.SetModel(model, texture);
+            var target = payload.IsWadPreview ? WadModelViewport : CatalogModelViewport;
+            target.SetSkinScene(
+                payload.Model,
+                payload.DefaultTexture,
+                payload.SubmeshTextures,
+                payload.SubmeshTexturePaths,
+                payload.InitialHiddenSubmeshes,
+                payload.Rig,
+                payload.AvailableTextures,
+                payload.TextureLoader,
+                payload.AnimationChoices,
+                payload.AnimationLoader);
         };
     }
 }

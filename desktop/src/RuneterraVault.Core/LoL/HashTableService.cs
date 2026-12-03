@@ -53,6 +53,27 @@ public sealed class NameTable
             _wadPaths.TryAdd(PathHashing.HashWadPath(norm), norm);
         }
     }
+
+    public void SeedKnownBinSymbols()
+    {
+        foreach (var sym in new[]
+        {
+            "SkinCharacterDataProperties", "SkinMeshDataProperties", "SkinMeshDataProperties_MaterialOverride",
+            "StaticMaterialDef", "StaticMaterialShaderSamplerDef", "StaticMaterialShaderParamDef",
+            "StaticMaterialSwitchDef", "AnimationGraphData", "AtomicClipData", "AnimationResourceData",
+            "skinMeshProperties", "skeleton", "simpleSkin", "texture", "material", "materialOverride",
+            "submesh", "initialSubmeshToHide", "submeshesToHide", "submeshShadows",
+            "samplerValues", "textureName", "texturePath", "paramValues", "shaderMacros", "name", "value",
+            "animationGraphData", "mClipDataMap", "mAnimationResourceData", "mAnimationFilePath",
+            "skinAudioProperties", "bankUnits", "category", "bankPath", "events", "voiceOver",
+            "loadscreen", "championBanner", "iconCircle", "iconSquare", "championSkinName"
+        })
+        {
+            var h = PathHashing.HashBinFnv1a(sym);
+            _binFields.TryAdd(h, sym);
+            _binTypes.TryAdd(h, sym);
+        }
+    }
 }
 
 public sealed class HashTableService
@@ -103,6 +124,7 @@ public sealed class HashTableService
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var loaded = ReadBinaryIndex(cachePath);
+                loaded.SeedKnownBinSymbols();
                 log?.Invoke($"已加载本地二进制哈希索引 ({loaded.WadPathCount:N0} 条路径，{loaded.BinSymbolCount:N0} 条 BIN 符号，耗时 {sw.ElapsedMilliseconds} ms)");
                 return loaded;
             }
@@ -116,6 +138,7 @@ public sealed class HashTableService
             return NameTable.Empty;
 
         var table = BuildFromTextDirectory(dir, log);
+        table.SeedKnownBinSymbols();
         if (table.WadPathCount > 0)
         {
             try

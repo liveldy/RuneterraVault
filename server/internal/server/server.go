@@ -142,6 +142,11 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("PUT /api/v1/transcripts/{id}", s.auth(s.handlePutTranscript))
 	mux.HandleFunc("DELETE /api/v1/transcripts/{id}", s.auth(s.handleDeleteTranscript))
 
+	// Authenticated per-account voice notes
+	mux.HandleFunc("GET /api/v1/lol/notes", s.auth(s.handleListVoiceNotes))
+	mux.HandleFunc("PUT /api/v1/lol/notes", s.auth(s.handlePutVoiceNotes))
+	mux.HandleFunc("DELETE /api/v1/lol/notes/{id}", s.auth(s.handleDeleteVoiceNote))
+
 	mux.HandleFunc("GET /api/v1/presets", s.auth(s.handleListPresets))
 	mux.HandleFunc("PUT /api/v1/presets/{id}", s.auth(s.handlePutPreset))
 	mux.HandleFunc("DELETE /api/v1/presets/{id}", s.auth(s.handleDeletePreset))
@@ -200,7 +205,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		}
 
 		maxBody := int64(2 << 20)
-		if strings.HasPrefix(r.URL.Path, "/api/v1/transcripts") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/transcripts") || strings.HasPrefix(r.URL.Path, "/api/v1/lol/notes") {
 			maxBody = 8 << 20
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
@@ -271,7 +276,7 @@ func (s *Server) currentModules() []ModuleDescriptor {
 			EnglishName: "LoL Data Extractor",
 			Version:     AppVersion,
 			Status:      "active",
-			Description: "WAD/BIN 资源解析、纹理转 PNG、3D 模型与骨骼导出、Wwise 语音事件映射与 Whisper 智能转写",
+			Description: "WAD/BIN 与 LeagueClient 插件解析、纹理转 PNG、3D 模型与骨骼动画预览/导出、Wwise 语音事件映射与 Whisper 转文字备注协同",
 		},
 	}
 }
@@ -301,7 +306,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) currentRelease() Release {
 	rel := Release{
 		Version:     AppVersion,
-		Notes:       "符文藏馆RuneterraVault 1.0.0：模块化桌面架构、英雄联盟 WAD/BIN 资源与 3D 模型提取、Wwise 事件语音解包与 faster-whisper 智能转写。",
+		Notes:       "符文藏馆RuneterraVault 1.0.0：模块化桌面架构、英雄联盟 WAD/BIN/Plugins 多源解析、3D 骨骼动画预览、Wwise 事件语音解包与 faster-whisper 语音转文字备注。",
 		Windows:     "/api/v1/releases/RuneterraVault-Setup-1.0.0.exe",
 		Portable:    "/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip",
 		ClientID:    s.Config.Holos.ClientID,
@@ -413,7 +418,7 @@ func (s *Server) handlePublicTranscripts(w http.ResponseWriter, r *http.Request)
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	items, err := s.Store.SearchPublicTranscripts(q.Get("champion"), q.Get("locale"), q.Get("q"), limit)
 	if err != nil {
-		failJSON(w, http.StatusInternalServerError, "检索语音转写库失败")
+		failJSON(w, http.StatusInternalServerError, "检索语音转文字库失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
@@ -423,7 +428,7 @@ func (s *Server) handleListTranscripts(w http.ResponseWriter, r *http.Request, i
 	q := r.URL.Query()
 	items, err := s.Store.ListTranscripts(id.Sub, q.Get("champion"), q.Get("locale"))
 	if err != nil {
-		failJSON(w, http.StatusInternalServerError, "读取语音转写记录失败")
+		failJSON(w, http.StatusInternalServerError, "读取语音转文字记录失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
@@ -442,12 +447,12 @@ func (s *Server) handlePutTranscript(w http.ResponseWriter, r *http.Request, id 
 	}
 	item.ID = recID
 	if strings.TrimSpace(item.WemID) == "" || strings.TrimSpace(item.Text) == "" {
-		failJSON(w, http.StatusBadRequest, "语音编号与转写文本不能为空")
+		failJSON(w, http.StatusBadRequest, "语音编号与转文字文本不能为空")
 		return
 	}
 	saved, err := s.Store.PutTranscript(id.Sub, id.Username, item)
 	if err != nil {
-		failJSON(w, http.StatusInternalServerError, "保存语音转写失败")
+		failJSON(w, http.StatusInternalServerError, "保存语音转文字失败")
 		return
 	}
 	s.Store.AppendAudit(storage.AuditLog{
@@ -456,7 +461,7 @@ func (s *Server) handlePutTranscript(w http.ResponseWriter, r *http.Request, id 
 		UserID:    id.Sub,
 		UserLabel: id.Username,
 		Action:    "put_transcript",
-		Summary:   fmt.Sprintf("同步语音转写 %s (%s/%s)", saved.WemID, saved.Champion, saved.Locale),
+		Summary:   fmt.Sprintf("同步语音转文字 %s (%s/%s)", saved.WemID, saved.Champion, saved.Locale),
 		RemoteIP:  clientIP(r),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": saved})
@@ -540,6 +545,63 @@ func (s *Server) handleDeletePreset(w http.ResponseWriter, r *http.Request, id h
 			return
 		}
 		failJSON(w, http.StatusInternalServerError, "删除预设失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListVoiceNotes(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	q := r.URL.Query()
+	items, err := s.Store.ListVoiceNotes(id.Sub, q.Get("champion"), q.Get("locale"))
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "读取音频备注失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handlePutVoiceNotes(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		failJSON(w, http.StatusBadRequest, "读取请求失败")
+		return
+	}
+	var batch struct {
+		Items []storage.VoiceNoteRecord `json:"items"`
+	}
+	items := []storage.VoiceNoteRecord{}
+	if err := json.Unmarshal(body, &batch); err == nil && len(batch.Items) > 0 {
+		items = batch.Items
+	} else {
+		var single storage.VoiceNoteRecord
+		if err := json.Unmarshal(body, &single); err != nil {
+			failJSON(w, http.StatusBadRequest, "音频备注格式不正确")
+			return
+		}
+		if single.ID != "" || single.WemID != "" {
+			items = append(items, single)
+		}
+	}
+	saved, err := s.Store.UpsertVoiceNotes(id.Sub, items)
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "保存音频备注失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": saved})
+}
+
+func (s *Server) handleDeleteVoiceNote(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	noteID := r.PathValue("id")
+	if !validID.MatchString(noteID) {
+		failJSON(w, http.StatusBadRequest, "无效的备注标识")
+		return
+	}
+	if err := s.Store.DeleteVoiceNote(id.Sub, noteID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			failJSON(w, http.StatusNotFound, "备注不存在")
+			return
+		}
+		failJSON(w, http.StatusInternalServerError, "删除备注失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

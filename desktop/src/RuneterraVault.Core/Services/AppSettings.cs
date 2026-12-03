@@ -17,9 +17,11 @@ public sealed class AppSettings
     public string LastExportDirectory { get; set; } = "";
     public string HolosAccessToken { get; set; } = "";
     public string HolosRefreshToken { get; set; } = "";
+    public string HolosSub { get; set; } = "";
     public string HolosUsername { get; set; } = "";
     public string HolosDisplayName { get; set; } = "";
     public string HolosAvatarUrl { get; set; } = "";
+    public string HolosEmail { get; set; } = "";
 }
 
 public sealed class AppSettingsStore
@@ -41,6 +43,7 @@ public sealed class AppSettingsStore
     public string HashDirectory => Path.Combine(DataDirectory, "hashtable");
     public string ToolsDirectory => Path.Combine(DataDirectory, "tools");
     public string CacheDirectory => Path.Combine(DataDirectory, "cache");
+    public string NotesDirectory => Path.Combine(DataDirectory, "notes");
 
     public static string DefaultDataDirectory() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RuneterraVault");

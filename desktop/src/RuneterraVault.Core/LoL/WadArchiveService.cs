@@ -146,16 +146,28 @@ public static class WadScanner
         if (!Directory.Exists(path))
             throw new DirectoryNotFoundException($"找不到目录: {inputPath}");
 
-        // Check if user passed install root (containing Game\DATA), Game\DATA, or Game\DATA\FINAL
-        string gameData = path;
+        string gameData = "";
         string? installRoot = null;
+        string? plugins = null;
+        var leafName = Path.GetFileName(path);
 
         if (Directory.Exists(Path.Combine(path, "Game", "DATA")))
         {
             installRoot = path;
             gameData = Path.Combine(path, "Game", "DATA");
         }
-        else if (string.Equals(Path.GetFileName(path), "FINAL", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(leafName, "Plugins", StringComparison.OrdinalIgnoreCase))
+        {
+            plugins = path;
+            var clientDir = Path.GetDirectoryName(path);
+            installRoot = string.IsNullOrEmpty(clientDir) ? null : Path.GetDirectoryName(clientDir);
+        }
+        else if (string.Equals(leafName, "LeagueClient", StringComparison.OrdinalIgnoreCase))
+        {
+            plugins = FindPluginsDir(path);
+            installRoot = Path.GetDirectoryName(path);
+        }
+        else if (string.Equals(leafName, "FINAL", StringComparison.OrdinalIgnoreCase))
         {
             var dataDir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dataDir))
@@ -165,34 +177,57 @@ public static class WadScanner
                 installRoot = string.IsNullOrEmpty(gameDir) ? null : Path.GetDirectoryName(gameDir);
             }
         }
-        else if (string.Equals(Path.GetFileName(path), "DATA", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(leafName, "DATA", StringComparison.OrdinalIgnoreCase))
         {
+            gameData = path;
             var gameDir = Path.GetDirectoryName(path);
             installRoot = string.IsNullOrEmpty(gameDir) ? null : Path.GetDirectoryName(gameDir);
         }
+        else if (Directory.Exists(Path.Combine(path, "FINAL")))
+        {
+            gameData = path;
+            var gameDir = Path.GetDirectoryName(path);
+            installRoot = string.IsNullOrEmpty(gameDir) ? null : Path.GetDirectoryName(gameDir);
+        }
+        else
+        {
+            gameData = path;
+        }
 
-        string? plugins = null;
         if (!string.IsNullOrEmpty(installRoot))
         {
-            var candidate = Path.Combine(installRoot, "LeagueClient", "Plugins");
-            if (Directory.Exists(candidate)) plugins = candidate;
+            if (string.IsNullOrEmpty(gameData) && Directory.Exists(Path.Combine(installRoot, "Game", "DATA")))
+                gameData = Path.Combine(installRoot, "Game", "DATA");
+            plugins ??= FindPluginsDir(Path.Combine(installRoot, "LeagueClient"));
         }
 
         return (gameData, plugins);
     }
 
-    public static IReadOnlyList<WadSummaryItem> ScanWads(string inputPath, bool includeClientPlugins = false)
+    private static string? FindPluginsDir(string leagueClientDir)
+    {
+        if (!Directory.Exists(leagueClientDir)) return null;
+        var exact = Path.Combine(leagueClientDir, "Plugins");
+        if (Directory.Exists(exact)) return exact;
+        var lower = Path.Combine(leagueClientDir, "plugins");
+        return Directory.Exists(lower) ? lower : null;
+    }
+
+    public static IReadOnlyList<WadSummaryItem> ScanWads(string inputPath, bool includeClientPlugins = true)
     {
         var (gameData, clientPlugins) = ResolveInstallDirectories(inputPath);
         var list = new List<WadSummaryItem>();
 
-        foreach (var wadPath in Directory.EnumerateFiles(gameData, "*.wad.client", SearchOption.AllDirectories)
-                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(gameData) && Directory.Exists(gameData))
         {
-            list.Add(Summarize(gameData, wadPath, isClient: false));
+            foreach (var wadPath in Directory.EnumerateFiles(gameData, "*.wad.client", SearchOption.AllDirectories)
+                         .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(Summarize(gameData, wadPath, isClient: false));
+            }
         }
 
-        if (includeClientPlugins && !string.IsNullOrEmpty(clientPlugins))
+        if (includeClientPlugins && !string.IsNullOrEmpty(clientPlugins) && Directory.Exists(clientPlugins))
         {
             foreach (var wadPath in Directory.EnumerateFiles(clientPlugins, "*.wad", SearchOption.AllDirectories)
                          .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))

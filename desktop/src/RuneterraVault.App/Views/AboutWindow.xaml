@@ -26,7 +26,7 @@
             </StackPanel>
 
             <StackPanel Grid.Row="1">
-                <TextBlock Text="模块化的符文大陆游戏资源研究与语音转写工作台。当前内置英雄联盟 WAD/BIN/3D/贴图/Wwise 语音事件提取与 faster-whisper 转写引擎，服务端部署于 4015 端口并提供哈希镜像与云端台词协同。"
+                <TextBlock Text="模块化的符文大陆游戏资源研究与语音转文字工作台。当前内置英雄联盟 WAD/BIN/Plugins 多源解析、3D 骨骼动画检视、Wwise 语音事件映射与 faster-whisper 转文字备注引擎，服务端部署于 4015 端口并提供哈希镜像与云端账号同步。"
                            TextWrapping="Wrap" FontSize="12.5" LineHeight="20"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
 

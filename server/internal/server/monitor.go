@@ -52,7 +52,7 @@ func (s *Server) metrics() map[string]any {
 	return map[string]any{
 		"在线活跃会话":     active,
 		"提取预设数量":     presets,
-		"语音转写记录":     transcripts,
+		"语音转文字记录":    transcripts,
 		"公开共享台词":     pubCount,
 		"已缓存哈希文件":    cachedHashes,
 		"哈希缓存占用":     fmt.Sprintf("%.1f MB", float64(hashBytes)/(1024*1024)),

@@ -48,6 +48,18 @@ type TranscriptRecord struct {
 	UpdatedAt  string          `json:"updatedAt"`
 }
 
+type VoiceNoteRecord struct {
+	ID        string `json:"id"`
+	Champion  string `json:"champion"`
+	Skin      string `json:"skin,omitempty"`
+	Locale    string `json:"locale"`
+	EventName string `json:"eventName,omitempty"`
+	WemID     string `json:"wemId"`
+	Note      string `json:"note"`
+	Source    string `json:"source,omitempty"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
 type AuditLog struct {
 	ID        string `json:"id"`
 	CreatedAt string `json:"created_at"`
@@ -65,7 +77,7 @@ type Store struct {
 	db *bolt.DB
 }
 
-var buckets = []string{"settings", "presets", "transcripts", "public_transcripts", "audit"}
+var buckets = []string{"settings", "presets", "transcripts", "public_transcripts", "voice_notes", "audit"}
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -284,6 +296,90 @@ func (s *Store) Counts() (presets int, transcripts int, publicCount int) {
 		return nil
 	})
 	return
+}
+
+func (s *Store) ListVoiceNotes(sub, champion, locale string) ([]VoiceNoteRecord, error) {
+	out := []VoiceNoteRecord{}
+	champLower := strings.ToLower(strings.TrimSpace(champion))
+	locLower := strings.ToLower(strings.TrimSpace(locale))
+	err := s.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("voice_notes"))
+		if b == nil {
+			return nil
+		}
+		c := b.Cursor()
+		p := userPrefix(sub)
+		for k, v := c.Seek(p); k != nil && bytes.HasPrefix(k, p); k, v = c.Next() {
+			var item VoiceNoteRecord
+			if err := json.Unmarshal(v, &item); err != nil {
+				continue
+			}
+			if champLower != "" && strings.ToLower(item.Champion) != champLower {
+				continue
+			}
+			if locLower != "" && strings.ToLower(item.Locale) != locLower {
+				continue
+			}
+			out = append(out, item)
+		}
+		return nil
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt > out[j].UpdatedAt })
+	return out, err
+}
+
+func (s *Store) UpsertVoiceNotes(sub string, items []VoiceNoteRecord) ([]VoiceNoteRecord, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	saved := make([]VoiceNoteRecord, 0, len(items))
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("voice_notes"))
+		if b == nil {
+			var err error
+			if b, err = tx.CreateBucketIfNotExists([]byte("voice_notes")); err != nil {
+				return err
+			}
+		}
+		for _, item := range items {
+			if strings.TrimSpace(item.ID) == "" && item.Champion != "" && item.WemID != "" {
+				item.ID = strings.ToLower(strings.TrimSpace(item.Champion)) + "_" + strings.ToLower(strings.TrimSpace(item.Locale)) + "_" + strings.TrimSpace(item.WemID)
+			}
+			if strings.TrimSpace(item.ID) == "" {
+				continue
+			}
+			if item.UpdatedAt == "" {
+				item.UpdatedAt = now
+			}
+			k := userKey(sub, item.ID)
+			if strings.TrimSpace(item.Note) == "" {
+				_ = b.Delete(k)
+				continue
+			}
+			raw, err := json.Marshal(item)
+			if err != nil {
+				return err
+			}
+			if err := b.Put(k, raw); err != nil {
+				return err
+			}
+			saved = append(saved, item)
+		}
+		return nil
+	})
+	return saved, err
+}
+
+func (s *Store) DeleteVoiceNote(sub, id string) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("voice_notes"))
+		if b == nil {
+			return ErrNotFound
+		}
+		k := userKey(sub, id)
+		if b.Get(k) == nil {
+			return ErrNotFound
+		}
+		return b.Delete(k)
+	})
 }
 
 func (s *Store) AppendAudit(entry AuditLog) {

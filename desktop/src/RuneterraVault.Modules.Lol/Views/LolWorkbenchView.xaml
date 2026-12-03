@@ -105,13 +105,17 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="数据目录" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12.5" />
-                    <TextBox Width="410" Text="{Binding GameDataPath, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBlock Text="数据路径" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12.5" />
+                    <TextBox Width="380" Text="{Binding GameDataPath, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="支持选择游戏根目录、Game\DATA 或 LeagueClient\Plugins"
                              Style="{DynamicResource VaultInputBox}" />
                     <Button Content="浏览" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding BrowseGameDataCommand}" />
                     <Button Content="扫描归档" Margin="6,0,0,0" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding ScanGameDataCommand}" />
-                    <CheckBox Content="包含客户端插件" IsChecked="{Binding IncludeClientPlugins}"
+                    <CheckBox Content="读取 LeagueClient\Plugins" IsChecked="{Binding IncludeClientPlugins}"
                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SourceDetectionStatus}" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -122,19 +126,19 @@
             </Grid>
         </Border>
 
-        <!-- 主体四栏工作区 -->
+        <!-- 主体五栏工作区 -->
         <TabControl Grid.Row="1" SelectedIndex="{Binding ActiveTabIndex}"
                     Style="{StaticResource VaultTabControl}">
 
-            <!-- 1. 英雄目录与3D模型预览 -->
-            <TabItem Header="英雄目录" Style="{StaticResource VaultTabItem}">
+            <!-- 1. 英雄目录与3D模型/骨骼/动画预览（分栏可拖动） -->
+            <TabItem Header="英雄与 3D 预览" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="240" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="240" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="260" MinWidth="170" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="265" MinWidth="170" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="360" />
                     </Grid.ColumnDefinitions>
 
                     <!-- 英雄列表 -->
@@ -148,7 +152,7 @@
                             <TextBlock Grid.Row="0" Text="英雄列表" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
                             <TextBox Grid.Row="1" Text="{Binding ChampionSearch, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
-                                     hc:InfoElement.Placeholder="筛选英雄..." />
+                                     hc:InfoElement.Placeholder="搜索中文名 / Alias..." />
                             <ListBox Grid.Row="2" ItemsSource="{Binding FilteredChampions}"
                                      SelectedItem="{Binding SelectedChampion}"
                                      ItemContainerStyle="{DynamicResource VaultListItem}"
@@ -161,7 +165,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Alias}" FontWeight="SemiBold"
+                                            <TextBlock Grid.Column="0" Text="{Binding DisplayTitle}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,8,0"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Grid.Column="1" Text="{Binding LocaleBadge}" FontSize="11"
@@ -172,6 +176,8 @@
                             </ListBox>
                         </Grid>
                     </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
 
                     <!-- 皮肤列表 -->
                     <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="10">
@@ -189,10 +195,11 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="2,4">
-                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}">
                                                 <Run Text="贴图 " /><Run Text="{Binding TexturePaths.Count, Mode=OneWay}" />
-                                                <Run Text=" · 语音事件 " /><Run Text="{Binding EventCount, Mode=OneWay}" />
+                                                <Run Text=" · 语音 " /><Run Text="{Binding EventCount, Mode=OneWay}" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
@@ -204,17 +211,24 @@
                         </Grid>
                     </Border>
 
+                    <GridSplitter Grid.Column="3" Style="{DynamicResource VaultGridSplitter}" />
+
                     <!-- 3D模型 + 贴图 + BIN检视 -->
                     <Border Grid.Column="4" Style="{DynamicResource VaultCard}" Padding="10">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="{Binding CatalogSkinSummary}" FontSize="12.5"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,0,8" TextTrimming="CharacterEllipsis" />
-                            <TabControl Grid.Row="1" Style="{StaticResource VaultTabControl}">
-                                <TabItem Header="3D 模型视图" Style="{StaticResource VaultTabItem}">
+                            <TextBlock Grid.Row="0" Text="{Binding CatalogSkinSummary}" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Text="{Binding CatalogChampionBio}" FontSize="11.5"
+                                       Visibility="{Binding CatalogChampionBio.Length, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,0,8"
+                                       TextTrimming="CharacterEllipsis" MaxHeight="34" TextWrapping="Wrap" />
+                            <TabControl Grid.Row="2" Style="{StaticResource VaultTabControl}">
+                                <TabItem Header="3D 模型与骨骼动画" Style="{StaticResource VaultTabItem}">
                                     <controls:Model3DViewport x:Name="CatalogModelViewport" />
                                 </TabItem>
                                 <TabItem Header="主贴图预览" Style="{StaticResource VaultTabItem}">
@@ -236,16 +250,17 @@
                 </Grid>
             </TabItem>
 
-            <!-- 2. 语音映射与 Whisper 智能转写工坊 -->
-            <TabItem Header="语音与转写" Style="{StaticResource VaultTabItem}">
+            <!-- 2. 语音映射与 Whisper 转文字工坊（上下分栏可拖动 + 可编辑备注跟随账号） -->
+            <TabItem Header="语音与转文字" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="200" />
+                        <RowDefinition Height="8" />
+                        <RowDefinition Height="88" MinHeight="64" />
                     </Grid.RowDefinitions>
 
-                    <!-- 语音过滤与 Whisper 控制条 -->
+                    <!-- 语音过滤与 Whisper 转文字控制条 -->
                     <Border Grid.Row="0" Style="{DynamicResource VaultCard}" Padding="12" Margin="0,0,0,10">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -258,6 +273,7 @@
                                     <ComboBox Width="110" ItemsSource="{Binding VoiceLocales}" SelectedItem="{Binding SelectedVoiceLocale}" Margin="0,0,8,0" />
                                     <ComboBox Width="120" ItemsSource="{Binding SemanticGroups}" SelectedItem="{Binding SelectedSemanticGroup}" Margin="0,0,8,0" />
                                     <TextBox Width="220" Text="{Binding VoiceSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             hc:InfoElement.Placeholder="搜索事件名 / WEM / 备注..."
                                              Style="{DynamicResource VaultInputBox}" Margin="0,0,8,0" />
                                     <CheckBox Content="包含 SFX" IsChecked="{Binding IncludeSfxInVoice}"
                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
@@ -271,10 +287,10 @@
                                     <TextBlock Text="Whisper 模型" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
                                     <ComboBox Width="95" ItemsSource="{Binding WhisperModels}" SelectedItem="{Binding SelectedWhisperModel}" Margin="0,0,8,0" />
                                     <ComboBox Width="85" ItemsSource="{Binding WhisperDevices}" SelectedItem="{Binding SelectedWhisperDevice}" Margin="0,0,10,0" />
-                                    <Button Content="转写选中" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding TranscribeSelectedVoiceCommand}" />
-                                    <Button Content="转写全部筛选" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding TranscribeAllFilteredCommand}" />
-                                    <Button Content="匹配云端台词" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding PullCloudTranscriptsCommand}" />
-                                    <Button Content="同步云端" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding SyncTranscriptsToCloudCommand}" />
+                                    <Button Content="转文字 (选中)" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding TranscribeSelectedVoiceCommand}" />
+                                    <Button Content="全部转文字" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding TranscribeAllFilteredCommand}" />
+                                    <Button Content="匹配云端文本" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding PullCloudTranscriptsCommand}" />
+                                    <Button Content="同步账号备注" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding SyncTranscriptsToCloudCommand}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
                                     <ComboBox Width="95" SelectedItem="{Binding VoiceExportFormat}" Margin="0,0,8,0">
@@ -282,13 +298,13 @@
                                         <lol:AudioOutputFormat>Wav</lol:AudioOutputFormat>
                                         <lol:AudioOutputFormat>KeepWem</lol:AudioOutputFormat>
                                     </ComboBox>
-                                    <Button Content="导出语音与台词" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding ExportVoiceLinesCommand}" />
+                                    <Button Content="导出语音与备注" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding ExportVoiceLinesCommand}" />
                                 </StackPanel>
                             </DockPanel>
                         </Grid>
                     </Border>
 
-                    <!-- 语音映射表 -->
+                    <!-- 语音映射与备注表 -->
                     <Border Grid.Row="1" Style="{DynamicResource VaultCard}" Padding="0">
                         <DataGrid ItemsSource="{Binding FilteredVoiceLines}"
                                   SelectedItem="{Binding SelectedVoiceLine}"
@@ -298,40 +314,173 @@
                                   RowHeaderWidth="0" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridCheckBoxColumn Header="选" Binding="{Binding IsSelectedForBatch, UpdateSourceTrigger=PropertyChanged}" Width="40" />
-                                <DataGridTextColumn Header="语义分组" Binding="{Binding SemanticGroup, Mode=OneWay}" IsReadOnly="True" Width="95" />
-                                <DataGridTextColumn Header="事件名称" Binding="{Binding PrimaryEventName, Mode=OneWay}" IsReadOnly="True" Width="260" />
-                                <DataGridTextColumn Header="WEM ID" Binding="{Binding WemId, Mode=OneWay}" IsReadOnly="True" Width="110" />
-                                <DataGridTextColumn Header="编码" Binding="{Binding CodecName, Mode=OneWay}" IsReadOnly="True" Width="130" />
-                                <DataGridTextColumn Header="大小" Binding="{Binding SizeLabel, Mode=OneWay}" IsReadOnly="True" Width="85" />
-                                <DataGridTextColumn Header="Whisper 转写台词" Binding="{Binding Transcript}" Width="*" />
-                                <DataGridTextColumn Header="状态" Binding="{Binding TranscriptStatus, Mode=OneWay}" IsReadOnly="True" Width="110" />
+                                <DataGridTextColumn Header="语义分组" Binding="{Binding SemanticGroup, Mode=OneWay}" IsReadOnly="True" Width="90" />
+                                <DataGridTextColumn Header="事件名称" Binding="{Binding PrimaryEventName, Mode=OneWay}" IsReadOnly="True" Width="230" />
+                                <DataGridTextColumn Header="WEM ID" Binding="{Binding WemId, Mode=OneWay}" IsReadOnly="True" Width="105" />
+                                <DataGridTextColumn Header="编码" Binding="{Binding CodecName, Mode=OneWay}" IsReadOnly="True" Width="115" />
+                                <DataGridTextColumn Header="大小" Binding="{Binding SizeLabel, Mode=OneWay}" IsReadOnly="True" Width="80" />
+                                <DataGridTextColumn Header="备注（自动跟随账号保存）" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="260" />
+                                <DataGridTextColumn Header="Whisper 转文字结果" Binding="{Binding Transcript}" Width="*" />
+                                <DataGridTextColumn Header="状态" Binding="{Binding TranscriptStatus, Mode=OneWay}" IsReadOnly="True" Width="105" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
-                    <!-- 底部试听控制栏 -->
-                    <Border Grid.Row="2" Style="{DynamicResource VaultCard}" Padding="12,8" Margin="0,10,0,0">
-                        <DockPanel>
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <GridSplitter Grid.Row="2" Style="{DynamicResource VaultHorizontalGridSplitter}" />
+
+                    <!-- 底部试听与备注精修栏 -->
+                    <Border Grid.Row="3" Style="{DynamicResource VaultCard}" Padding="12,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="试听选中" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding PlayVoiceLineCommand}" />
                                 <Button Content="停止" Margin="6,0,0,0" Style="{DynamicResource VaultSecondaryButton}" Command="{Binding StopAudioCommand}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding NowPlayingLabel}" Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center" Margin="14,0,0,0" FontSize="12.5" />
-                        </DockPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding NowPlayingLabel}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" Margin="14,0" FontSize="12" TextTrimming="CharacterEllipsis" />
+                            <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock DockPanel.Dock="Left" Text="当前备注编辑：" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0" />
+                                <TextBox Text="{Binding SelectedVoiceLine.Note, UpdateSourceTrigger=LostFocus}"
+                                         Style="{DynamicResource VaultInputBox}" Height="36"
+                                         hc:InfoElement.Placeholder="选中一条音频即可编辑备注，失焦自动保存至当前账号..." />
+                            </DockPanel>
+                        </Grid>
                     </Border>
                 </Grid>
             </TabItem>
 
-            <!-- 3. WAD 原始档案浏览器 -->
+            <!-- 3. LeagueClient\Plugins 多源资料百科（分栏可拖动） -->
+            <TabItem Header="多源资料百科 (Plugins)" Style="{StaticResource VaultTabItem}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200" MinWidth="150" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="380" MinWidth="220" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="300" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 分类导航 -->
+                    <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Plugins 数据分类" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
+                            <ListBox Grid.Row="1" ItemsSource="{Binding EncyclopediaCategories}"
+                                     SelectedItem="{Binding SelectedEncyclopediaCategory}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}"
+                                     DisplayMemberPath="Label"
+                                     Background="Transparent" BorderThickness="0" />
+                            <Button Grid.Row="2" Content="批量导出当前分类" Margin="0,8,0,0"
+                                    Style="{DynamicResource VaultPrimaryButton}"
+                                    Command="{Binding ExportCategoryEncyclopediaCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <!-- 词条列表 -->
+                    <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding EncyclopediaSummary}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="11.5" Margin="2,0,0,8" TextTrimming="CharacterEllipsis" />
+                            <TextBox Grid.Row="1" Text="{Binding EncyclopediaSearch, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
+                                     hc:InfoElement.Placeholder="检索 ID / 名称 / 描述..." />
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredEncyclopediaItems}"
+                                     SelectedItem="{Binding SelectedEncyclopediaItem}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}"
+                                     Background="Transparent" BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SubTitle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Id}" FontSize="11"
+                                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="3" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <!-- 图文详情与 JSON -->
+                    <Border Grid.Column="4" Style="{DynamicResource VaultCard}" Padding="14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right" Content="导出当前项 (PNG + JSON)"
+                                        Style="{DynamicResource VaultSecondaryButton}"
+                                        Command="{Binding ExportSelectedEncyclopediaItemCommand}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="68" Height="68" CornerRadius="8" Background="{DynamicResource AppBgBrush}" Padding="4">
+                                        <Image Source="{Binding EncyclopediaPreviewIcon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding EncyclopediaDetailTitle}" FontSize="16" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextStrongBrush}" />
+                                        <TextBlock Text="{Binding EncyclopediaDetailSubTitle}" FontSize="12"
+                                                   Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                <TextBlock Text="{Binding EncyclopediaDetailDesc}" TextWrapping="Wrap" FontSize="12.5"
+                                           LineHeight="19" Foreground="{DynamicResource TextPrimaryBrush}" MaxHeight="110" />
+                            </Border>
+
+                            <TextBlock Grid.Row="2" Text="原始 JSON 元数据" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="2,0,0,6" />
+                            <TextBox Grid.Row="3" Text="{Binding EncyclopediaDetailJson, Mode=OneWay}" IsReadOnly="True"
+                                     FontFamily="Cascadia Mono, Consolas" FontSize="11.5"
+                                     Background="{DynamicResource AppBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderThickness="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                     TextWrapping="NoWrap" Padding="10" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- 4. WAD 原始档案浏览器（分栏可拖动） -->
             <TabItem Header="WAD 档案浏览器" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="260" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="420" />
+                        <ColumnDefinition Width="260" MinWidth="170" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="440" MinWidth="260" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="10">
@@ -359,6 +508,8 @@
                         </Grid>
                     </Border>
 
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
                     <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="10">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -384,6 +535,8 @@
                             </DataGrid>
                         </Grid>
                     </Border>
+
+                    <GridSplitter Grid.Column="3" Style="{DynamicResource VaultGridSplitter}" />
 
                     <Border Grid.Column="4" Style="{DynamicResource VaultCard}" Padding="10">
                         <Grid>
@@ -413,13 +566,13 @@
                 </Grid>
             </TabItem>
 
-            <!-- 4. 批量导出与日志 -->
+            <!-- 5. 批量导出与日志（分栏可拖动） -->
             <TabItem Header="导出设置与日志" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="420" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="420" MinWidth="280" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="280" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="16">
@@ -434,7 +587,7 @@
 
                             <CheckBox Content="自动解码 .tex / .dds 贴图为 PNG" IsChecked="{Binding ExportConvertTextures}"
                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4" />
-                            <CheckBox Content="自动转换 .skn / .scb 模型为 GLB (glTF 2.0)" IsChecked="{Binding ExportModelsGlb}"
+                            <CheckBox Content="自动转换 .skn / .scb 模型为含骨骼/多材质 GLB (glTF 2.0)" IsChecked="{Binding ExportModelsGlb}"
                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4" />
                             <CheckBox Content="自动还原 .bin 属性文件为 Ritobin 文本" IsChecked="{Binding ExportConvertBin}"
                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4" />
@@ -459,6 +612,8 @@
                             </ListBox>
                         </StackPanel>
                     </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
 
                     <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="14">
                         <Grid>

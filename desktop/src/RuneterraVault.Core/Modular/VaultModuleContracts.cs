@@ -29,6 +29,7 @@ public sealed class VaultShellContext
     public required Services.AppSettingsStore Settings { get; init; }
     public required Services.VaultApiClient ApiClient { get; init; }
     public required Services.HolosAuthService AuthService { get; init; }
+    public required Services.AudioNoteStore NoteStore { get; init; }
     public required Action<string> NotifyStatus { get; init; }
     public required Action<string, string?> ShowToast { get; init; }
 }

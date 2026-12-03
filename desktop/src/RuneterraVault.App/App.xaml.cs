@@ -18,6 +18,11 @@ public partial class App : Application
             {
                 Environment.SetEnvironmentVariable("RUNETERRAVAULT_GAME_DATA", e.Args[i + 1]);
             }
+            else if (string.Equals(e.Args[i], "--verify-ui", StringComparison.OrdinalIgnoreCase))
+            {
+                Environment.SetEnvironmentVariable("RUNETERRAVAULT_VERIFY_UI", e.Args[i + 1]);
+                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            }
         }
         DispatcherUnhandledException += (_, args) =>
         {

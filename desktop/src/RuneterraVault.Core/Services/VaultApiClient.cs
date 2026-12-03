@@ -54,6 +54,19 @@ public sealed class RemotePresetRecord
     [JsonPropertyName("updatedAt")] public string UpdatedAt { get; set; } = "";
 }
 
+public sealed class RemoteVoiceNoteRecord
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("champion")] public string Champion { get; set; } = "";
+    [JsonPropertyName("skin")] public string Skin { get; set; } = "";
+    [JsonPropertyName("locale")] public string Locale { get; set; } = "";
+    [JsonPropertyName("eventName")] public string EventName { get; set; } = "";
+    [JsonPropertyName("wemId")] public string WemId { get; set; } = "";
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
+    [JsonPropertyName("source")] public string Source { get; set; } = "manual";
+    [JsonPropertyName("updatedAt")] public string UpdatedAt { get; set; } = "";
+}
+
 public sealed class VaultApiClient : IDisposable
 {
     public const string CurrentClientVersion = "1.0.0";
@@ -246,6 +259,77 @@ public sealed class VaultApiClient : IDisposable
                 req.Content = JsonContent.Create(new { name, module = "lol-extractor", config });
                 using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
                 if (resp.IsSuccessStatusCode) return true;
+            }
+            catch
+            {
+                // fallback
+            }
+        }
+        return false;
+    }
+
+    public async Task<IReadOnlyList<RemoteVoiceNoteRecord>> ListVoiceNotesAsync(string? champion = null, string? locale = null, CancellationToken ct = default)
+    {
+        var token = _settings.Current.HolosAccessToken;
+        if (string.IsNullOrWhiteSpace(token)) return Array.Empty<RemoteVoiceNoteRecord>();
+
+        var qs = $"champion={Uri.EscapeDataString(champion ?? "")}&locale={Uri.EscapeDataString(locale ?? "")}";
+        foreach (var baseUrl in CandidateBaseUrls())
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/v1/lol/notes?{qs}");
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) continue;
+                using var doc = await resp.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct).ConfigureAwait(false);
+                if (doc is not null && doc.RootElement.TryGetProperty("items", out var items))
+                    return JsonSerializer.Deserialize<List<RemoteVoiceNoteRecord>>(items.GetRawText()) ?? new();
+            }
+            catch
+            {
+                // try fallback
+            }
+        }
+        return Array.Empty<RemoteVoiceNoteRecord>();
+    }
+
+    public async Task<bool> UpsertVoiceNotesAsync(IReadOnlyList<RemoteVoiceNoteRecord> notes, CancellationToken ct = default)
+    {
+        var token = _settings.Current.HolosAccessToken;
+        if (string.IsNullOrWhiteSpace(token) || notes.Count == 0) return false;
+
+        foreach (var baseUrl in CandidateBaseUrls())
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Put, $"{baseUrl}/api/v1/lol/notes");
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                req.Content = JsonContent.Create(new { items = notes });
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode) return true;
+            }
+            catch
+            {
+                // try fallback
+            }
+        }
+        return false;
+    }
+
+    public async Task<bool> DeleteVoiceNoteAsync(string id, CancellationToken ct = default)
+    {
+        var token = _settings.Current.HolosAccessToken;
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(id)) return false;
+
+        foreach (var baseUrl in CandidateBaseUrls())
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Delete, $"{baseUrl}/api/v1/lol/notes/{Uri.EscapeDataString(id)}");
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode || resp.StatusCode == System.Net.HttpStatusCode.NotFound) return true;
             }
             catch
             {

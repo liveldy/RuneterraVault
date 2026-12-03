@@ -10,7 +10,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         ViewModel = new ShellViewModel();
         DataContext = ViewModel;
-        Loaded += async (_, _) => await ViewModel.InitializeAsync();
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.InitializeAsync();
+            var verifyDir = Environment.GetEnvironmentVariable("RUNETERRAVAULT_VERIFY_UI");
+            if (!string.IsNullOrWhiteSpace(verifyDir))
+                await Services.UiVerifyRunner.RunAsync(this, verifyDir);
+        };
         Closed += (_, _) => ViewModel.Dispose();
     }
 

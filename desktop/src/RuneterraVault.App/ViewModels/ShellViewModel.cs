@@ -23,6 +23,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly AppSettingsStore _settings;
     private readonly VaultApiClient _api;
     private readonly HolosAuthService _auth;
+    private readonly AudioNoteStore _noteStore;
     private readonly VaultModuleRegistry _registry = new();
     private readonly Dictionary<string, object> _viewCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -31,6 +32,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _settings = new AppSettingsStore();
         _api = new VaultApiClient(_settings);
         _auth = new HolosAuthService(_settings, _api);
+        _noteStore = new AudioNoteStore(_settings, _auth, _api);
+        _auth.AuthStateChanged += () => Application.Current.Dispatcher.BeginInvoke(SyncAuthState);
 
         ThemeService.Apply(_settings.Current.Theme);
         IsDarkTheme = !string.Equals(_settings.Current.Theme, "Light", StringComparison.OrdinalIgnoreCase);
@@ -41,6 +44,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Settings = _settings,
             ApiClient = _api,
             AuthService = _auth,
+            NoteStore = _noteStore,
             NotifyStatus = s => Application.Current.Dispatcher.Invoke(() => StatusText = s),
             ShowToast = (title, msg) => Application.Current.Dispatcher.Invoke(() => ShowToastMessage(title, msg))
         };
@@ -62,7 +66,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] private IVaultModule? _activeModule;
     [ObservableProperty] private object? _activeView;
     [ObservableProperty] private bool _isHubSelected;
-    [ObservableProperty] private bool _isDarkTheme;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLightTheme), nameof(ThemeToggleTooltip))] private bool _isDarkTheme;
     [ObservableProperty] private string _statusText = "就绪";
     [ObservableProperty] private string _versionBadge = $"v{VaultApiClient.CurrentClientVersion}";
     [ObservableProperty] private string _updateBannerText = "";
@@ -71,17 +75,32 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _maintenanceBanner = "";
 
     [ObservableProperty] private bool _isSignedIn;
-    [ObservableProperty] private string _accountLabel = "登录 Holos";
+    [ObservableProperty] private string _accountLabel = "个人中心";
+    [ObservableProperty] private string _profileDisplayName = "离线访客";
+    [ObservableProperty] private string _profileSubLine = "本地模式 · 点击登录 Holos 账号即可云端跨设备同步语音备注";
+    [ObservableProperty] private string _accountInitial = "G";
+    [ObservableProperty] private int _localNoteCount;
+    [ObservableProperty] private string _noteSyncStatusText = "仅保存于本地";
+
+    public ObservableCollection<RemoteVoiceNoteRecord> AccountNotesPreview { get; } = new();
 
     [ObservableProperty] private bool _isToastVisible;
     [ObservableProperty] private string _toastTitle = "";
     [ObservableProperty] private string _toastDetail = "";
 
-    public string CurrentThemeIconLabel => IsDarkTheme ? "浅色" : "深色";
+    public bool IsLightTheme => !IsDarkTheme;
+    public string ThemeToggleTooltip => IsDarkTheme ? "切换到浅色主题" : "切换到深色主题";
+    public string ServerOrigin => _settings.Current.ServerBaseUrl;
+    public string HolosOrigin => _settings.Current.HolosOrigin;
 
     public async Task InitializeAsync()
     {
+        RefreshProfileNotes();
         await CheckVersionAsync(silent: true);
+        if (_auth.IsSignedIn)
+        {
+            await SyncNotesInternalAsync(silent: true);
+        }
     }
 
     [RelayCommand]
@@ -119,7 +138,50 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _settings.Current.Theme = name;
         _settings.Save();
         ThemeService.Apply(name);
-        OnPropertyChanged(nameof(CurrentThemeIconLabel));
+    }
+
+    [RelayCommand]
+    private void OpenProfile()
+    {
+        RefreshProfileNotes();
+        var win = new Views.ProfileWindow(this)
+        {
+            Owner = Application.Current.MainWindow
+        };
+        win.ShowDialog();
+    }
+
+    [RelayCommand]
+    private Task SyncNotesFromProfileAsync() => SyncNotesInternalAsync(false);
+
+    public async Task SyncNotesInternalAsync(bool silent = false)
+    {
+        try
+        {
+            var (pushed, pulled, total) = await _noteStore.SyncWithCloudAsync();
+            RefreshProfileNotes();
+            NoteSyncStatusText = _auth.IsSignedIn
+                ? $"已与 Holos 云端同步 ({total} 条备注 · 上传 {pushed} · 拉取 {pulled})"
+                : $"访客本地缓存 ({total} 条备注 · 登录后可跨设备同步)";
+            if (!silent)
+                ShowToastMessage("备注同步完成", NoteSyncStatusText);
+        }
+        catch (Exception ex)
+        {
+            if (!silent) ShowToastMessage("备注同步失败", ex.Message);
+        }
+    }
+
+    public void RefreshProfileNotes()
+    {
+        var list = _noteStore.ListOrdered();
+        LocalNoteCount = list.Count;
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            AccountNotesPreview.Clear();
+            foreach (var item in list.Take(120))
+                AccountNotesPreview.Add(item);
+        });
     }
 
     [RelayCommand]
@@ -201,9 +263,28 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private void SyncAuthState()
     {
         IsSignedIn = _auth.IsSignedIn;
-        AccountLabel = IsSignedIn
-            ? (string.IsNullOrWhiteSpace(_settings.Current.HolosDisplayName) ? _settings.Current.HolosUsername : _settings.Current.HolosDisplayName)
-            : "登录 Holos";
+        if (IsSignedIn)
+        {
+            var display = string.IsNullOrWhiteSpace(_settings.Current.HolosDisplayName)
+                ? _settings.Current.HolosUsername
+                : _settings.Current.HolosDisplayName;
+            AccountLabel = string.IsNullOrWhiteSpace(display) ? "个人中心" : display;
+            ProfileDisplayName = AccountLabel;
+            var idLabel = string.IsNullOrWhiteSpace(_settings.Current.HolosSub) ? _auth.ActiveAccountKey : _settings.Current.HolosSub;
+            var emailPart = string.IsNullOrWhiteSpace(_settings.Current.HolosEmail) ? "" : $" · {_settings.Current.HolosEmail}";
+            ProfileSubLine = $"Holos ID: {idLabel}{emailPart}";
+            AccountInitial = AccountLabel.Length > 0 ? AccountLabel[..1].ToUpperInvariant() : "H";
+            NoteSyncStatusText = "已登录 Holos · 支持云端同步备注";
+        }
+        else
+        {
+            AccountLabel = "个人中心";
+            ProfileDisplayName = "离线访客 (Guest)";
+            ProfileSubLine = "登录 Holos 后，您的所有音频备注将跟随账号安全保存并云端同步";
+            AccountInitial = "V";
+            NoteSyncStatusText = "当前为访客本地保存模式";
+        }
+        RefreshProfileNotes();
     }
 
     private CancellationTokenSource? _toastCts;

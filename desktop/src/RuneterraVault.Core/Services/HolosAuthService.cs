@@ -32,6 +32,15 @@ public sealed class HolosAuthService
 
     public bool IsSignedIn => !string.IsNullOrWhiteSpace(_settings.Current.HolosAccessToken);
 
+    public string ActiveAccountKey =>
+        IsSignedIn
+            ? (!string.IsNullOrWhiteSpace(_settings.Current.HolosSub)
+                ? _settings.Current.HolosSub
+                : _settings.Current.HolosUsername)
+            : "guest";
+
+    public event Action? AuthStateChanged;
+
     public async Task<HolosProfile> SignInAsync(CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(_settings.Current.HolosClientId))
@@ -132,10 +141,13 @@ public sealed class HolosAuthService
 
         _settings.Current.HolosAccessToken = tok.AccessToken;
         _settings.Current.HolosRefreshToken = tok.RefreshToken ?? "";
+        _settings.Current.HolosSub = profile.Sub;
         _settings.Current.HolosUsername = profile.Username;
         _settings.Current.HolosDisplayName = string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.Username : profile.DisplayName;
         _settings.Current.HolosAvatarUrl = profile.AvatarUrl;
+        _settings.Current.HolosEmail = profile.Email;
         _settings.Save();
+        AuthStateChanged?.Invoke();
         return profile;
     }
 
@@ -143,10 +155,13 @@ public sealed class HolosAuthService
     {
         _settings.Current.HolosAccessToken = "";
         _settings.Current.HolosRefreshToken = "";
+        _settings.Current.HolosSub = "";
         _settings.Current.HolosUsername = "";
         _settings.Current.HolosDisplayName = "";
         _settings.Current.HolosAvatarUrl = "";
+        _settings.Current.HolosEmail = "";
         _settings.Save();
+        AuthStateChanged?.Invoke();
     }
 
     private static bool IsHolosDesktopInstalled()
