@@ -1,0 +1,29 @@
+# Build & release artifacts
+bin/
+obj/
+dist/
+out/
+publish/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.log
+*.db
+*.db.tmp
+*.env
+.tools/
+.taste-skill/
+shots-check/
+Design.md
+
+# Python cache
+__pycache__/
+*.pyc
+.venv/
+
+# Local downloaded tools / models
+tools/vgmstream/
+models/
+hashtable/

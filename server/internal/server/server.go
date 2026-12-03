@@ -1,0 +1,556 @@
+package server
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"runeterravault/internal/hashes"
+	"runeterravault/internal/holos"
+	"runeterravault/internal/storage"
+)
+
+const AppVersion = "1.0.0"
+
+var validID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
+
+type Config struct {
+	Listen      string
+	Port        int
+	DataDir     string
+	ReleaseDir  string
+	HashDir     string
+	CallbackURL string
+	Holos       holos.Client
+}
+
+type Connection struct {
+	SyncToken     string `json:"sync_token"`
+	CallbackToken string `json:"callback_token"`
+}
+
+type Release struct {
+	Version        string `json:"version"`
+	Notes          string `json:"notes"`
+	Windows        string `json:"windows"`
+	WindowsSHA256  string `json:"windowsSha256"`
+	Portable       string `json:"portable,omitempty"`
+	PortableSHA256 string `json:"portableSha256,omitempty"`
+	Source         string `json:"source,omitempty"`
+	SourceSHA256   string `json:"sourceSha256,omitempty"`
+	ClientID       string `json:"clientId"`
+	HolosOrigin    string `json:"holosOrigin"`
+	Maintenance    string `json:"maintenance"`
+	PublishedAt    string `json:"publishedAt,omitempty"`
+}
+
+type ModuleDescriptor struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	EnglishName string `json:"englishName"`
+	Version     string `json:"version"`
+	Status      string `json:"status"`
+	Description string `json:"description"`
+}
+
+type rateLimit struct {
+	window time.Time
+	count  int
+}
+
+type Server struct {
+	Config       Config
+	Store        *storage.Store
+	Hashes       *hashes.Mirror
+	Handler      http.Handler
+	Restart      chan struct{}
+	StartedAt    time.Time
+	maintenance  atomic.Value
+	connectionMu sync.RWMutex
+	connection   Connection
+	mu           sync.Mutex
+	limits       map[string]*rateLimit
+	sessions     map[string]time.Time
+}
+
+func New(c Config) (*Server, error) {
+	if c.Port <= 0 {
+		c.Port = 4015
+	}
+	if c.Listen == "" {
+		c.Listen = fmt.Sprintf("0.0.0.0:%d", c.Port)
+	}
+	st, err := storage.Open(c.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	hashDir := c.HashDir
+	if hashDir == "" {
+		hashDir = filepath.Join(c.DataDir, "hashes")
+	}
+	mirror, err := hashes.NewMirror(hashDir)
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+
+	s := &Server{
+		Config:    c,
+		Store:     st,
+		Hashes:    mirror,
+		Restart:   make(chan struct{}, 1),
+		StartedAt: time.Now(),
+		limits:    map[string]*rateLimit{},
+		sessions:  map[string]time.Time{},
+	}
+
+	var notice string
+	_ = st.ReadSetting("maintenance", &notice)
+	s.maintenance.Store(notice)
+	_ = st.ReadSetting("holos", &s.connection)
+
+	mux := http.NewServeMux()
+	// Core health, version, modules, and release distribution
+	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("GET /api/v1/version", s.handleVersion)
+	mux.HandleFunc("GET /api/v1/modules", s.handleModules)
+	mux.HandleFunc("GET /api/v1/releases/{file}", s.handleDownload)
+	mux.HandleFunc("GET /releases/{file}", s.handleDownload)
+
+	// CommunityDragon hash mirror
+	mux.HandleFunc("GET /api/v1/lol/hashes/manifest", s.handleHashManifest)
+	mux.HandleFunc("GET /api/v1/lol/hashes/{name}", s.handleHashFile)
+
+	// Public & authenticated transcripts and extraction presets
+	mux.HandleFunc("GET /api/v1/transcripts/public", s.handlePublicTranscripts)
+	mux.HandleFunc("GET /api/v1/transcripts", s.auth(s.handleListTranscripts))
+	mux.HandleFunc("PUT /api/v1/transcripts/{id}", s.auth(s.handlePutTranscript))
+	mux.HandleFunc("DELETE /api/v1/transcripts/{id}", s.auth(s.handleDeleteTranscript))
+
+	mux.HandleFunc("GET /api/v1/presets", s.auth(s.handleListPresets))
+	mux.HandleFunc("PUT /api/v1/presets/{id}", s.auth(s.handlePutPreset))
+	mux.HandleFunc("DELETE /api/v1/presets/{id}", s.auth(s.handleDeletePreset))
+
+	// Holos monitoring reverse actions
+	mux.HandleFunc("POST /api/holos/actions", s.handleHolosActions)
+
+	// Return JSON 404 for unknown /api routes instead of falling through to portal static files
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		failJSON(w, http.StatusNotFound, "接口不存在")
+	})
+
+	// Portal site mounted on / and /portal
+	portalHandler := newPortalHandler(s)
+	mux.Handle("/", portalHandler)
+
+	s.Handler = s.middleware(mux)
+	return s, nil
+}
+
+func (s *Server) Close() error {
+	return s.Store.Close()
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func failJSON(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "message": msg})
+}
+
+func (s *Server) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+
+		defer func() {
+			if v := recover(); v != nil {
+				slog.Error("panic recovered", "path", r.URL.Path, "panic", v)
+				failJSON(w, http.StatusInternalServerError, "服务暂时不可用")
+			}
+		}()
+
+		ip := clientIP(r)
+		if !s.allowIP(ip) {
+			w.Header().Set("Retry-After", "60")
+			failJSON(w, http.StatusTooManyRequests, "请求过于频繁，请稍后重试")
+			return
+		}
+
+		maxBody := int64(2 << 20)
+		if strings.HasPrefix(r.URL.Path, "/api/v1/transcripts") {
+			maxBody = 8 << 20
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if peer := net.ParseIP(host); peer != nil && peer.IsLoopback() {
+		if realIP := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); realIP != nil {
+			return realIP.String()
+		}
+	}
+	return host
+}
+
+func (s *Server) allowIP(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if len(s.limits) > 10000 {
+		for k, v := range s.limits {
+			if now.Sub(v.window) > time.Minute {
+				delete(s.limits, k)
+			}
+		}
+	}
+	entry := s.limits[ip]
+	if entry == nil || now.Sub(entry.window) >= time.Minute {
+		entry = &rateLimit{window: now}
+		s.limits[ip] = entry
+	}
+	entry.count++
+	return entry.count <= 240
+}
+
+type authedHandler func(http.ResponseWriter, *http.Request, holos.Identity)
+
+func (s *Server) auth(next authedHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		h := r.Header.Get("Authorization")
+		if !strings.HasPrefix(h, "Bearer ") || len(h) > 8192 {
+			failJSON(w, http.StatusUnauthorized, "请先通过 Holos 登录")
+			return
+		}
+		token := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+		id, err := s.Config.Holos.Introspect(r.Context(), token)
+		if err != nil {
+			failJSON(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		s.mu.Lock()
+		s.sessions[id.Sub] = time.Now()
+		s.mu.Unlock()
+		next(w, r, id)
+	}
+}
+
+func (s *Server) currentModules() []ModuleDescriptor {
+	return []ModuleDescriptor{
+		{
+			ID:          "lol-extractor",
+			Name:        "英雄联盟数据提取",
+			EnglishName: "LoL Data Extractor",
+			Version:     AppVersion,
+			Status:      "active",
+			Description: "WAD/BIN 资源解析、纹理转 PNG、3D 模型与骨骼导出、Wwise 语音事件映射与 Whisper 智能转写",
+		},
+	}
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	presets, transcripts, pubCount := s.Store.Counts()
+	cachedHashes, hashBytes := s.Hashes.AvailableSummary()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"name":          "RuneterraVault",
+		"displayName":   "符文藏馆RuneterraVault",
+		"version":       AppVersion,
+		"port":          s.Config.Port,
+		"uptimeSeconds": int64(time.Since(s.StartedAt).Seconds()),
+		"maintenance":   s.maintenance.Load().(string),
+		"modules":       s.currentModules(),
+		"stats": map[string]any{
+			"presets":           presets,
+			"transcripts":       transcripts,
+			"publicTranscripts": pubCount,
+			"cachedHashFiles":   cachedHashes,
+			"cachedHashBytes":   hashBytes,
+		},
+	})
+}
+
+func (s *Server) currentRelease() Release {
+	rel := Release{
+		Version:     AppVersion,
+		Notes:       "符文藏馆RuneterraVault 1.0.0：模块化桌面架构、英雄联盟 WAD/BIN 资源与 3D 模型提取、Wwise 事件语音解包与 faster-whisper 智能转写。",
+		Windows:     "/api/v1/releases/RuneterraVault-Setup-1.0.0.exe",
+		Portable:    "/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip",
+		ClientID:    s.Config.Holos.ClientID,
+		HolosOrigin: s.Config.Holos.Origin,
+		Maintenance: s.maintenance.Load().(string),
+	}
+	if s.Config.ReleaseDir != "" {
+		if data, err := os.ReadFile(filepath.Join(s.Config.ReleaseDir, "manifest.json")); err == nil {
+			_ = json.Unmarshal(data, &rel)
+			rel.ClientID = s.Config.Holos.ClientID
+			rel.HolosOrigin = s.Config.Holos.Origin
+			rel.Maintenance = s.maintenance.Load().(string)
+		}
+	}
+	return rel
+}
+
+func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.currentRelease())
+}
+
+func (s *Server) handleModules(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"version": AppVersion,
+		"modules": s.currentModules(),
+	})
+}
+
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	file := filepath.Base(r.PathValue("file"))
+	if !validID.MatchString(file) || strings.HasPrefix(file, ".") || s.Config.ReleaseDir == "" {
+		failJSON(w, http.StatusNotFound, "构建产物不存在")
+		return
+	}
+	target := filepath.Join(s.Config.ReleaseDir, file)
+	f, err := os.Open(target)
+	if err != nil {
+		failJSON(w, http.StatusNotFound, "构建产物暂未就绪")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		failJSON(w, http.StatusNotFound, "构建产物不可读取")
+		return
+	}
+	if sum, err := fileSHA256(target); err == nil {
+		w.Header().Set("X-Artifact-SHA256", sum)
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, file))
+	http.ServeContent(w, r, file, info.ModTime(), f)
+}
+
+func fileSHA256(path string) (string, error) {
+	if data, err := os.ReadFile(path + ".sha256"); err == nil {
+		return strings.Fields(string(data))[0], nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (s *Server) handleHashManifest(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"files": s.Hashes.Manifest(),
+	})
+}
+
+func (s *Server) handleHashFile(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(r.PathValue("name"))
+	if !hashes.IsValidName(name) {
+		failJSON(w, http.StatusBadRequest, "不支持的哈希表文件名")
+		return
+	}
+	path, err := s.Hashes.ResolveOrFetch(name)
+	if err != nil {
+		failJSON(w, http.StatusBadGateway, "无法从上游同步哈希表: "+err.Error())
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		failJSON(w, http.StatusNotFound, "哈希表文件不可读")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		failJSON(w, http.StatusNotFound, "哈希表状态异常")
+		return
+	}
+	if sum, err := os.ReadFile(path + ".sha256"); err == nil {
+		w.Header().Set("ETag", `"`+strings.TrimSpace(string(sum))+`"`)
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+func (s *Server) handlePublicTranscripts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	items, err := s.Store.SearchPublicTranscripts(q.Get("champion"), q.Get("locale"), q.Get("q"), limit)
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "检索语音转写库失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handleListTranscripts(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	q := r.URL.Query()
+	items, err := s.Store.ListTranscripts(id.Sub, q.Get("champion"), q.Get("locale"))
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "读取语音转写记录失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handlePutTranscript(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	recID := r.PathValue("id")
+	if !validID.MatchString(recID) {
+		failJSON(w, http.StatusBadRequest, "无效的记录标识")
+		return
+	}
+	var item storage.TranscriptRecord
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
+		failJSON(w, http.StatusBadRequest, "请求格式不正确")
+		return
+	}
+	item.ID = recID
+	if strings.TrimSpace(item.WemID) == "" || strings.TrimSpace(item.Text) == "" {
+		failJSON(w, http.StatusBadRequest, "语音编号与转写文本不能为空")
+		return
+	}
+	saved, err := s.Store.PutTranscript(id.Sub, id.Username, item)
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "保存语音转写失败")
+		return
+	}
+	s.Store.AppendAudit(storage.AuditLog{
+		Level:     "info",
+		Category:  "transcript",
+		UserID:    id.Sub,
+		UserLabel: id.Username,
+		Action:    "put_transcript",
+		Summary:   fmt.Sprintf("同步语音转写 %s (%s/%s)", saved.WemID, saved.Champion, saved.Locale),
+		RemoteIP:  clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": saved})
+}
+
+func (s *Server) handleDeleteTranscript(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	recID := r.PathValue("id")
+	if !validID.MatchString(recID) {
+		failJSON(w, http.StatusBadRequest, "无效的记录标识")
+		return
+	}
+	if err := s.Store.DeleteTranscript(id.Sub, recID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			failJSON(w, http.StatusNotFound, "记录不存在")
+			return
+		}
+		failJSON(w, http.StatusInternalServerError, "删除记录失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListPresets(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	items, err := s.Store.ListPresets(id.Sub)
+	if err != nil {
+		failJSON(w, http.StatusInternalServerError, "读取提取预设失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handlePutPreset(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	presetID := r.PathValue("id")
+	if !validID.MatchString(presetID) {
+		failJSON(w, http.StatusBadRequest, "无效的预设标识")
+		return
+	}
+	var item storage.Preset
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
+		failJSON(w, http.StatusBadRequest, "请求格式不正确")
+		return
+	}
+	item.ID = presetID
+	if strings.TrimSpace(item.Name) == "" {
+		failJSON(w, http.StatusBadRequest, "预设名称不能为空")
+		return
+	}
+	if item.Module == "" {
+		item.Module = "lol-extractor"
+	}
+	saved, err := s.Store.PutPreset(id.Sub, item)
+	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			failJSON(w, http.StatusConflict, "预设版本冲突，请先同步最新预设")
+			return
+		}
+		failJSON(w, http.StatusInternalServerError, "保存预设失败")
+		return
+	}
+	s.Store.AppendAudit(storage.AuditLog{
+		Level:     "info",
+		Category:  "preset",
+		UserID:    id.Sub,
+		UserLabel: id.Username,
+		Action:    "put_preset",
+		Summary:   fmt.Sprintf("保存提取预设 %s (rev %d)", saved.Name, saved.Revision),
+		RemoteIP:  clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": saved})
+}
+
+func (s *Server) handleDeletePreset(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	presetID := r.PathValue("id")
+	if !validID.MatchString(presetID) {
+		failJSON(w, http.StatusBadRequest, "无效的预设标识")
+		return
+	}
+	if err := s.Store.DeletePreset(id.Sub, presetID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			failJSON(w, http.StatusNotFound, "预设不存在")
+			return
+		}
+		failJSON(w, http.StatusInternalServerError, "删除预设失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) validCallbackToken(token string) bool {
+	s.connectionMu.RLock()
+	expected := s.connection.CallbackToken
+	s.connectionMu.RUnlock()
+	if expected == "" || token == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(expected), []byte(token)) == 1
+}

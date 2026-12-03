@@ -1,0 +1,52 @@
+<Window x:Class="RuneterraVault.App.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="关于 符文藏馆RuneterraVault"
+        Width="480" Height="440" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Icon="pack://application:,,,/Assets/RuneterraVault.ico"
+        Background="{DynamicResource AppBgBrush}">
+    <Border Margin="18" Style="{DynamicResource VaultCard}" Padding="22">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,16">
+                <Image Source="pack://application:,,,/Assets/logo-256.png" Width="64" Height="64"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="符文藏馆RuneterraVault" FontSize="20" FontWeight="Bold"
+                               Foreground="{DynamicResource TextStrongBrush}" />
+                    <TextBlock Text="{Binding VersionBadge, StringFormat='版本 {0} · Windows 桌面端'}"
+                               FontSize="12.5" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="模块化的符文大陆游戏资源研究与语音转写工作台。当前内置英雄联盟 WAD/BIN/3D/贴图/Wwise 语音事件提取与 faster-whisper 转写引擎，服务端部署于 4015 端口并提供哈希镜像与云端台词协同。"
+                           TextWrapping="Wrap" FontSize="12.5" LineHeight="20"
+                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="致谢与开源技术栈" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,6" />
+                        <TextBlock Text="· LeagueToolkit (Fantome.Libraries.League) &amp; Zstandard&#x0a;· HandyControl &amp; HelixToolkit.Wpf &amp; BCnEncoder.Net&#x0a;· Virace / lol_extract_voice (HIRC 语音事件映射架构)&#x0a;· SYSTRAN / faster-whisper &amp; vgmstream &amp; NAudio"
+                                   FontSize="11.5" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <DockPanel Grid.Row="2">
+                <Button Content="检查版本更新" Style="{DynamicResource VaultPrimaryButton}"
+                        Command="{Binding CheckVersionCommand}" />
+                <Button Content="访问官方门户" Margin="8,0,0,0" Style="{DynamicResource VaultSecondaryButton}"
+                        Command="{Binding OpenPortalWebsiteCommand}" />
+                <Button Content="关闭" HorizontalAlignment="Right" DockPanel.Dock="Right"
+                        Style="{DynamicResource VaultSecondaryButton}" Click="Close_Click" />
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

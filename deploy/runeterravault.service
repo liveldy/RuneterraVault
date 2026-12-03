@@ -1,0 +1,25 @@
+[Unit]
+Description=RuneterraVault Service & Portal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=runeterravault
+Group=runeterravault
+WorkingDirectory=/opt/runeterravault/current
+EnvironmentFile=/etc/runeterravault/server.env
+ExecStart=/opt/runeterravault/current/runeterravault-server
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/runeterravault
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

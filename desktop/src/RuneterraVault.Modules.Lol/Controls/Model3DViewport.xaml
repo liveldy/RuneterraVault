@@ -1,0 +1,44 @@
+<UserControl x:Class="RuneterraVault.Modules.Lol.Controls.Model3DViewport"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:hx="http://helix-toolkit.org/wpf">
+    <Grid Background="{DynamicResource AppBgBrush}">
+        <hx:HelixViewport3D x:Name="Viewport"
+                            ShowCoordinateSystem="True"
+                            ShowViewCube="True"
+                            ZoomExtentsWhenLoaded="True"
+                            Background="{DynamicResource AppBgBrush}">
+            <ModelVisual3D>
+                <ModelVisual3D.Content>
+                    <Model3DGroup>
+                        <AmbientLight Color="#9098A6" />
+                        <DirectionalLight Color="#E2E8F0" Direction="-0.45,0.85,-0.55" />
+                        <DirectionalLight Color="#BAE6FD" Direction="0.65,-0.55,-0.35" />
+                    </Model3DGroup>
+                </ModelVisual3D.Content>
+            </ModelVisual3D>
+            <ModelVisual3D x:Name="ModelContainer" />
+        </hx:HelixViewport3D>
+
+        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="8,4" Opacity="0.92">
+            <TextBlock x:Name="StatsLabel" Text="3D 预览" FontSize="11.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+            <ToggleButton x:Name="WireframeToggle" Content="线框" Height="26" Padding="10,0"
+                          Click="WireframeToggle_Click"
+                          Background="{DynamicResource SurfaceBrush}"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" />
+            <Button Content="重置视角" Height="26" Padding="10,0" Margin="6,0,0,0"
+                    Click="ResetCamera_Click"
+                    Background="{DynamicResource SurfaceBrush}"
+                    Foreground="{DynamicResource TextPrimaryBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" />
+        </StackPanel>
+    </Grid>
+</UserControl>

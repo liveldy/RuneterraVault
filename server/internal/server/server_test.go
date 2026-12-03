@@ -1,0 +1,153 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"runeterravault/internal/holos"
+)
+
+func newTestServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	tmp := t.TempDir()
+	relDir := filepath.Join(tmp, "releases")
+	hashDir := filepath.Join(tmp, "hashes")
+	if err := os.MkdirAll(relDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(hashDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(relDir, "RuneterraVault-Setup-1.0.0.exe"), []byte("MZ-TEST-INSTALLER"), 0o644)
+	_ = os.WriteFile(filepath.Join(hashDir, "hashes.game.txt.0"), []byte("1234567890abcdef data/test.bin\n"), 0o644)
+
+	holosMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth2/introspect" {
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["token"] == "valid-token" {
+				_ = json.NewEncoder(w).Encode(holos.Identity{
+					Active:   true,
+					Sub:      "user-001",
+					Username: "tester",
+					Status:   "active",
+					ClientID: "rv-client",
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(holos.Identity{Active: false})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(holosMock.Close)
+
+	srv, err := New(Config{
+		Port:       4015,
+		DataDir:    filepath.Join(tmp, "data"),
+		ReleaseDir: relDir,
+		HashDir:    hashDir,
+		Holos: holos.Client{
+			Origin:   holosMock.URL,
+			ClientID: "rv-client",
+			Secret:   "rv-secret",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	return srv, tmp
+}
+
+func TestHealthVersionModulesAndPortal(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"/api/health", 200},
+		{"/api/v1/version", 200},
+		{"/api/v1/modules", 200},
+		{"/api/v1/lol/hashes/manifest", 200},
+		{"/api/v1/lol/hashes/hashes.game.txt.0", 200},
+		{"/api/v1/lol/hashes/invalid_file.txt", 400},
+		{"/api/v1/nonexistent", 404},
+		{"/api/v1/releases/RuneterraVault-Setup-1.0.0.exe", 200},
+		{"/api/v1/releases/missing.exe", 404},
+		{"/", 200},
+		{"/portal", 302},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		rec := httptest.NewRecorder()
+		srv.Handler.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Fatalf("GET %s = %d, want %d (body=%s)", tc.path, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}
+
+func TestAuthenticatedTranscriptsAndPresets(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	// Unauthenticated write rejected
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/transcripts/tr1", bytes.NewBufferString(`{"wemId":"111","text":"hi"}`))
+	rec := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth status = %d, want 401", rec.Code)
+	}
+
+	// Authenticated transcript save & public search
+	payload := `{"champion":"Ahri","skin":"Base","locale":"zh_CN","eventName":"Play_vo_Ahri_Move3D","wemId":"1181676615","text":"我们走吧","language":"zh","model":"base","shared":true}`
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/transcripts/ahri_1181676615", bytes.NewBufferString(payload))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put transcript = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/transcripts/public?champion=Ahri&q=走吧", nil)
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("1181676615")) {
+		t.Fatalf("public search unexpected: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Preset CRUD with optimistic revision
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/presets/vo_cn", bytes.NewBufferString(`{"name":"中文语音+字幕","config":{"audio":"mp3","transcribe":true}}`))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put preset = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Holos action callback security
+	srv.connection = Connection{CallbackToken: "cb-secret"}
+	req = httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewBufferString(`{"action_id":"maintenance_on","input_value":"测试公告"}`))
+	req.Header.Set("X-Holos-Callback-Token", "wrong")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("bad callback token = %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewBufferString(`{"action_id":"maintenance_on","input_value":"测试公告"}`))
+	req.Header.Set("X-Holos-Callback-Token", "cb-secret")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid callback = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if srv.maintenance.Load() != "测试公告" {
+		t.Fatalf("maintenance not updated: %v", srv.maintenance.Load())
+	}
+}
