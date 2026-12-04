@@ -4,9 +4,11 @@ namespace RuneterraVault.Core.Services;
 
 public sealed class AppSettings
 {
+    public const string DefaultProductionServerUrl = "https://runeterravault.lmliheng.work";
+
     public string DefaultGameDataPath { get; set; } = @"D:\WeGameApps\英雄联盟（含经典模式）\Game\DATA";
-    public string ServerBaseUrl { get; set; } = "https://runeterravault.lmliheng.work";
-    public string FallbackServerUrl { get; set; } = "http://64.83.0.75:4015";
+    public string ServerBaseUrl { get; set; } = DefaultProductionServerUrl;
+    public string FallbackServerUrl { get; set; } = DefaultProductionServerUrl;
     public string HolosOrigin { get; set; } = "https://holos.lmliheng.work";
     public string HolosClientId { get; set; } = "";
     public string Theme { get; set; } = "Dark"; // Dark | Light
@@ -61,8 +63,13 @@ public sealed class AppSettingsStore
                     {
                         if (string.IsNullOrWhiteSpace(loaded.DefaultGameDataPath))
                             loaded.DefaultGameDataPath = @"D:\WeGameApps\英雄联盟（含经典模式）\Game\DATA";
-                        if (string.IsNullOrWhiteSpace(loaded.ServerBaseUrl))
-                            loaded.ServerBaseUrl = "https://runeterravault.lmliheng.work";
+                        if (string.IsNullOrWhiteSpace(loaded.ServerBaseUrl) ||
+                            loaded.ServerBaseUrl.StartsWith("http://127.0.0.1:4019", StringComparison.OrdinalIgnoreCase) ||
+                            loaded.ServerBaseUrl.StartsWith("http://64.83.0.75:4015", StringComparison.OrdinalIgnoreCase))
+                            loaded.ServerBaseUrl = AppSettings.DefaultProductionServerUrl;
+                        if (string.IsNullOrWhiteSpace(loaded.FallbackServerUrl) ||
+                            loaded.FallbackServerUrl.StartsWith("http://64.83.0.75:4015", StringComparison.OrdinalIgnoreCase))
+                            loaded.FallbackServerUrl = AppSettings.DefaultProductionServerUrl;
                         return loaded;
                     }
                 }

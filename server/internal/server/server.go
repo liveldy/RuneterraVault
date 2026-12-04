@@ -298,8 +298,8 @@ func (s *Server) currentModules() []ModuleDescriptor {
 	return []ModuleDescriptor{
 		{
 			ID:          "lol-extractor",
-			Name:        "数据",
-			EnglishName: "LoL Data",
+			Name:        "资源",
+			EnglishName: "LoL Resources",
 			Version:     AppVersion,
 			Status:      "active",
 			Description: "WAD/BIN 与 LeagueClient 插件解析、纹理转 PNG、3D 模型与骨骼动画预览/导出、Wwise 语音事件映射与 Whisper 转文字备注协同",

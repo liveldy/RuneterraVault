@@ -177,11 +177,11 @@ func TestAuthenticatedTranscriptsAndPresets(t *testing.T) {
 		t.Fatalf("delete note failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// Modules endpoint exposes renamed 数据 & new 赛事 module
+	// Modules endpoint exposes renamed 资源 & new 赛事 module
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/modules", nil)
 	rec = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"数据"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"赛事"`)) {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"资源"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"赛事"`)) {
 		t.Fatalf("unexpected /api/v1/modules response: %d %s", rec.Code, rec.Body.String())
 	}
 }

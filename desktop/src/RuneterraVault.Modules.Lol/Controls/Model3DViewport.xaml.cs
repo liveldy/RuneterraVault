@@ -92,6 +92,7 @@ public partial class Model3DViewport : UserControl
 
     private readonly Dictionary<string, Material> _materialCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MeshGeometry3D> _activeMeshes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, double> _submeshNormalBias = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<SubmeshDebugRow> _submeshRows = new();
     private readonly DispatcherTimer _animTimer;
     private readonly Stopwatch _frameClock = new();
@@ -167,6 +168,8 @@ public partial class Model3DViewport : UserControl
         _currentPose = null;
         _animTime = 0f;
         _materialCache.Clear();
+        _submeshNormalBias.Clear();
+        StopAnimation();
 
         // Populate Submesh Debug Rows
         _suppressSubmeshEvent = true;
@@ -212,18 +215,37 @@ public partial class Model3DViewport : UserControl
             _suppressSubmeshEvent = false;
         }
 
-        // Populate Animations Bar
+        // Populate Animations Bar and default to best idle animation
+        int defaultAnimIdx = 0;
         _suppressSelectionEvent = true;
         try
         {
             var animList = new List<AnimationChoice> { new("绑定姿态 (Bind Pose)", "") };
             if (animationChoices is not null) animList.AddRange(animationChoices);
             AnimSelector.ItemsSource = animList;
-            AnimSelector.SelectedIndex = 0;
-            AnimTimelineSlider.Minimum = 0;
-            AnimTimelineSlider.Maximum = 1;
-            AnimTimelineSlider.Value = 0;
-            AnimTimeText.Text = "Bind Pose";
+            defaultAnimIdx = PickDefaultIdleIndex(animList);
+
+            if (defaultAnimIdx > 0 && _rig is not null && _rig.Joints.Count > 0 && _animationLoader is not null)
+            {
+                _currentAnim = _animationLoader.Invoke(animList[defaultAnimIdx].EntryPath);
+            }
+
+            if (_currentAnim is not null)
+            {
+                AnimSelector.SelectedIndex = defaultAnimIdx;
+                AnimTimelineSlider.Minimum = 0;
+                AnimTimelineSlider.Maximum = Math.Max(0.05, _currentAnim.Duration);
+                AnimTimelineSlider.Value = 0;
+                AnimTimeText.Text = $"0.00 / {_currentAnim.Duration:F2}s";
+            }
+            else
+            {
+                AnimSelector.SelectedIndex = 0;
+                AnimTimelineSlider.Minimum = 0;
+                AnimTimelineSlider.Maximum = 1;
+                AnimTimelineSlider.Value = 0;
+                AnimTimeText.Text = "Bind Pose";
+            }
             AnimationBar.Visibility = _rig is not null && _rig.Joints.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
@@ -231,11 +253,41 @@ public partial class Model3DViewport : UserControl
             _suppressSelectionEvent = false;
         }
 
-        // Reset transforms cleanly for new model
+        // Reset transforms cleanly for new model, then build idle pose BEFORE refitting camera
         YawSlider.Value = 0;
         ScaleSlider.Value = 1.0;
 
         RebuildScene(refitCamera: true);
+
+        if (_currentAnim is not null && _currentAnim.Duration > 0.01f)
+        {
+            _isPlaying = true;
+            PlayPauseBtn.Content = "暂停";
+            _frameClock.Restart();
+            _animTimer.Start();
+        }
+    }
+
+    private static int PickDefaultIdleIndex(IReadOnlyList<AnimationChoice> animList)
+    {
+        int fallbackIdle = 0;
+        for (int i = 1; i < animList.Count; i++)
+        {
+            var n = animList[i].DisplayName.ToLowerInvariant();
+            bool isTransitionOrDeath = n.Contains("death", StringComparison.Ordinal) ||
+                                       n.Contains("toidle", StringComparison.Ordinal) ||
+                                       n.Contains("to_idle", StringComparison.Ordinal) ||
+                                       n.Contains("idlein", StringComparison.Ordinal) ||
+                                       n.Contains("idleout", StringComparison.Ordinal);
+            if ((n is "idle" or "idle1" or "idle01" or "idle_01" or "idle_base" or "idle1_base") ||
+                (n.StartsWith("idle", StringComparison.Ordinal) && !isTransitionOrDeath))
+            {
+                return i;
+            }
+            if (fallbackIdle == 0 && n.Contains("idle", StringComparison.Ordinal) && !isTransitionOrDeath)
+                fallbackIdle = i;
+        }
+        return fallbackIdle;
     }
 
     private void RebuildScene(bool refitCamera)
@@ -279,16 +331,17 @@ public partial class Model3DViewport : UserControl
                     continue;
 
                 var mat = ResolveSubmeshMaterial(part.Name, shadingMode, forceOpaque, out bool isAlphaOverlay);
-                double bias = isAlphaOverlay && (part.Name.StartsWith("Eye", StringComparison.OrdinalIgnoreCase) ||
-                                                 part.Name.StartsWith("Mouth", StringComparison.OrdinalIgnoreCase))
+                bool isFacialDecal = IsFacialOverlaySubmesh(part.Name);
+                double bias = isAlphaOverlay && isFacialDecal
                     ? 0.18
                     : 0.0;
+                _submeshNormalBias[part.Name] = bias;
                 var mesh = BuildMeshGeometry(part, flipV, invertNormals, bias);
                 _activeMeshes[part.Name] = mesh;
 
                 var geo = new GeometryModel3D(mesh, mat)
                 {
-                    BackMaterial = (doubleSided && !isAlphaOverlay) ? mat : null
+                    BackMaterial = (doubleSided && !isFacialDecal) ? mat : null
                 };
                 if (isAlphaOverlay)
                     transparentGeos.Add(geo);
@@ -393,13 +446,33 @@ public partial class Model3DViewport : UserControl
         {
             if (!_activeMeshes.TryGetValue(part.Name, out var mesh)) continue;
             int vc = part.VertexCount;
+            bool hasNorms = part.Normals.Length == part.Positions.Length;
+            _submeshNormalBias.TryGetValue(part.Name, out double bias);
 
             var pos = new Point3DCollection(vc);
             for (int i = 0; i < vc; i++)
-                pos.Add(new Point3D(part.Positions[i * 3], part.Positions[i * 3 + 1], part.Positions[i * 3 + 2]));
+            {
+                double px = part.Positions[i * 3];
+                double py = part.Positions[i * 3 + 1];
+                double pz = part.Positions[i * 3 + 2];
+                if (bias != 0.0 && hasNorms)
+                {
+                    double nx = part.Normals[i * 3];
+                    double ny = part.Normals[i * 3 + 1];
+                    double nz = part.Normals[i * 3 + 2];
+                    double nLen = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                    if (nLen > 1e-4)
+                    {
+                        px += nx / nLen * bias;
+                        py += ny / nLen * bias;
+                        pz += nz / nLen * bias;
+                    }
+                }
+                pos.Add(new Point3D(px, py, pz));
+            }
             mesh.Positions = pos;
 
-            if (part.Normals.Length == part.Positions.Length)
+            if (hasNorms)
             {
                 var norm = new Vector3DCollection(vc);
                 for (int i = 0; i < vc; i++)
@@ -473,20 +546,37 @@ public partial class Model3DViewport : UserControl
         return mat;
     }
 
+    private static bool IsFacialOverlaySubmesh(string submeshName)
+    {
+        var sm = submeshName.ToLowerInvariant();
+        return sm.StartsWith("eye", StringComparison.Ordinal) ||
+               sm.StartsWith("mouth", StringComparison.Ordinal) ||
+               sm.StartsWith("face_", StringComparison.Ordinal) ||
+               sm is "face" or "basic" ||
+               sm.Contains("lash", StringComparison.Ordinal) ||
+               sm.Contains("brow", StringComparison.Ordinal) ||
+               sm.Contains("blush", StringComparison.Ordinal) ||
+               sm.Contains("smear", StringComparison.Ordinal) ||
+               sm.Contains("shadowplane", StringComparison.Ordinal);
+    }
+
     private static bool ShouldPreserveAlphaCutout(string submeshName, string? texPath, DecodedTexture tex)
     {
         if (IsTinyBlankTexture(tex)) return true;
+        if (IsFacialOverlaySubmesh(submeshName)) return true;
 
         var sm = submeshName.ToLowerInvariant();
-        if (sm.StartsWith("eye", StringComparison.Ordinal) ||
-            sm.StartsWith("mouth", StringComparison.Ordinal) ||
-            sm.StartsWith("face_", StringComparison.Ordinal) ||
-            sm is "face" or "basic" ||
-            sm.Contains("lash", StringComparison.Ordinal) ||
-            sm.Contains("brow", StringComparison.Ordinal) ||
-            sm.Contains("blush", StringComparison.Ordinal) ||
-            sm.Contains("smear", StringComparison.Ordinal) ||
-            sm.Contains("shadowplane", StringComparison.Ordinal))
+        if (sm.Contains("wingalpha", StringComparison.Ordinal) ||
+            sm.Contains("wing_alpha", StringComparison.Ordinal) ||
+            sm.Contains("hairalpha", StringComparison.Ordinal) ||
+            sm.Contains("hair_alpha", StringComparison.Ordinal) ||
+            sm.Contains("fur_alpha", StringComparison.Ordinal) ||
+            sm.Contains("veil", StringComparison.Ordinal) ||
+            sm.Contains("flower", StringComparison.Ordinal) ||
+            sm.Contains("leaves", StringComparison.Ordinal) ||
+            sm.Contains("leaf_", StringComparison.Ordinal) ||
+            sm.Contains("petal", StringComparison.Ordinal) ||
+            sm.EndsWith("_vfx", StringComparison.Ordinal))
         {
             return true;
         }
@@ -497,29 +587,32 @@ public partial class Model3DViewport : UserControl
             if (tp.Contains("_face", StringComparison.Ordinal) ||
                 tp.Contains("_eyes", StringComparison.Ordinal) ||
                 tp.Contains("eyelash", StringComparison.Ordinal) ||
-                tp.Contains("smear", StringComparison.Ordinal))
+                tp.Contains("smear", StringComparison.Ordinal) ||
+                tp.Contains("shadowplane", StringComparison.Ordinal) ||
+                tp.Contains("wingalpha", StringComparison.Ordinal) ||
+                tp.Contains("foliage", StringComparison.Ordinal) ||
+                tp.Contains("leaves", StringComparison.Ordinal) ||
+                tp.Contains("_alpha", StringComparison.Ordinal))
             {
                 return true;
             }
         }
 
-        // Sample texture alpha vs underlying RGB: genuine cutout stencils leave RGB near black under Alpha==0,
-        // whereas Riot's emissive/gloss alpha channel keeps full colored diffuse pixels under Alpha==0.
+        // Preserve alpha only when the texture exhibits genuine soft/feathered intermediate alpha values (16 <= A <= 230),
+        // avoiding false positives on dark/matte armor or hair textures whose binary A=0 gloss/UV gutters previously punched holes.
         int pixelCount = tex.Width * tex.Height;
         int step = Math.Max(1, pixelCount / 4096);
-        int zeroAlpha = 0, zeroBlack = 0;
+        int sampled = 0, midAlpha = 0;
         for (int p = 0; p < pixelCount; p += step)
         {
             int idx = p * 4;
             if (idx + 3 >= tex.Rgba.Length) break;
-            if (tex.Rgba[idx + 3] < 16)
-            {
-                zeroAlpha++;
-                if (tex.Rgba[idx] < 24 && tex.Rgba[idx + 1] < 24 && tex.Rgba[idx + 2] < 24)
-                    zeroBlack++;
-            }
+            sampled++;
+            byte a = tex.Rgba[idx + 3];
+            if (a is >= 16 and <= 230)
+                midAlpha++;
         }
-        return zeroAlpha >= 16 && (zeroBlack * 1.0 / zeroAlpha) >= 0.58;
+        return sampled >= 32 && (midAlpha * 1.0 / sampled) >= 0.025;
     }
 
     private void UpdateWireframeVisual(SkinnedPoseResult pose, IReadOnlySet<string> visibleSet)

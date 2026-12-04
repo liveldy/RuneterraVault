@@ -75,7 +75,7 @@ try {
     $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.0.exe'
     $manifest = [ordered]@{
         version        = '1.0.0'
-        notes          = '符文藏馆RuneterraVault 1.0.0：修复小小英雄面部贴图、支持音频备注删除、数据模块精简、全新「赛事」模块（S赛/MSI 战绩与热门职业选手全景百科）。'
+        notes          = '符文藏馆RuneterraVault 1.0.0：英雄/小小英雄默认播放 Idle 动作并修复 _LayerTex/占位/面罩贴图及镂空问题；数据模块更名为资源并移除藏馆扩展页；修复赛事页面默认生产地址迁移与连接诊断。'
         windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.0.exe'
         windowsSha256  = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip'

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -30,8 +31,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public ShellViewModel()
     {
-        _settings = new AppSettingsStore();
-        if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
+        var isVerifyUi = Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase));
+        var verifyDataDir = isVerifyUi ? Path.Combine(Path.GetTempPath(), $"RuneterraVault_Verify_{Environment.ProcessId}") : null;
+        _settings = new AppSettingsStore(verifyDataDir);
+        if (isVerifyUi)
         {
             var verifyUrl = Environment.GetEnvironmentVariable("RV_VERIFY_SERVER_URL");
             if (!string.IsNullOrWhiteSpace(verifyUrl))
@@ -73,7 +76,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private IVaultModule? _activeModule;
     [ObservableProperty] private object? _activeView;
-    [ObservableProperty] private bool _isHubSelected;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLightTheme), nameof(ThemeToggleTooltip))] private bool _isDarkTheme;
     [ObservableProperty] private string _statusText = "就绪";
     [ObservableProperty] private string _versionBadge = $"v{VaultApiClient.CurrentClientVersion}";
@@ -111,7 +113,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private void ActivateModule(ModuleNavItem? item)
     {
         if (item is null) return;
-        IsHubSelected = false;
         foreach (var m in Modules) m.IsSelected = ReferenceEquals(m, item);
 
         var module = item.Module;
@@ -123,15 +124,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         ActiveView = view;
         module.OnActivated();
-    }
-
-    [RelayCommand]
-    private void OpenModuleHub()
-    {
-        foreach (var m in Modules) m.IsSelected = false;
-        IsHubSelected = true;
-        ActiveModule = null;
-        ActiveView = null;
     }
 
     [RelayCommand]

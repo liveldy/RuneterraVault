@@ -291,6 +291,7 @@ public sealed partial class VaultApiClient
 {
     private readonly ConcurrentDictionary<string, byte[]> _imageByteCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _imgGate = new(6, 6);
+    public string? LastEsportsError { get; private set; }
 
     public async Task<EsportsOverviewResponse?> GetEsportsOverviewAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
@@ -368,6 +369,8 @@ public sealed partial class VaultApiClient
 
     private async Task<T?> GetEsportsJsonAsync<T>(string relativePath, TimeSpan timeout, CancellationToken ct)
     {
+        LastEsportsError = null;
+        var errors = new List<string>();
         foreach (var baseUrl in CandidateBaseUrls())
         {
             try
@@ -380,12 +383,14 @@ public sealed partial class VaultApiClient
                     ActiveBaseUrl = baseUrl;
                     return data;
                 }
+                errors.Add($"{baseUrl}: 空响应");
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                // Fallback to next base URL
+                errors.Add($"{baseUrl}: {ex.Message}");
             }
         }
+        LastEsportsError = errors.Count > 0 ? string.Join(" | ", errors.Take(2)) : "所有服务端地址均无响应";
         return default;
     }
 }

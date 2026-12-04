@@ -19,7 +19,8 @@ public sealed record ChampionSkinNode(
     bool IsMythicChroma = false,
     string? ChromaColors = null,
     IReadOnlySet<string>? VfxHiddenSubmeshes = null,
-    string? IconWadPath = null)
+    string? IconWadPath = null,
+    string? FaceTexturePath = null)
 {
     public string GetDisplayLabel(bool showChinese) =>
         showChinese ? Label : (!string.IsNullOrWhiteSpace(RawLabel) ? RawLabel! : $"Skin {SkinIndex}");
@@ -164,6 +165,7 @@ public static class ChampionCatalogService
         {
             if (entry.Path!.StartsWith($"data/characters/{aliasLower}/skins/", StringComparison.OrdinalIgnoreCase) &&
                 entry.Extension == "bin" &&
+                !entry.Path.EndsWith("/root.bin", StringComparison.OrdinalIgnoreCase) &&
                 !entry.Path.Contains("/particles/", StringComparison.OrdinalIgnoreCase))
             {
                 probedPaths.Add(entry.Path.ToLowerInvariant());
@@ -336,11 +338,97 @@ public static class ChampionCatalogService
             }
         }
 
+        bool needsWadFallback = StaticMaterialInfo.IsWeakDefaultTexture(meta.DefaultTexturePath) ||
+                                (string.IsNullOrWhiteSpace(meta.FaceTexturePath) &&
+                                 binPath.Contains("/pet", StringComparison.OrdinalIgnoreCase));
         var submeshTextures = meta.ResolveSubmeshTextures(mergedMaterials, names);
+
+        // WAD same-theme folder fallback when .bin references blank/placeholder/missing body or variant face decals
+        if ((StaticMaterialInfo.IsWeakDefaultTexture(meta.DefaultTexturePath) ||
+             (needsWadFallback && string.IsNullOrWhiteSpace(meta.FaceTexturePath))) &&
+            !string.IsNullOrWhiteSpace(meta.SimpleSkinPath))
+        {
+            var sknDir = meta.SimpleSkinPath.Replace('\\', '/');
+            int slash = sknDir.LastIndexOf('/');
+            if (slash > 0)
+            {
+                sknDir = sknDir[..(slash + 1)];
+                var sameThemeTexs = wad.ReadEntries(names)
+                    .Where(e => e.Path is not null &&
+                                (e.Extension == "tex" || e.Extension == "dds") &&
+                                e.Path.StartsWith(sknDir, StringComparison.OrdinalIgnoreCase) &&
+                                !e.Path.Contains("/particles/", StringComparison.OrdinalIgnoreCase) &&
+                                !PropertyBinDocument.IsUiPortraitTexture(e.Path) &&
+                                !StaticMaterialInfo.IsUtilityOrMaskPath(e.Path))
+                    .Select(e => e.Path!)
+                    .ToList();
+
+                if (StaticMaterialInfo.IsWeakDefaultTexture(meta.DefaultTexturePath))
+                {
+                    var wadBest = sameThemeTexs
+                        .Where(p => !StaticMaterialInfo.IsWeakDefaultTexture(p))
+                        .OrderByDescending(p =>
+                        {
+                            var l = p.ToLowerInvariant();
+                            int s = 0;
+                            if (l.Contains("_body", StringComparison.Ordinal)) s += 50;
+                            if (l.Contains("_base", StringComparison.Ordinal)) s += 20;
+                            if (l.Contains("_tx_cm", StringComparison.Ordinal)) s += 30;
+                            return s;
+                        })
+                        .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+
+                    if (!string.IsNullOrWhiteSpace(wadBest))
+                        meta.DefaultTexturePath = wadBest;
+                }
+
+                if (string.IsNullOrWhiteSpace(meta.FaceTexturePath))
+                {
+                    string variantStem = "";
+                    if (!string.IsNullOrWhiteSpace(meta.DefaultTexturePath))
+                    {
+                        var df = Path.GetFileNameWithoutExtension(meta.DefaultTexturePath).ToLowerInvariant();
+                        foreach (var suf in new[] { "_body_tx_cm", "_tx_cm", "_body" })
+                        {
+                            if (df.EndsWith(suf, StringComparison.Ordinal))
+                            {
+                                variantStem = df[..^suf.Length];
+                                break;
+                            }
+                        }
+                    }
+
+                    var faceBest = sameThemeTexs
+                        .Where(StaticMaterialInfo.IsFaceDecalTexture)
+                        .OrderByDescending(p =>
+                        {
+                            var f = Path.GetFileNameWithoutExtension(p).ToLowerInvariant();
+                            int s = 0;
+                            if (!string.IsNullOrEmpty(variantStem) && f.StartsWith(variantStem + "_", StringComparison.Ordinal)) s += 100;
+                            if (f.EndsWith("_face_tx_cm", StringComparison.Ordinal) || f.EndsWith("_face", StringComparison.Ordinal)) s += 50;
+                            if (f.Contains("face1", StringComparison.Ordinal)) s -= 20;
+                            if (f.Contains("finisher", StringComparison.Ordinal)) s -= 40;
+                            return s;
+                        })
+                        .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+
+                    if (!string.IsNullOrWhiteSpace(faceBest))
+                        meta.FaceTexturePath = faceBest;
+                }
+            }
+        }
+
         foreach (var st in submeshTextures.Values)
         {
             if (!meta.TexturePaths.Contains(st, StringComparer.OrdinalIgnoreCase))
                 meta.TexturePaths.Add(st);
+        }
+        if (!string.IsNullOrWhiteSpace(meta.FaceTexturePath) &&
+            !meta.TexturePaths.Contains(meta.FaceTexturePath, StringComparer.OrdinalIgnoreCase))
+        {
+            meta.TexturePaths.Insert(0, meta.FaceTexturePath);
         }
         if (!string.IsNullOrWhiteSpace(meta.DefaultTexturePath) &&
             !meta.TexturePaths.Contains(meta.DefaultTexturePath, StringComparer.OrdinalIgnoreCase))
@@ -378,7 +466,8 @@ public static class ChampionCatalogService
             isMythicChroma,
             chromaColors,
             meta.VfxAutoHideSubmeshes,
-            meta.IconCirclePath ?? meta.LoadscreenPath);
+            meta.IconCirclePath ?? meta.LoadscreenPath,
+            meta.FaceTexturePath);
     }
 
     public static VoiceMappingReport MapChampionVoice(

@@ -87,6 +87,7 @@ public static class UiVerifyRunner
                         await CaptureHeroSkinAsync("Kayle", 0, "03b_kayle_wings_debug.png");
                         await CaptureHeroSkinAsync("Aatrox", 33, "03c_aatrox_wings_debug.png");
                         await CaptureHeroSkinAsync("Gwen", 48, "03d_gwen_dress_debug.png");
+                        await CaptureHeroSkinAsync("Morgana", 60, "03f_morgana_skin60.png");
 
                         // Verify English toggle
                         lolVm.ShowChineseNames = false;
@@ -118,6 +119,15 @@ public static class UiVerifyRunner
                         await Task.Delay(1400);
                     }
                     CaptureWindow(win, Path.Combine(outDir, "04_little_legends_3d.png"));
+
+                    var teaBear = lolVm.LittleLegends.FirstOrDefault(c =>
+                        c.LittleLegend?.SpeciesKey.Equals("petbubbleteabear", StringComparison.OrdinalIgnoreCase) == true);
+                    if (teaBear is not null)
+                    {
+                        lolVm.SelectedCompanion = teaBear;
+                        await Task.Delay(1400);
+                        CaptureWindow(win, Path.Combine(outDir, "04b_little_legends_tea_bear.png"));
+                    }
 
                     // Tab 2: 语音与转文字 + Editable Note test
                     lolVm.ActiveTabIndex = 2;
@@ -240,7 +250,7 @@ public static class UiVerifyRunner
                     }
                 }
 
-                // Test Porcelain Light theme toggle on Esports + switch back to 数据 for Light capture
+                // Test Porcelain Light theme toggle on Esports + switch back to 资源 for Light capture
                 if (shell.IsDarkTheme)
                     shell.ToggleThemeCommand.Execute(null);
                 await Task.Delay(700);

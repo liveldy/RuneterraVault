@@ -419,4 +419,68 @@ public class CoreIntegrationTests
             if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
         }
     }
+
+    [Fact]
+    public void TextureResolution_ExcludesRootBin_And_RepairsLittleLegendDefaults_And_MigratesServerUrl()
+    {
+        var settings = new AppSettingsStore();
+        var names = new HashTableService(settings, new VaultApiClient(settings)).LoadBestAvailable();
+        var (_, pluginsDir) = WadScanner.ResolveInstallDirectories(@"D:\RuneterraVault_TestCache\lol-testdata\LeagueClient\Plugins");
+        using var lcu = new LeagueClientDataService(pluginsDir!);
+
+        // 1. Exclude root.bin (Skin 999) and repair Morgana Skin 60 null DefaultTexturePath
+        var champs = ChampionCatalogService.DiscoverChampions(TestDataRoot);
+        var morgana = champs.First(c => c.Alias.Equals("Morgana", StringComparison.OrdinalIgnoreCase));
+        var morgSkins = ChampionCatalogService.LoadChampionSkins(morgana, names);
+        Assert.DoesNotContain(morgSkins, s => s.BinPath.EndsWith("/root.bin", StringComparison.OrdinalIgnoreCase));
+        var m60 = morgSkins.FirstOrDefault(s => s.SkinIndex == 60);
+        if (m60 is not null)
+        {
+            Assert.False(StaticMaterialInfo.IsWeakDefaultTexture(m60.DefaultTexturePath), $"Expected body default texture for Morgana skin 60, got {m60.DefaultTexturePath}");
+        }
+
+        // 2. Little Legends: PetChibiGwen body default != _face, PetBubbleTeaBear default != blank.tex and no wind_noise override on Pearl01
+        var compMeta = lcu.LoadCompanionsByItemId();
+        var companions = LittleLegendsCatalogService.DiscoverLittleLegends(@"D:\RuneterraVault_TestCache\lol-testdata", compMeta, names);
+
+        var gwen = companions.First(c => c.SpeciesKey.Equals("petchibigwen", StringComparison.OrdinalIgnoreCase));
+        var gwenVar = LittleLegendsCatalogService.LoadVariants(gwen, compMeta, names).First();
+        Assert.False(StaticMaterialInfo.IsWeakDefaultTexture(gwenVar.DefaultTexturePath), $"Expected non-face body texture for PetChibiGwen, got {gwenVar.DefaultTexturePath}");
+        Assert.Contains("_face", gwenVar.FaceTexturePath ?? "", StringComparison.OrdinalIgnoreCase);
+
+        var bear = companions.First(c => c.SpeciesKey.Equals("petbubbleteabear", StringComparison.OrdinalIgnoreCase));
+        var bearVars = LittleLegendsCatalogService.LoadVariants(bear, compMeta, names);
+        Assert.NotEmpty(bearVars);
+        foreach (var bv in bearVars)
+        {
+            Assert.False(StaticMaterialInfo.IsWeakDefaultTexture(bv.DefaultTexturePath), $"Expected real body texture for {bear.SpeciesKey} variant {bv.SkinIndex}, got {bv.DefaultTexturePath}");
+            Assert.Contains("_face", bv.FaceTexturePath ?? "", StringComparison.OrdinalIgnoreCase);
+            if (bv.SubmeshTextures is not null && bv.SubmeshTextures.TryGetValue("Pearl01", out var pearlTex))
+                Assert.DoesNotContain("noise", pearlTex, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 3. _LayerTex sampler ranking
+        var layerMat = new StaticMaterialInfo
+        {
+            Samplers = { ("_LayerTex01", "assets/characters/petbubbleteabear/skins/base/petbubbleteabear_base_classic_body_tx_cm.tex", 0) }
+        };
+        var (_, _, score) = layerMat.PickDiffuseTexture(names);
+        Assert.True(score >= 90, $"Expected _LayerTex01 diffuse score >= 90, got {score}");
+
+        // 4. Stale ServerBaseUrl / FallbackServerUrl auto-migration
+        var tmpSettingsDir = Path.Combine(Path.GetTempPath(), $"rv-cfg-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tmpSettingsDir);
+            File.WriteAllText(Path.Combine(tmpSettingsDir, "settings.json"),
+                "{\"ServerBaseUrl\":\"http://127.0.0.1:4019\",\"FallbackServerUrl\":\"http://64.83.0.75:4015\"}");
+            var migrated = new AppSettingsStore(tmpSettingsDir).Load();
+            Assert.Equal(AppSettings.DefaultProductionServerUrl, migrated.ServerBaseUrl);
+            Assert.Equal(AppSettings.DefaultProductionServerUrl, migrated.FallbackServerUrl);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpSettingsDir)) Directory.Delete(tmpSettingsDir, true);
+        }
+    }
 }

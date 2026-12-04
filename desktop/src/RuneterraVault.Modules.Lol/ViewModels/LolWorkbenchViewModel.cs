@@ -590,25 +590,47 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     catch { return null; }
                 }
 
-                var submeshTexMap = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
-                if (skin.SubmeshTextures is not null)
+                var effectiveSubmeshPaths = skin.SubmeshTextures is not null
+                    ? new Dictionary<string, string>(skin.SubmeshTextures, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                if (model is not null && !string.IsNullOrWhiteSpace(skin.FaceTexturePath))
                 {
-                    foreach (var (sub, tp) in skin.SubmeshTextures)
+                    foreach (var part in model.Parts)
                     {
-                        var dec = DecodeWadTex(tp);
-                        if (dec is not null) submeshTexMap[sub] = dec;
+                        if (effectiveSubmeshPaths.ContainsKey(part.Name)) continue;
+                        var sm = part.Name.ToLowerInvariant();
+                        if (sm.StartsWith("eye", StringComparison.Ordinal) ||
+                            sm.StartsWith("mouth", StringComparison.Ordinal) ||
+                            sm.StartsWith("face_", StringComparison.Ordinal) ||
+                            sm is "face" or "basic" ||
+                            sm.Contains("brow", StringComparison.Ordinal) ||
+                            sm.Contains("blush", StringComparison.Ordinal) ||
+                            sm.Contains("lash", StringComparison.Ordinal))
+                        {
+                            effectiveSubmeshPaths[part.Name] = skin.FaceTexturePath;
+                        }
                     }
                 }
 
-                var candidateDefault = skin.DefaultTexturePath
+                var submeshTexMap = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (sub, tp) in effectiveSubmeshPaths)
+                {
+                    var dec = DecodeWadTex(tp);
+                    if (dec is not null) submeshTexMap[sub] = dec;
+                }
+
+                var candidateDefault =
+                    (!StaticMaterialInfo.IsWeakDefaultTexture(skin.DefaultTexturePath) ? skin.DefaultTexturePath : null)
+                    ?? skin.TexturePaths.FirstOrDefault(t => !StaticMaterialInfo.IsWeakDefaultTexture(t))
+                    ?? skin.DefaultTexturePath
                     ?? skin.TexturePaths.FirstOrDefault(t => !PropertyBinDocument.IsUiPortraitTexture(t))
                     ?? skin.TexturePaths.FirstOrDefault();
                 var defaultTex = DecodeWadTex(candidateDefault) ?? submeshTexMap.Values.FirstOrDefault();
 
                 // Preserve /particles/ textures too (crystal tails, ribbons, weapons often live there)
                 var allTexCandidates = new List<string>(skin.TexturePaths);
-                if (skin.SubmeshTextures is not null)
-                    allTexCandidates.AddRange(skin.SubmeshTextures.Values);
+                allTexCandidates.AddRange(effectiveSubmeshPaths.Values);
 
                 var texChoices = allTexCandidates
                     .Where(p => !PropertyBinDocument.IsUiPortraitTexture(p))
@@ -619,10 +641,10 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     .ToList();
 
                 var animChoices = (skin.AnimationPaths ?? Array.Empty<string>())
-                    .OrderBy(AnimationPriorityScore)
+                    .OrderBy(p => AnimationPriorityScore(p, entityAlias))
                     .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
                     .Take(120)
-                    .Select(p => new AnimationChoice(FormatAnimDisplayName(p), p))
+                    .Select(p => new AnimationChoice(FormatAnimDisplayName(p, entityAlias), p))
                     .ToList();
 
                 string binText = "";
@@ -650,7 +672,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     Model: model,
                     DefaultTexture: defaultTex,
                     SubmeshTextures: submeshTexMap,
-                    SubmeshTexturePaths: skin.SubmeshTextures,
+                    SubmeshTexturePaths: effectiveSubmeshPaths,
                     InitialHiddenSubmeshes: skin.InitialHiddenSubmeshes,
                     Rig: rig,
                     AvailableTextures: texChoices,
@@ -888,7 +910,10 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                 var anims = new List<(string Name, IAnimationEvaluator Clip)>();
                 if (skin.AnimationPaths is not null)
                 {
-                    foreach (var ap in skin.AnimationPaths.OrderBy(AnimationPriorityScore).Take(8))
+                    foreach (var ap in skin.AnimationPaths
+                                 .OrderBy(ap => AnimationPriorityScore(ap, entityAlias))
+                                 .ThenBy(ap => ap, StringComparer.OrdinalIgnoreCase)
+                                 .Take(8))
                     {
                         if (wad.TryGetBytesByPath(ap, out var aBytes))
                         {
@@ -2056,29 +2081,71 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         }
     }
 
-    private static int AnimationPriorityScore(string path)
+    private static int AnimationPriorityScore(string path, string? entityAlias = null)
     {
-        var n = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-        if (n.StartsWith("idle1") || n == "idle") return 0;
-        if (n.Contains("idle")) return 1;
-        if (n.StartsWith("run") || n.Contains("_run")) return 2;
-        if (n.StartsWith("attack") || n.Contains("attack")) return 3;
-        if (n.StartsWith("spell") || n.Contains("spell")) return 4;
-        if (n.Contains("recall") || n.Contains("dance")) return 5;
-        if (n.Contains("laugh") || n.Contains("joke") || n.Contains("taunt")) return 6;
-        if (n.Contains("death")) return 7;
-        return 20;
+        var c = StripAnimPrefixes(Path.GetFileNameWithoutExtension(path), entityAlias).ToLowerInvariant();
+        bool isTransitionOrDeath = c.Contains("death", StringComparison.Ordinal) ||
+                                   c.Contains("toidle", StringComparison.Ordinal) ||
+                                   c.Contains("to_idle", StringComparison.Ordinal) ||
+                                   c.Contains("idlein", StringComparison.Ordinal) ||
+                                   c.Contains("idleout", StringComparison.Ordinal) ||
+                                   c.StartsWith("to_", StringComparison.Ordinal);
+
+        if (c.Contains("death", StringComparison.Ordinal)) return 70;
+        if (c is "idle" or "idle1" or "idle01" or "idle_01" or "idle_base" or "idle1_base") return 0;
+        if (c.StartsWith("idle", StringComparison.Ordinal) && !isTransitionOrDeath) return 1;
+        if (c.Contains("_idle", StringComparison.Ordinal) && !isTransitionOrDeath &&
+            !c.Contains("recall", StringComparison.Ordinal) && !c.Contains("joke", StringComparison.Ordinal) &&
+            !c.Contains("dance", StringComparison.Ordinal) && !c.Contains("taunt", StringComparison.Ordinal) &&
+            !c.Contains("laugh", StringComparison.Ordinal) && !c.Contains("respawn", StringComparison.Ordinal))
+            return 2;
+        if (c.Contains("idle", StringComparison.Ordinal) && isTransitionOrDeath) return 15;
+        if (c.StartsWith("run", StringComparison.Ordinal) || c.Contains("_run", StringComparison.Ordinal)) return 20;
+        if (c.StartsWith("attack", StringComparison.Ordinal) || c.Contains("attack", StringComparison.Ordinal)) return 30;
+        if (c.StartsWith("spell", StringComparison.Ordinal) || c.Contains("spell", StringComparison.Ordinal)) return 40;
+        if (c.Contains("recall", StringComparison.Ordinal) || c.Contains("dance", StringComparison.Ordinal)) return 50;
+        if (c.Contains("laugh", StringComparison.Ordinal) || c.Contains("joke", StringComparison.Ordinal) || c.Contains("taunt", StringComparison.Ordinal)) return 60;
+        return 80;
     }
 
-    private static string FormatAnimDisplayName(string path)
+    private static string FormatAnimDisplayName(string path, string? entityAlias = null) =>
+        StripAnimPrefixes(Path.GetFileNameWithoutExtension(path), entityAlias);
+
+    private static string StripAnimPrefixes(string fileName, string? entityAlias)
     {
-        var file = Path.GetFileNameWithoutExtension(path);
-        var lower = file.ToLowerInvariant();
-        foreach (var prefix in new[] { "ahri_", "yasuo_", "jinx_", "lux_", "thresh_", "viego_" })
+        var s = fileName.Trim();
+        if (!string.IsNullOrWhiteSpace(entityAlias))
         {
-            if (lower.StartsWith(prefix)) { file = file[prefix.Length..]; break; }
+            if (s.StartsWith(entityAlias + "_", StringComparison.OrdinalIgnoreCase))
+            {
+                s = s[(entityAlias.Length + 1)..];
+            }
+            else if (entityAlias.StartsWith("pet", StringComparison.OrdinalIgnoreCase) && entityAlias.Length > 4)
+            {
+                var noPet = entityAlias[3..];
+                if (s.StartsWith(noPet + "_", StringComparison.OrdinalIgnoreCase))
+                    s = s[(noPet.Length + 1)..];
+            }
         }
-        return file;
+
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var l = s.ToLowerInvariant();
+            if (l.StartsWith("base_", StringComparison.Ordinal)) { s = s[5..]; continue; }
+            if (l.StartsWith("main_", StringComparison.Ordinal)) { s = s[5..]; continue; }
+            if (l.StartsWith("classic_", StringComparison.Ordinal)) { s = s[8..]; continue; }
+            if (l.StartsWith("skin", StringComparison.Ordinal) || l.StartsWith("tier", StringComparison.Ordinal))
+            {
+                int under = l.IndexOf('_');
+                if (under is > 4 and <= 8 && int.TryParse(l[4..under], out _))
+                {
+                    s = s[(under + 1)..];
+                    continue;
+                }
+            }
+            break;
+        }
+        return s;
     }
 
     private async Task RunBusyAsync(string initialMessage, Func<Task> action)

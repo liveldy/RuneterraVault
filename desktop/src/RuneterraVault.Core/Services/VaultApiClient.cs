@@ -76,7 +76,7 @@ public sealed partial class VaultApiClient : IDisposable
     public VaultApiClient(AppSettingsStore settings, HttpClient? http = null)
     {
         _settings = settings;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"RuneterraVault/{CurrentClientVersion}");
     }
 
@@ -349,11 +349,20 @@ public sealed partial class VaultApiClient : IDisposable
 
     private IEnumerable<string> CandidateBaseUrls()
     {
-        var primary = _settings.Current.ServerBaseUrl.TrimEnd('/');
-        var fallback = _settings.Current.FallbackServerUrl.TrimEnd('/');
-        if (!string.IsNullOrWhiteSpace(primary)) yield return primary;
-        if (!string.IsNullOrWhiteSpace(fallback) && !string.Equals(fallback, primary, StringComparison.OrdinalIgnoreCase))
-            yield return fallback;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidates = new[]
+        {
+            _settings.Current.ServerBaseUrl?.Trim().TrimEnd('/') ?? "",
+            _settings.Current.FallbackServerUrl?.Trim().TrimEnd('/') ?? "",
+            AppSettings.DefaultProductionServerUrl,
+            "http://127.0.0.1:4015",
+            "http://127.0.0.1:4014",
+        };
+        foreach (var url in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(url) && seen.Add(url))
+                yield return url;
+        }
     }
 
     public void Dispose() => _http.Dispose();

@@ -64,17 +64,6 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-
-                    <RadioButton GroupName="VaultNav" Style="{DynamicResource VaultNavButton}"
-                                 IsChecked="{Binding IsHubSelected, Mode=OneWay}"
-                                 Command="{Binding OpenModuleHubCommand}" Margin="0,6,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="M4,4H10V10H4V4M14,4H20V10H14V4M4,14H10V20H4V14M14,14H20V20H14V14Z"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                  Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="藏馆模块扩展" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </RadioButton>
                 </StackPanel>
 
                 <!-- 底部操作 -->
@@ -157,49 +146,9 @@
                 <TextBlock Text="{Binding MaintenanceBanner}" Foreground="{DynamicResource AccentBrush}" FontSize="12" />
             </Border>
 
-            <!-- 动态模块宿主 / 扩展中心视图 -->
+            <!-- 动态模块宿主视图 -->
             <Grid Grid.Row="2" Margin="14">
                 <ContentControl Content="{Binding ActiveView}" />
-
-                <!-- 藏馆模块扩展中心视图 -->
-                <Grid Visibility="{Binding IsHubSelected, Converter={StaticResource BoolToVis}}">
-                    <StackPanel MaxWidth="920" HorizontalAlignment="Left">
-                        <TextBlock Text="符文藏馆模块化引擎" FontSize="20" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextStrongBrush}" Margin="0,4,0,6" />
-                        <TextBlock Text="所有功能模块均实现 IVaultModule 接口并在启动时自动注册，未来新增符文之地其他游戏或独立工具无需重构壳层。"
-                                   FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,18" />
-
-                        <ItemsControl ItemsSource="{Binding Modules}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{DynamicResource VaultCard}" Width="380" Margin="0,0,14,14" Padding="18">
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,8">
-                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,2">
-                                                    <TextBlock Text="已激活" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
-                                                </Border>
-                                                <TextBlock Text="{Binding Descriptor.DisplayName}" FontSize="16" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextStrongBrush}" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding Descriptor.Description}" TextWrapping="Wrap"
-                                                       FontSize="12.5" LineHeight="19"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
-                                            <Button Content="打开工作台" Style="{DynamicResource VaultPrimaryButton}"
-                                                    HorizontalAlignment="Left"
-                                                    Command="{Binding DataContext.ActivateModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Grid>
 
                 <!-- 轻量 Toast 提示 -->
                 <Border VerticalAlignment="Top" HorizontalAlignment="Right" Margin="8"

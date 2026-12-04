@@ -166,7 +166,10 @@ public sealed partial class EsportsViewModel : ObservableObject
             var ov = await _shell.ApiClient.GetEsportsOverviewAsync(force);
             if (ov is null)
             {
-                StatusBanner = "无法连接赛事数据接口，请检查服务端是否运行于 4015 端口";
+                var errDetail = _shell.ApiClient.LastEsportsError;
+                StatusBanner = string.IsNullOrWhiteSpace(errDetail)
+                    ? "无法连接赛事数据接口（请点击右侧刷新重试）"
+                    : $"赛事接口连接失败：{errDetail}";
                 return;
             }
 

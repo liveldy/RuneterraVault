@@ -107,6 +107,23 @@ public sealed class StaticMaterialInfo
                file.Contains("screenspace", StringComparison.Ordinal);
     }
 
+    public static bool IsFaceDecalTexture(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var file = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+        return file.Contains("_face", StringComparison.Ordinal) ||
+               file.EndsWith("face", StringComparison.Ordinal) ||
+               file.Contains("_eyes", StringComparison.Ordinal) ||
+               file.Contains("_mouth", StringComparison.Ordinal) ||
+               file.Contains("eyelash", StringComparison.Ordinal);
+    }
+
+    public static bool IsWeakDefaultTexture(string? path) =>
+        string.IsNullOrWhiteSpace(path) ||
+        PropertyBinDocument.IsUiPortraitTexture(path) ||
+        IsUtilityOrMaskPath(path) ||
+        IsFaceDecalTexture(path);
+
     public (string? Path, ulong Hash, int BestScore) PickDiffuseTexture(NameTable? names = null)
     {
         static int Score(string samplerName, string? path, bool isRawHash)
@@ -128,6 +145,7 @@ public sealed class StaticMaterialInfo
             {
                 if (n is "main_texture" or "maintexture" or "diffuse_color" or "diffusecolor") return 118;
                 if (n is "diffuse_texture" or "diffuse" or "diffusetexture" or "basecolor" or "base_color" or "albedo") return 108;
+                if (n is "_layertex01" or "_layertex02" or "_layertex03" or "layertex01" or "layertex02" or "layertex03") return 92;
                 if (n == "flipbook") return 85;
                 if (n.Contains("mask", StringComparison.Ordinal) || n.Contains("scroll", StringComparison.Ordinal) ||
                     n.Contains("matcap", StringComparison.Ordinal) || n.Contains("lut", StringComparison.Ordinal) ||
@@ -145,6 +163,7 @@ public sealed class StaticMaterialInfo
             if (n is "basecolor" or "base_color" or "albedo" or "color") return 120;
             if (n is "diffuse_texture" or "diffuse" or "diffusetexture") return 115;
             if (n == "alt_diffuse_texture") return 102;
+            if (n is "_layertex01" or "_layertex02" or "_layertex03" or "layertex01" or "layertex02" or "layertex03") return 98;
             if (n == "flipbook") return 92;
             if (n.Contains("diffuse", StringComparison.Ordinal) && !n.Contains("_2", StringComparison.Ordinal) && !n.Contains("emissive", StringComparison.Ordinal)) return 95;
             if (n.Contains("mask", StringComparison.Ordinal) || n.Contains("scroll", StringComparison.Ordinal) ||
@@ -188,6 +207,7 @@ public sealed class SkinMetadataSummary
     public string? SkeletonPath { get; set; }
     public string? SimpleSkinPath { get; set; }
     public string? DefaultTexturePath { get; set; }
+    public string? FaceTexturePath { get; set; }
     public ulong DefaultTextureHash { get; set; }
     public uint? DefaultMaterialHash { get; set; }
     public uint? AnimationGraphObjectHash { get; set; }
@@ -249,9 +269,12 @@ public sealed class SkinMetadataSummary
             map[submesh] = p;
         }
 
-        // First resolve DefaultMaterialHash over legacy DefaultTexturePath whenever DefaultMaterialDef yields a real albedo
+        // Preserve any initial face decal sheet before DefaultMaterialHash / body promotion overwrites DefaultTexturePath
         if (string.IsNullOrWhiteSpace(DefaultTexturePath) && DefaultTextureHash != 0)
             DefaultTexturePath = ResolvePathOrHash(null, DefaultTextureHash, names);
+
+        if (StaticMaterialInfo.IsFaceDecalTexture(DefaultTexturePath))
+            FaceTexturePath = DefaultTexturePath;
 
         if (DefaultMaterialHash is uint dmHash)
         {
@@ -283,17 +306,23 @@ public sealed class SkinMetadataSummary
 
         foreach (var (sub, tex) in SubmeshTextureOverrides)
         {
-            if (!string.IsNullOrWhiteSpace(tex) && !PropertyBinDocument.IsUiPortraitTexture(tex))
+            if (string.IsNullOrWhiteSpace(tex) || PropertyBinDocument.IsUiPortraitTexture(tex))
+                continue;
+
+            if (StaticMaterialInfo.IsUtilityOrMaskPath(tex))
             {
-                if (tex.Contains("blank.", StringComparison.OrdinalIgnoreCase))
+                if (tex.Contains("blank.", StringComparison.OrdinalIgnoreCase) || LooksLikeVfxOverlaySubmesh(sub))
                 {
                     VfxAutoHideSubmeshes.Add(sub);
                     map.TryAdd(sub, tex);
                 }
-                else if (!map.ContainsKey(sub) || VfxAutoHideSubmeshes.Remove(sub) || StaticMaterialInfo.IsUtilityOrMaskPath(map[sub]))
-                {
-                    map[sub] = tex;
-                }
+                // Ignore wind_noise / mask / lookup overrides on real body/weapon geometry so DefaultTexturePath applies cleanly
+                continue;
+            }
+
+            if (!map.ContainsKey(sub) || VfxAutoHideSubmeshes.Remove(sub) || StaticMaterialInfo.IsUtilityOrMaskPath(map[sub]))
+            {
+                map[sub] = tex;
             }
         }
 
@@ -301,8 +330,80 @@ public sealed class SkinMetadataSummary
         {
             if (map.ContainsKey(sub)) continue;
             var r = ResolvePathOrHash(null, h, names);
-            if (!string.IsNullOrWhiteSpace(r) && !PropertyBinDocument.IsUiPortraitTexture(r))
-                map[sub] = r;
+            if (string.IsNullOrWhiteSpace(r) || PropertyBinDocument.IsUiPortraitTexture(r))
+                continue;
+
+            if (StaticMaterialInfo.IsUtilityOrMaskPath(r))
+            {
+                if (r.Contains("blank.", StringComparison.OrdinalIgnoreCase) || LooksLikeVfxOverlaySubmesh(sub))
+                {
+                    VfxAutoHideSubmeshes.Add(sub);
+                    map.TryAdd(sub, r);
+                }
+                continue;
+            }
+            map[sub] = r;
+        }
+
+        bool hadWeakDefault = StaticMaterialInfo.IsWeakDefaultTexture(DefaultTexturePath);
+        if (hadWeakDefault)
+        {
+            if (StaticMaterialInfo.IsFaceDecalTexture(DefaultTexturePath) && string.IsNullOrWhiteSpace(FaceTexturePath))
+                FaceTexturePath = DefaultTexturePath;
+
+            string? promoted = null;
+            foreach (var key in new[] { "Body", "Main", "Mesh", "Torso", "Coat", "Outfit", "Skin", "Base" })
+            {
+                if (map.TryGetValue(key, out var kTex) && !StaticMaterialInfo.IsWeakDefaultTexture(kTex))
+                {
+                    promoted = kTex;
+                    break;
+                }
+            }
+
+            if (promoted is null)
+            {
+                static int ScoreBodyFallback(string p)
+                {
+                    var lower = p.ToLowerInvariant();
+                    int s = 10;
+                    if (lower.Contains("_body", StringComparison.Ordinal)) s += 50;
+                    if (lower.Contains("_base", StringComparison.Ordinal)) s += 20;
+                    if (lower.Contains("_tx_cm", StringComparison.Ordinal)) s += 30;
+                    if (!lower.Contains("/particles/", StringComparison.Ordinal)) s += 15;
+                    else s -= 40;
+                    if (lower.StartsWith("wadhash://", StringComparison.Ordinal)) s -= 15;
+                    return s;
+                }
+
+                promoted = map.Values
+                    .Concat(TexturePaths)
+                    .Where(t => !StaticMaterialInfo.IsWeakDefaultTexture(t))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(ScoreBodyFallback)
+                    .FirstOrDefault();
+            }
+
+            if (!string.IsNullOrWhiteSpace(promoted))
+                DefaultTexturePath = promoted;
+
+            if (string.IsNullOrWhiteSpace(FaceTexturePath))
+            {
+                FaceTexturePath = map.Values
+                    .Concat(TexturePaths)
+                    .Where(t => StaticMaterialInfo.IsFaceDecalTexture(t) && !StaticMaterialInfo.IsUtilityOrMaskPath(t))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(t =>
+                    {
+                        var l = t.ToLowerInvariant();
+                        int s = 0;
+                        if (l.EndsWith("_face_tx_cm.tex", StringComparison.Ordinal) || l.EndsWith("_face_tx_cm.dds", StringComparison.Ordinal)) s += 60;
+                        if (l.Contains("face1", StringComparison.Ordinal)) s -= 20;
+                        if (l.Contains("finisher", StringComparison.Ordinal)) s -= 40;
+                        return s;
+                    })
+                    .FirstOrDefault();
+            }
         }
 
         return map;
