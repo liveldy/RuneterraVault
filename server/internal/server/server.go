@@ -23,6 +23,7 @@ import (
 	"runeterravault/internal/esports"
 	"runeterravault/internal/hashes"
 	"runeterravault/internal/holos"
+	"runeterravault/internal/media"
 	"runeterravault/internal/meta"
 	"runeterravault/internal/storage"
 )
@@ -87,6 +88,7 @@ type Server struct {
 	Hashes       *hashes.Mirror
 	Esports      *esports.Service
 	Meta         *meta.Service
+	Media        *media.Service
 	Handler      http.Handler
 	Restart      chan struct{}
 	StartedAt    time.Time
@@ -139,6 +141,13 @@ func New(c Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	mediaSvc, err := media.New(media.Config{
+		CacheDir: filepath.Join(c.DataDir, "media_cache"),
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 
 	s := &Server{
 		Config:    c,
@@ -146,6 +155,7 @@ func New(c Config) (*Server, error) {
 		Hashes:    mirror,
 		Esports:   esportsSvc,
 		Meta:      metaSvc,
+		Media:     mediaSvc,
 		Restart:   make(chan struct{}, 1),
 		StartedAt: time.Now(),
 		limits:    map[string]*rateLimit{},
@@ -191,13 +201,25 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/meta/leaderboard", s.handleMetaLeaderboard)
 	mux.HandleFunc("GET /api/v1/meta/summoner", s.handleMetaSummoner)
 	mux.HandleFunc("GET /api/v1/meta/match", s.handleMetaMatchDetail)
+	mux.HandleFunc("GET /api/v1/meta/augments", s.handleMetaAugments)
+	mux.HandleFunc("GET /api/v1/meta/pro-accounts", s.handleMetaProAccounts)
+	mux.HandleFunc("GET /api/v1/meta/tft/bootstrap", s.handleMetaTFTBootstrap)
 	mux.HandleFunc("GET /api/v1/meta/img", s.Meta.ServeImageProxy)
 
-	// League of Legends Esports (Worlds, MSI & Hot Pro Players)
+	// League of Legends & TFT Esports (Worlds, MSI, Clubs, Pro Players & TFT International)
 	mux.HandleFunc("GET /api/v1/esports/overview", s.handleEsportsOverview)
 	mux.HandleFunc("GET /api/v1/esports/tournament", s.handleEsportsTournament)
 	mux.HandleFunc("GET /api/v1/esports/players", s.handleEsportsPlayers)
 	mux.HandleFunc("GET /api/v1/esports/player", s.handleEsportsPlayer)
+	mux.HandleFunc("GET /api/v1/esports/teams", s.handleEsportsTeams)
+	mux.HandleFunc("GET /api/v1/esports/team", s.handleEsportsTeamDetail)
+	mux.HandleFunc("GET /api/v1/esports/tft/overview", s.handleEsportsTftOverview)
+	mux.HandleFunc("GET /api/v1/esports/tft/tournament", s.handleEsportsTftTournament)
+
+	// Media Channels & Multi-Platform Resolver (YouTube, Bilibili, Custom)
+	mux.HandleFunc("GET /api/v1/media/sources", s.handleMediaSources)
+	mux.HandleFunc("GET /api/v1/media/feed", s.handleMediaFeed)
+	mux.HandleFunc("GET /api/v1/media/img", s.Media.ServeImageProxy)
 	mux.HandleFunc("GET /api/v1/esports/file", s.Esports.ServeFileProxy)
 	mux.HandleFunc("GET /api/v1/esports/img", s.Esports.ServeImageProxy)
 
@@ -282,6 +304,7 @@ func (s *Server) allowIP(ip, urlPath, method string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		if urlPath == "/api/v1/meta/img" ||
 			urlPath == "/api/v1/esports/img" ||
+			urlPath == "/api/v1/media/img" ||
 			strings.HasPrefix(urlPath, "/api/v1/releases/") ||
 			strings.HasPrefix(urlPath, "/portal") {
 			bucketPrefix = "img:"
@@ -358,7 +381,15 @@ func (s *Server) currentModules() []ModuleDescriptor {
 			EnglishName: "LoL Esports",
 			Version:     AppVersion,
 			Status:      "active",
-			Description: "英雄联盟全球总决赛 (Worlds)、季中冠军赛 (MSI) 赛果战绩、树状赛程图、全战队选手头像阵容、职业选手百科、Worlds/MSI 荣誉、常用英雄数据与双平台视频直达",
+			Description: "英雄联盟全球总决赛 (Worlds)、季中冠军赛 (MSI) 赛果战绩、树状赛程图、全战队选手头像阵容、职业选手百科、战队俱乐部与云顶国际赛档案",
+		},
+		{
+			ID:          "media",
+			Name:        "影片",
+			EnglishName: "LoL & TFT Media",
+			Version:     AppVersion,
+			Status:      "active",
+			Description: "英雄联盟 / 云顶之弈官方频道聚合、自定义多平台影片源管理、内置 Chromium 抗风控解析与剧院播放引擎",
 		},
 	}
 }

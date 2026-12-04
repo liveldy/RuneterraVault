@@ -303,10 +303,127 @@ public sealed class EsportsPlayerDetailResponse
     [JsonPropertyName("images")] public List<EsportsPlayerImageItem> Images { get; set; } = new();
 }
 
+public sealed class EsportsClubSummary
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("short")] public string Short { get; set; } = "";
+    [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
+    [JsonPropertyName("region")] public string Region { get; set; } = "";
+    [JsonPropertyName("region_zh")] public string RegionZh { get; set; } = "";
+    [JsonPropertyName("location")] public string Location { get; set; } = "";
+    [JsonPropertyName("logo_url")] public string LogoUrl { get; set; } = "";
+    [JsonPropertyName("worlds_titles")] public int WorldsTitles { get; set; }
+    [JsonPropertyName("msi_titles")] public int MsiTitles { get; set; }
+    [JsonPropertyName("appearances")] public int Appearances { get; set; }
+    [JsonPropertyName("best_finish_number")] public int BestFinishNumber { get; set; }
+    [JsonPropertyName("best_honor_label")] public string BestHonorLabel { get; set; } = "";
+    [JsonPropertyName("is_disbanded")] public bool IsDisbanded { get; set; }
+    [JsonPropertyName("roster_count")] public int RosterCount { get; set; }
+    [JsonPropertyName("honors")] public List<EsportsHonorItem> Honors { get; set; } = new();
+    [JsonPropertyName("active_roster")] public List<EsportsPlayerSummary> ActiveRoster { get; set; } = new();
+}
+
+public sealed class EsportsClubsResponse
+{
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = "";
+    [JsonPropertyName("data_source")] public string DataSource { get; set; } = "";
+    [JsonPropertyName("total")] public int Total { get; set; }
+    [JsonPropertyName("region_facets")] public List<string> RegionFacets { get; set; } = new();
+    [JsonPropertyName("items")] public List<EsportsClubSummary> Items { get; set; } = new();
+}
+
+public sealed class EsportsClubTournamentRecord
+{
+    [JsonPropertyName("overview_page")] public string OverviewPage { get; set; } = "";
+    [JsonPropertyName("event_type")] public string EventType { get; set; } = "";
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("year")] public int Year { get; set; }
+    [JsonPropertyName("place")] public string Place { get; set; } = "";
+    [JsonPropertyName("place_label")] public string PlaceLabel { get; set; } = "";
+    [JsonPropertyName("place_number")] public int PlaceNumber { get; set; }
+    [JsonPropertyName("prize_usd")] public string PrizeUsd { get; set; } = "";
+    [JsonPropertyName("roster_summary")] public string RosterSummary { get; set; } = "";
+}
+
+public sealed class EsportsClubDetailResponse
+{
+    [JsonPropertyName("summary")] public EsportsClubSummary Summary { get; set; } = new();
+    [JsonPropertyName("coach")] public string Coach { get; set; } = "";
+    [JsonPropertyName("twitter")] public string Twitter { get; set; } = "";
+    [JsonPropertyName("youtube")] public string Youtube { get; set; } = "";
+    [JsonPropertyName("honors")] public List<EsportsHonorItem> Honors { get; set; } = new();
+    [JsonPropertyName("history")] public List<EsportsClubTournamentRecord> History { get; set; } = new();
+    [JsonPropertyName("roster")] public List<EsportsPlayerSummary> Roster { get; set; } = new();
+    [JsonPropertyName("recent_matches")] public List<EsportsMatchEntry> RecentMatches { get; set; } = new();
+    [JsonPropertyName("champion_stats")] public List<EsportsChampionPickStat> ChampionStats { get; set; } = new();
+}
+
+public sealed class EsportsTftStandingRow
+{
+    [JsonPropertyName("place_number")] public int PlaceNumber { get; set; }
+    [JsonPropertyName("place_label")] public string PlaceLabel { get; set; } = "";
+    [JsonPropertyName("player")] public string Player { get; set; } = "";
+    [JsonPropertyName("flag")] public string Flag { get; set; } = "";
+    [JsonPropertyName("country_zh")] public string CountryZh { get; set; } = "";
+    [JsonPropertyName("team")] public string Team { get; set; } = "";
+    [JsonPropertyName("prize_usd")] public string PrizeUsd { get; set; } = "";
+}
+
+public sealed class EsportsTftTournamentSummary
+{
+    [JsonPropertyName("page")] public string Page { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("short_name")] public string ShortName { get; set; } = "";
+    [JsonPropertyName("series")] public string Series { get; set; } = "";
+    [JsonPropertyName("year")] public int Year { get; set; }
+    [JsonPropertyName("start_date")] public string StartDate { get; set; } = "";
+    [JsonPropertyName("end_date")] public string EndDate { get; set; } = "";
+    [JsonPropertyName("location")] public string Location { get; set; } = "";
+    [JsonPropertyName("country_zh")] public string CountryZh { get; set; } = "";
+    [JsonPropertyName("patch")] public string Patch { get; set; } = "";
+    [JsonPropertyName("prizepool_usd")] public string PrizePoolUsd { get; set; } = "";
+    [JsonPropertyName("participants")] public int Participants { get; set; }
+    [JsonPropertyName("champion")] public string Champion { get; set; } = "";
+    [JsonPropertyName("champion_flag")] public string ChampionFlag { get; set; } = "";
+    [JsonPropertyName("runner_up")] public string RunnerUp { get; set; } = "";
+    [JsonPropertyName("runner_flag")] public string RunnerFlag { get; set; } = "";
+    [JsonPropertyName("bilibili_url")] public string BilibiliUrl { get; set; } = "";
+    [JsonPropertyName("youtube_url")] public string YouTubeUrl { get; set; } = "";
+}
+
+public sealed class EsportsTftPlayerRank
+{
+    [JsonPropertyName("rank")] public int Rank { get; set; }
+    [JsonPropertyName("player")] public string Player { get; set; } = "";
+    [JsonPropertyName("flag")] public string Flag { get; set; } = "";
+    [JsonPropertyName("country_zh")] public string CountryZh { get; set; } = "";
+    [JsonPropertyName("titles")] public int Titles { get; set; }
+    [JsonPropertyName("top4_count")] public int Top4Count { get; set; }
+    [JsonPropertyName("appearances")] public int Appearances { get; set; }
+    [JsonPropertyName("total_prize")] public int TotalPrize { get; set; }
+    [JsonPropertyName("latest_event")] public string LatestEvent { get; set; } = "";
+}
+
+public sealed class EsportsTftOverviewResponse
+{
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = "";
+    [JsonPropertyName("data_source")] public string DataSource { get; set; } = "";
+    [JsonPropertyName("tournaments")] public List<EsportsTftTournamentSummary> Tournaments { get; set; } = new();
+    [JsonPropertyName("top_players")] public List<EsportsTftPlayerRank> TopPlayers { get; set; } = new();
+}
+
+public sealed class EsportsTftTournamentDetailResponse
+{
+    [JsonPropertyName("summary")] public EsportsTftTournamentSummary Summary { get; set; } = new();
+    [JsonPropertyName("standings")] public List<EsportsTftStandingRow> Standings { get; set; } = new();
+}
+
 public sealed partial class VaultApiClient
 {
     private readonly ConcurrentDictionary<string, byte[]> _imageByteCache = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _imgGate = new(12, 12);
+    private readonly SemaphoreSlim _imgGate = new(24, 24);
     public string? LastEsportsError { get; private set; }
 
     public SessionPreloadCache SessionCache
@@ -370,6 +487,52 @@ public sealed partial class VaultApiClient
         return await GetJsonWithSessionCacheAsync<EsportsPlayerDetailResponse>(
             path,
             $"esports:player:{id}",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: true,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<EsportsClubsResponse?> GetEsportsTeamsAsync(bool forceRefresh = false, CancellationToken ct = default)
+    {
+        var q = forceRefresh ? "?refresh=1" : "";
+        return await GetJsonWithSessionCacheAsync<EsportsClubsResponse>(
+            $"/api/v1/esports/teams{q}",
+            "esports:teams",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: !forceRefresh,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<EsportsClubDetailResponse?> GetEsportsTeamDetailAsync(string id, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var path = $"/api/v1/esports/team?id={Uri.EscapeDataString(id)}";
+        return await GetJsonWithSessionCacheAsync<EsportsClubDetailResponse>(
+            path,
+            $"esports:team:{id}",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: true,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<EsportsTftOverviewResponse?> GetTftEsportsOverviewAsync(bool forceRefresh = false, CancellationToken ct = default)
+    {
+        var q = forceRefresh ? "?refresh=1" : "";
+        return await GetJsonWithSessionCacheAsync<EsportsTftOverviewResponse>(
+            $"/api/v1/esports/tft/overview{q}",
+            "esports:tft:overview",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: !forceRefresh,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<EsportsTftTournamentDetailResponse?> GetTftEsportsTournamentAsync(string page, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(page)) return null;
+        var path = $"/api/v1/esports/tft/tournament?page={Uri.EscapeDataString(page)}";
+        return await GetJsonWithSessionCacheAsync<EsportsTftTournamentDetailResponse>(
+            path,
+            $"esports:tft:tour:{page}",
             TimeSpan.FromSeconds(45),
             useSessionCache: true,
             ct).ConfigureAwait(false);

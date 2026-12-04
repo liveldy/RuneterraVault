@@ -26,11 +26,12 @@ import (
 
 // Config configures the Leaguepedia Cargo & Data Dragon esports proxy service.
 type Config struct {
-	LeaguepediaAPIURL string
-	DataDragonBaseURL string
-	Username          string
-	Password          string
-	CacheDir          string
+	LeaguepediaAPIURL    string
+	LiquipediaTftAPIURL  string
+	DataDragonBaseURL    string
+	Username             string
+	Password             string
+	CacheDir             string
 }
 
 // Service fetches, caches, localizes, and serves LoL Worlds & MSI esports data.
@@ -387,11 +388,14 @@ func New(cfg Config) (*Service, error) {
 	if strings.TrimSpace(cfg.LeaguepediaAPIURL) == "" {
 		cfg.LeaguepediaAPIURL = "https://lol.fandom.com/api.php"
 	}
+	if strings.TrimSpace(cfg.LiquipediaTftAPIURL) == "" {
+		cfg.LiquipediaTftAPIURL = "https://liquipedia.net/tft/api.php"
+	}
 	if strings.TrimSpace(cfg.DataDragonBaseURL) == "" {
 		cfg.DataDragonBaseURL = "https://ddragon.leagueoflegends.com"
 	}
 	if cfg.CacheDir != "" {
-		for _, sub := range []string{"", "tournaments", "players", "images"} {
+		for _, sub := range []string{"", "tournaments", "players", "images", "teams", "tft_esports"} {
 			if err := os.MkdirAll(filepath.Join(cfg.CacheDir, sub), 0o755); err != nil {
 				return nil, fmt.Errorf("create esports cache dir: %w", err)
 			}
@@ -480,6 +484,14 @@ func (s *Service) WarmAllSnapshots(ctx context.Context, forceOverview bool) {
 	}
 
 	s.prewarmImages(ctx, ov)
+
+	teamsCtx, teamsCancel := context.WithTimeout(ctx, 45*time.Second)
+	_, _ = s.GetTeams(teamsCtx, forceOverview)
+	teamsCancel()
+
+	tftCtx, tftCancel := context.WithTimeout(ctx, 45*time.Second)
+	_, _ = s.GetTftOverview(tftCtx, forceOverview)
+	tftCancel()
 }
 
 func (s *Service) prewarmImages(ctx context.Context, ov *OverviewResponse) {
@@ -2087,6 +2099,7 @@ func (s *Service) isAllowedImageURL(raw string) bool {
 		"static.wikia.nocookie.net",
 		"vignette.wikia.nocookie.net",
 		"lol.fandom.com",
+		"liquipedia.net",
 		"ddragon.leagueoflegends.com",
 		"static.lolesports.com",
 		"am-a.akamaihd.net",

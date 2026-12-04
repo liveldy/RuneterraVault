@@ -98,6 +98,48 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 			},
 		},
 	}
+	mux.HandleFunc("/meta/augments", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{
+				{"id": 3176, "name": "科学狂人", "key": "MadScientist", "rarity": 8, "largeIcon": "https://opgg-static.akamaized.net/mad.png", "desc": "变形强化"},
+			},
+		})
+	})
+	mux.HandleFunc("/kiwi/kiwi_augments.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{
+			{"augmentID": 3176, "name_cn": "疯狂科学家", "level": "kPrismatic", "isNew": 1, "desc": "获得体型和速度加成。", "large_Icon": "https://game.gtimg.cn/mad.png"},
+		})
+	})
+	mux.HandleFunc("/lol/modes/aram-mayhem", func(w http.ResponseWriter, r *http.Request) {
+		payload := `5a:["$","$L5e",null,{"data":[{"id":3176,"tier":0,"performance":85.17,"popular":7.74,"champion_ids":[{"id":103,"name":"九尾妖狐","key":"ahri","image_url":"https://opgg-static.akamaized.net/ahri.png"}]}]}]`
+		enc, _ := json.Marshal(payload)
+		_, _ = w.Write([]byte(`<script>self.__next_f.push([1,` + string(enc) + `])</script>`))
+	})
+	mux.HandleFunc("/qq/guideschampion_position.js", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`var GUIDES_POS={"list":{"103":{"mid":"661"}},"gameVer":"16.23"};/* trailing */`))
+	})
+	mux.HandleFunc("/qq/champDetail/champDetail_103.js", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`var CHAMPION_DETAIL_103={"status":"0","list":{"championLane":{"mid":{"lane":"mid","igamecnt":78065,"wincnt":40455,"lanewinrate":5182,"lanshowrate":661,"lanrate":9030,"kda":271,"core3itemjson":"{\"1\":{\"itemid\":\"3118\",\"igamecnt\":500,\"wincnt\":270,\"winrate\":5400,\"showrate\":2500}}","spellidjson":"{\"1\":{\"spellid\":\"4\",\"igamecnt\":500,\"wincnt\":270,\"winrate\":5400,\"showrate\":9000}}","perkdetail":"{\"3\":{\"1\":{\"perk\":\"8112&8112&8112&8112&8112&8112&5008\",\"igamecnt\":500,\"wincnt\":270,\"winrate\":5400,\"showrate\":6000}}}","skilljson":"{\"1\":{\"qwe\":\"1&2&3\",\"qwe_s\":\"4000\",\"sks\":{\"1\":{\"sk\":\"1&2&3&1\",\"sk_s\":\"800\",\"sk_w\":\"5300\"}}}}"}},"championTrend":{"mid":{"playtime_json":"{\"1\":\"100|200|5000\",\"2\":\"160|300|5333\"}"}},"championFight":{"mid":[{"championid2":"517","igamecnt":"1000","iwincnt":"550","winrate":"5500"}]}}};/* end */`))
+	})
+	mux.HandleFunc("/cdn/16.23.1/data/zh_CN/tft-champion.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"DA_19_Jhin": map[string]any{"id": "DA_19_Jhin", "name": "烬", "cost": 4, "image": map[string]string{"icon": "Jhin.png", "group": "tft-champion"}}}})
+	})
+	mux.HandleFunc("/cdn/16.23.1/data/zh_CN/tft-trait.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"DA_Virtuosos19": map[string]any{"id": "DA_Virtuosos19", "name": "名流乐手", "image": map[string]string{"icon": "Virtuosos.png", "group": "tft-trait"}}}})
+	})
+	mux.HandleFunc("/cdn/16.23.1/data/zh_CN/tft-item.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"DA_InfinityEdge": map[string]any{"id": "DA_InfinityEdge", "name": "无尽之刃", "description": "暴击伤害提升。", "image": map[string]string{"icon": "IE.png", "group": "tft-item"}}}})
+	})
+	mux.HandleFunc("/cdn/16.23.1/data/zh_CN/tft-augments.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
+	})
+	mux.HandleFunc("/metatft/comps", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results": map[string]any{"data": map[string]any{"cluster_details": map[string]any{
+				"430": map[string]any{"units_string": "DA_19_Jhin", "overall": map[string]any{"count": 1200, "avg": 3.55}, "name": []map[string]any{{"name": "DA_Virtuosos19", "type": "trait"}}, "builds": []map[string]any{{"unit": "DA_19_Jhin", "buildName": []string{"DA_InfinityEdge"}}}},
+			}}},
+		})
+	})
 	for _, r := range []string{"global", "kr", "tw", "na", "euw", "jp"} {
 		reg := r
 		mux.HandleFunc("/"+reg+"/champions/ranked", func(w http.ResponseWriter, req *http.Request) {
@@ -133,6 +175,17 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 			},
 		})
 	})
+	mux.HandleFunc("/kr/champions/aram/ahri/none", func(w http.ResponseWriter, req *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"summary": map[string]any{"id": 103, "average_stats": map[string]any{"play": 28000, "win_rate": 0.504, "pick_rate": 0.105, "kda": 3.46, "tier_data": map[string]int{"tier": 2, "rank": 15}}},
+				"core_items": []map[string]any{{"ids": []int{3118}, "play": 4000, "win": 2100, "pick_rate": 0.22}},
+				"summoner_spells": []map[string]any{{"ids": []int{4}, "play": 4000, "win": 2100, "pick_rate": 0.85}},
+				"runes": []map[string]any{},
+				"skills": []map[string]any{},
+			},
+		})
+	})
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		var rpc map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&rpc)
@@ -140,6 +193,51 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 		if method == "initialize" {
 			w.Header().Set("Mcp-Session-Id", "sess-1")
 			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": rpc["id"], "result": map[string]any{}})
+			return
+		}
+		params, _ := rpc["params"].(map[string]any)
+		toolName, _ := params["name"].(string)
+		args, _ := params["arguments"].(map[string]any)
+		if toolName == "lol_list_aram_augments" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc["id"],
+				"result": map[string]any{"content": []map[string]string{{"type": "text", "text": `{"data":{"augments":[{"id":3176,"name":"疯狂科学家","desc":"强化描述","tier":0,"performance":85.17,"popular":7.74}]}}`}}},
+			})
+			return
+		}
+		if toolName == "tft_list_meta_decks" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc["id"],
+				"result": map[string]any{"content": []map[string]string{{"type": "text", "text": `{"data":[{"id":"d1","name":{"zh_CN":"古典乐 烬"},"cost":36,"teamCode":"02415TFTSet19","stat":{"opTier":"OP","opScore":4.6,"deck":{"avgPlacement":2.55,"winRate":0.33,"top4Rate":0.87,"pickRate":0.024,"compsCount":34050}},"traits":[{"key":"DA_Virtuosos19","numUnits":4,"style":"gold"}],"units":[{"key":"DA_19_Jhin","tier":2,"isCore":true,"cell":{"x":7,"y":1},"items":["DA_InfinityEdge"]}]}]}`}}},
+			})
+			return
+		}
+		if toolName == "tft_list_augments" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc["id"],
+				"result": map[string]any{"content": []map[string]string{{"type": "text", "text": `{"headers":["apiName","desc","name","tier","imageUrl"],"rows":[["DA_18_FOURcing","获得一名4费弈子。","四之力","gold","https://c-tft-api.op.gg/img/f.png"]]}`}}},
+			})
+			return
+		}
+		if toolName == "tft_list_item_combinations" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc["id"],
+				"result": map[string]any{"content": []map[string]string{{"type": "text", "text": `{"set":19,"data":[{"apiName":"DA_InfinityEdge","name":"无尽之刃","category":"core","desc":"暴击伤害提升","composition":["暴风大剑","拳套"]}]}`}}},
+			})
+			return
+		}
+		if toolName == "lol_get_pro_player_riot_id" {
+			pname, _ := args["player_name"].(string)
+			reg, _ := args["region"].(string)
+			nick := "Zeka"
+			rid := "ZekaTest#KR1"
+			if strings.EqualFold(pname, "FakeAlias") {
+				nick = "OtherPlayer"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc["id"],
+				"result": map[string]any{"content": []map[string]string{{"type": "text", "text": `{"data":{"player":{"nickname":"` + nick + `","region":"` + reg + `","team":{"short_name":"HLE"},"riot_id":{"full":"` + rid + `"}}}}`}}},
+			})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -152,10 +250,14 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 	defer ts.Close()
 
 	svc, err := New(Config{
-		DataDragonBaseURL: ts.URL,
-		OpggAPIBaseURL:    ts.URL,
-		OpggMCPURL:        ts.URL + "/mcp",
-		CacheDir:          t.TempDir(),
+		DataDragonBaseURL:    ts.URL,
+		OpggAPIBaseURL:       ts.URL,
+		OpggWebBaseURL:       ts.URL,
+		OpggMCPURL:           ts.URL + "/mcp",
+		TencentGuidesBaseURL: ts.URL + "/qq",
+		TencentKiwiURL:       ts.URL + "/kiwi/kiwi_augments.json",
+		MetaTFTCompsURL:      ts.URL + "/metatft/comps",
+		CacheDir:             t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("meta.New: %v", err)
@@ -183,11 +285,64 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 	if len(cd.CountersEasy) != 1 || cd.CountersEasy[0].OpponentKey != "Sylas" || cd.CountersEasy[0].WinRate != 55.0 {
 		t.Fatalf("unexpected counters: %+v", cd.CountersEasy)
 	}
-	if len(cd.RegionComparisons) != 6 || len(cd.GameLengths) != 2 {
-		t.Fatalf("expected 6 region comparisons and 2 game length buckets, got reg=%d gl=%d", len(cd.RegionComparisons), len(cd.GameLengths))
+	if len(cd.RegionComparisons) != 7 || len(cd.GameLengths) != 2 {
+		t.Fatalf("expected 7 region comparisons and 2 game length buckets, got reg=%d gl=%d", len(cd.RegionComparisons), len(cd.GameLengths))
+	}
+	cdBytes, _ := json.Marshal(cd)
+	if strings.Contains(string(cdBytes), `":null`) {
+		t.Fatalf("expected zero null arrays in ChampionAnalyticsResponse JSON: %s", string(cdBytes))
+	}
+
+	// Verify Tencent CN Tier List & Hero Dossier
+	cnTier, err := svc.GetTierList(ctx, "cn", "ranked", "emerald_plus", "all", true)
+	if err != nil || len(cnTier.Items) != 1 || cnTier.Items[0].WinRate != 51.8 {
+		t.Fatalf("unexpected CN tier list: %+v err=%v", cnTier, err)
+	}
+	cnDet, err := svc.GetChampionDetail(ctx, "Ahri", "cn", "ranked", "emerald_plus", "mid")
+	if err != nil || len(cnDet.CoreItems) != 1 || len(cnDet.CountersEasy) != 1 {
+		t.Fatalf("unexpected CN champion detail: %+v err=%v", cnDet, err)
+	}
+
+	// Verify ARAM Mayhem Augment Encyclopedia, Tier List & Hero Dossier
+	augCat, err := svc.GetMayhemAugmentsCatalog(ctx, true)
+	if err != nil || len(augCat.Items) != 1 || augCat.Items[0].Name != "疯狂科学家" || len(augCat.Items[0].Champions) != 1 {
+		t.Fatalf("unexpected mayhem augments catalog: %+v err=%v", augCat, err)
+	}
+	mayhemTier, err := svc.GetTierList(ctx, "kr", "aram_mayhem", "emerald_plus", "all", true)
+	if err != nil || len(mayhemTier.Items) != 1 {
+		t.Fatalf("unexpected mayhem tierlist: %+v err=%v", mayhemTier, err)
+	}
+	mayhemDet, err := svc.GetChampionDetail(ctx, "Ahri", "kr", "aram_mayhem", "emerald_plus", "none")
+	if err != nil || len(mayhemDet.Augments) != 1 || mayhemDet.Augments[0].Rarity != 8 {
+		t.Fatalf("unexpected mayhem hero detail: %+v err=%v", mayhemDet, err)
+	}
+
+	// Verify Pro Accounts list + exact-nickname MCP resolution
+	pros, err := svc.GetProAccounts(ctx, "Zeka")
+	if err != nil || len(pros.Items) < 20 || pros.Items[0].RiotID != "ZekaTest#KR1" {
+		t.Fatalf("unexpected pro accounts resolution: %+v err=%v", pros, err)
+	}
+	prosAlias, _ := svc.GetProAccounts(ctx, "FakeAlias")
+	if prosAlias.Items[0].Player != "Faker" {
+		t.Fatalf("expected non-matching alias to fall back cleanly without pollution, got %s", prosAlias.Items[0].Player)
+	}
+
+	// Verify TFT Data Bootstrap (OP.GG MCP + MetaTFT + Data Dragon zh_CN)
+	tftBoot, err := svc.GetTFTBootstrap(ctx, true)
+	if err != nil || len(tftBoot.Decks) < 2 || tftBoot.Decks[0].Name != "古典乐 烬" || len(tftBoot.Augments) != 1 || len(tftBoot.Items) != 1 {
+		t.Fatalf("unexpected TFT bootstrap: %+v err=%v", tftBoot, err)
 	}
 
 	if lvl18 := ComputeLevelStat(590, 104, 18); lvl18 < 2300 || lvl18 > 2400 {
 		t.Fatalf("unexpected lvl 18 HP scaling: %v", lvl18)
+	}
+}
+
+func TestExtractNextFAugmentsPayloadEscapedHTML(t *testing.T) {
+	rscHTML := `<script>self.__next_f.push([1,"other chunk"])</script>` +
+		`<script>self.__next_f.push([1,"66:T123,{\"data\":[{\"id\":3176,\"tier\":0,\"performance\":85.17,\"popular\":7.74,\"champion_ids\":[{\"id\":103,\"name\":\"Ahri\",\"key\":\"ahri\",\"image_url\":\"https://opgg-static.akamaized.net/meta/images/lol/16.23.1/champion/Ahri.png\"},81]}]}"])</script>`
+	entries := extractNextFAugmentsPayload([]byte(rscHTML))
+	if len(entries) != 1 || entries[0].ID != 3176 || entries[0].Performance != 85.17 || len(entries[0].ChampionIDs) != 2 || entries[0].ChampionIDs[1].ID != 81 {
+		t.Fatalf("expected parsed RSC augment entry, got %+v", entries)
 	}
 }

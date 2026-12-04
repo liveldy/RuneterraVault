@@ -82,3 +82,33 @@ func (s *Server) handleMetaMatchDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, data)
 }
+
+func (s *Server) handleMetaAugments(w http.ResponseWriter, r *http.Request) {
+	refresh := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+	data, err := s.Meta.GetMayhemAugmentsCatalog(r.Context(), refresh)
+	if err != nil {
+		failJSON(w, http.StatusBadGateway, "获取海克斯大乱斗强化图鉴失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
+
+func (s *Server) handleMetaProAccounts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	data, err := s.Meta.GetProAccounts(r.Context(), q)
+	if err != nil {
+		failJSON(w, http.StatusBadGateway, "获取职业选手账号列表失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
+
+func (s *Server) handleMetaTFTBootstrap(w http.ResponseWriter, r *http.Request) {
+	refresh := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+	data, err := s.Meta.GetTFTBootstrap(r.Context(), refresh)
+	if err != nil {
+		failJSON(w, http.StatusBadGateway, "获取云顶之弈版本大数据失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}

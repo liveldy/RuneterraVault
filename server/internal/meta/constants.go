@@ -9,15 +9,20 @@ import (
 )
 
 const (
-	defaultDDragonBase = "https://ddragon.leagueoflegends.com"
-	defaultOpggAPIBase = "https://lol-api-champion.op.gg/api"
-	defaultOpggMCPURL  = "https://mcp-api.op.gg/mcp"
-	opggStaticCDN      = "https://opgg-static.akamaized.net"
+	defaultDDragonBase       = "https://ddragon.leagueoflegends.com"
+	defaultOpggAPIBase       = "https://lol-api-champion.op.gg/api"
+	defaultOpggWebBase       = "https://op.gg"
+	defaultOpggMCPURL        = "https://mcp-api.op.gg/mcp"
+	defaultTencentGuidesBase = "https://lol.qq.com/act/lbp/common/guides"
+	defaultTencentKiwiURL    = "https://game.gtimg.cn/images/lol/act/img/js/kiwi/kiwi_augments.json"
+	defaultMetaTFTCompsURL   = "https://api-hc.metatft.com/tft-comps-api/comps_data?queue=1100&patch=current"
+	opggStaticCDN            = "https://opgg-static.akamaized.net"
 )
 
 var (
 	SupportedRegions = []SelectOption{
 		{Key: "global", Label: "全球全服总榜 (Global)", Group: "综合"},
+		{Key: "cn", Label: "中国国服 (CN)", Group: "亚洲"},
 		{Key: "kr", Label: "韩服 (KR)", Group: "亚洲"},
 		{Key: "tw", Label: "台港澳服 (TW2)", Group: "亚洲"},
 		{Key: "jp", Label: "日服 (JP)", Group: "亚洲"},
@@ -38,6 +43,7 @@ var (
 	SupportedModes = []SelectOption{
 		{Key: "ranked", Label: "单双排排位 (Ranked)"},
 		{Key: "aram", Label: "极地大乱斗 (ARAM)"},
+		{Key: "aram_mayhem", Label: "海克斯大乱斗 (Mayhem)"},
 		{Key: "arena", Label: "斗魂竞技场 (Arena)"},
 		{Key: "urf", Label: "无限火力 (URF)"},
 		{Key: "nexus_blitz", Label: "极限闪击 (Nexus Blitz)"},
@@ -92,6 +98,12 @@ var (
 		1: "白银强化",
 		4: "黄金强化",
 		8: "棱彩强化",
+	}
+
+	mayhemRarityZh = map[int]string{
+		1: "白银海克斯",
+		4: "黄金海克斯",
+		8: "棱彩海克斯",
 	}
 
 	htmlTagRe = regexp.MustCompile(`<[^>]+>`)

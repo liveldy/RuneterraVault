@@ -1,17 +1,14 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace RuneterraVault.App.Views;
 
 public partial class SplashWindow : Window
 {
-    private static readonly SolidColorBrush ReadyBg = FreezeBrush(15, 42, 66);
-    private static readonly SolidColorBrush ReadyBorder = FreezeBrush(34, 211, 238);
-    private static readonly SolidColorBrush ReadyFg = FreezeBrush(224, 242, 254);
-
     private bool _closing;
+    private double _currentFillWidth;
 
     public SplashWindow()
     {
@@ -74,40 +71,19 @@ public partial class SplashWindow : Window
 
         double clamped = Math.Clamp(progress, 0.0, 1.0);
         StatusText.Text = status;
-        PercentText.Text = $"{(int)Math.Round(clamped * 100)}%";
 
-        double trackWidth = ProgressTrack.ActualWidth > 0 ? ProgressTrack.ActualWidth : 836;
-        ProgressFill.Width = trackWidth * clamped;
-    }
+        double trackWidth = ProgressTrack.ActualWidth > 0 ? ProgressTrack.ActualWidth : 460.0;
+        double targetWidth = trackWidth * clamped;
 
-    public void MarkModuleReady(string moduleKey)
-    {
-        if (!Dispatcher.CheckAccess())
+        var anim = new DoubleAnimation
         {
-            Dispatcher.InvokeAsync(() => MarkModuleReady(moduleKey));
-            return;
-        }
-
-        Border? chip = moduleKey switch
-        {
-            "meta" => ChipMeta,
-            "lol" => ChipLol,
-            "esports" => ChipEsports,
-            _ => null
+            From = _currentFillWidth,
+            To = targetWidth,
+            Duration = TimeSpan.FromMilliseconds(clamped >= 0.99 ? 260 : 180),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        TextBlock? text = moduleKey switch
-        {
-            "meta" => ChipMetaText,
-            "lol" => ChipLolText,
-            "esports" => ChipEsportsText,
-            _ => null
-        };
-        if (chip is null || text is null) return;
-        chip.Background = ReadyBg;
-        chip.BorderBrush = ReadyBorder;
-        text.Foreground = ReadyFg;
-        if (!text.Text.StartsWith("✓ ", StringComparison.Ordinal))
-            text.Text = "✓ " + text.Text;
+        _currentFillWidth = targetWidth;
+        ProgressFill.BeginAnimation(FrameworkElement.WidthProperty, anim);
     }
 
     public void StopAndClose()
@@ -121,12 +97,5 @@ public partial class SplashWindow : Window
         }
         catch { }
         Close();
-    }
-
-    private static SolidColorBrush FreezeBrush(byte r, byte g, byte b)
-    {
-        var br = new SolidColorBrush(Color.FromRgb(r, g, b));
-        br.Freeze();
-        return br;
     }
 }

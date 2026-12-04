@@ -59,8 +59,20 @@ func New(cfg Config) (*Service, error) {
 	if strings.TrimSpace(cfg.OpggMCPURL) == "" {
 		cfg.OpggMCPURL = defaultOpggMCPURL
 	}
+	if strings.TrimSpace(cfg.OpggWebBaseURL) == "" {
+		cfg.OpggWebBaseURL = defaultOpggWebBase
+	}
+	if strings.TrimSpace(cfg.TencentGuidesBaseURL) == "" {
+		cfg.TencentGuidesBaseURL = defaultTencentGuidesBase
+	}
+	if strings.TrimSpace(cfg.TencentKiwiURL) == "" {
+		cfg.TencentKiwiURL = defaultTencentKiwiURL
+	}
+	if strings.TrimSpace(cfg.MetaTFTCompsURL) == "" {
+		cfg.MetaTFTCompsURL = defaultMetaTFTCompsURL
+	}
 	if cfg.CacheDir != "" {
-		for _, sub := range []string{"", "tierlists", "champions", "images"} {
+		for _, sub := range []string{"", "tierlists", "champions", "images", "qq", "mayhem", "tft"} {
 			if err := os.MkdirAll(filepath.Join(cfg.CacheDir, sub), 0o700); err != nil {
 				return nil, fmt.Errorf("create meta cache dir: %w", err)
 			}
@@ -115,13 +127,22 @@ func (s *Service) WarmSnapshots(ctx context.Context) {
 	pairs := [][3]string{
 		{"kr", "ranked", "emerald_plus"},
 		{"global", "ranked", "emerald_plus"},
+		{"cn", "ranked", "emerald_plus"},
 		{"tw", "ranked", "emerald_plus"},
 		{"na", "ranked", "emerald_plus"},
 		{"euw", "ranked", "emerald_plus"},
 		{"kr", "aram", "emerald_plus"},
+		{"kr", "aram_mayhem", "emerald_plus"},
 		{"kr", "arena", "emerald_plus"},
 		{"kr", "urf", "emerald_plus"},
 	}
+	tAugCtx, tAugCancel := context.WithTimeout(ctx, 25*time.Second)
+	_, _ = s.GetMayhemAugmentsCatalog(tAugCtx, false)
+	tAugCancel()
+
+	tTftCtx, tTftCancel := context.WithTimeout(ctx, 25*time.Second)
+	_, _ = s.GetTFTBootstrap(tTftCtx, false)
+	tTftCancel()
 	for _, p := range pairs {
 		if ctx.Err() != nil {
 			return
@@ -243,7 +264,7 @@ func (s *Service) GetTierList(ctx context.Context, region, mode, tierFilter, pos
 	if !forceRefresh {
 		var disk TierListResponse
 		if s.readDiskJSON(cacheKey, metaSnapshotTTL, &disk) && len(disk.Items) > 0 {
-			baseResp = &disk
+			baseResp = sanitizeTierListResponse(&disk)
 		}
 	}
 	if baseResp == nil {
@@ -253,12 +274,12 @@ func (s *Service) GetTierList(ctx context.Context, region, mode, tierFilter, pos
 		if err != nil {
 			var stale TierListResponse
 			if s.readDiskJSON(cacheKey, 365*24*time.Hour, &stale) && len(stale.Items) > 0 {
-				baseResp = &stale
+				baseResp = sanitizeTierListResponse(&stale)
 			} else {
 				return nil, err
 			}
 		} else {
-			baseResp = res.(*TierListResponse)
+			baseResp = sanitizeTierListResponse(res.(*TierListResponse))
 		}
 	}
 
@@ -333,6 +354,12 @@ type opggCounterRaw struct {
 }
 
 func (s *Service) fetchTierList(ctx context.Context, reg, md, tf, cacheKey string) (*TierListResponse, error) {
+	if md == "aram_mayhem" {
+		return s.fetchMayhemTierList(ctx, reg, tf, cacheKey)
+	}
+	if reg == "cn" {
+		return s.fetchCNTierList(ctx, md, tf, cacheKey)
+	}
 	cat, err := s.ensureStaticCatalog(ctx)
 	if err != nil {
 		return nil, err
@@ -564,6 +591,7 @@ func (s *Service) fetchTierList(ctx context.Context, reg, md, tf, cacheKey strin
 		DataSource: "OP.GG Live Analytics",
 		Items:      items,
 	}
+	out = sanitizeTierListResponse(out)
 	_ = s.writeDiskJSON(cacheKey, out)
 	return out, nil
 }
@@ -590,7 +618,7 @@ func (s *Service) GetChampionDetail(ctx context.Context, champQuery, region, mod
 	cacheKey := fmt.Sprintf("champions/%s_%s_%s_%s_%s.json", ch.Slug, reg, md, tf, pos)
 	var cached ChampionAnalyticsResponse
 	if s.readDiskJSON(cacheKey, metaDetailTTL, &cached) && cached.Encyclopedia.Key != "" {
-		return &cached, nil
+		return sanitizeChampionAnalytics(&cached), nil
 	}
 
 	res, err := s.doFlight("champ:"+cacheKey, func() (any, error) {
@@ -599,11 +627,11 @@ func (s *Service) GetChampionDetail(ctx context.Context, champQuery, region, mod
 	if err != nil {
 		var stale ChampionAnalyticsResponse
 		if s.readDiskJSON(cacheKey, 365*24*time.Hour, &stale) && stale.Encyclopedia.Key != "" {
-			return &stale, nil
+			return sanitizeChampionAnalytics(&stale), nil
 		}
 		return nil, err
 	}
-	return res.(*ChampionAnalyticsResponse), nil
+	return sanitizeChampionAnalytics(res.(*ChampionAnalyticsResponse)), nil
 }
 
 type opggDetailPayload struct {
@@ -688,6 +716,12 @@ type opggGroupRaw struct {
 }
 
 func (s *Service) buildChampionDetail(ctx context.Context, cat *staticCatalog, ch *ChampionEncyclopedia, reg, md, tf, pos, cacheKey string) (*ChampionAnalyticsResponse, error) {
+	if md == "aram_mayhem" {
+		return s.buildMayhemChampionDetail(ctx, cat, ch, reg, tf, cacheKey)
+	}
+	if reg == "cn" {
+		return s.buildCNChampionDetail(ctx, cat, ch, md, tf, pos, cacheKey)
+	}
 	apiBase := strings.TrimRight(s.cfg.OpggAPIBaseURL, "/")
 	ddVer := cat.Patch + ".1"
 
@@ -1085,20 +1119,27 @@ func (s *Service) buildChampionDetail(ctx context.Context, cat *staticCatalog, c
 	out.Skins = skinList
 	out.Leaderboard = lbList
 
+	out = sanitizeChampionAnalytics(out)
 	_ = s.writeDiskJSON(cacheKey, out)
 	return out, nil
 }
 
 func (s *Service) buildRegionComparison(ctx context.Context, champID int, md, tf, pos string) []RegionCompareEntry {
-	regs := []string{"global", "kr", "tw", "na", "euw", "jp"}
+	regs := []string{"global", "cn", "kr", "tw", "na", "euw", "jp"}
 	results := make([]*RegionCompareEntry, len(regs))
 	var wg sync.WaitGroup
 	for i, r := range regs {
 		wg.Add(1)
 		go func(idx int, reg string) {
 			defer wg.Done()
-			tCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			tCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
+			if reg == "cn" && md == "ranked" {
+				if entry := s.lookupCNCompareEntry(tCtx, champID, tf, pos); entry != nil {
+					results[idx] = entry
+				}
+				return
+			}
 			tl, err := s.GetTierList(tCtx, reg, md, tf, pos, false)
 			if err != nil || tl == nil {
 				return
@@ -1151,7 +1192,7 @@ func (s *Service) fetchSynergiesMCP(ctx context.Context, cat *staticCatalog, ch 
 		"lang":             "zh_CN",
 	})
 	if err != nil {
-		return nil
+		return []SynergyEntry{}
 	}
 	dataMap := asMap(asMap(raw)["data"])
 	items := asSlice(dataMap["synergies"])
@@ -1199,7 +1240,7 @@ func (s *Service) fetchAramAugmentsMCP(ctx context.Context, champID int) []Augme
 		"lang":        "zh_CN",
 	})
 	if err != nil {
-		return nil
+		return []AugmentEntry{}
 	}
 	items := asSlice(asMap(asMap(raw)["data"])["augments"])
 	out := make([]AugmentEntry, 0, len(items))
@@ -1234,7 +1275,7 @@ func (s *Service) fetchSkinsMCP(ctx context.Context, ch *ChampionEncyclopedia) [
 		"sort_by":  "play",
 	})
 	if err != nil {
-		return nil
+		return []SkinStatEntry{}
 	}
 	items := asSlice(asMap(raw)["data"])
 	out := make([]SkinStatEntry, 0, len(items))
@@ -1639,7 +1680,7 @@ func (s *Service) GetSummonerProfile(ctx context.Context, region, riotID string)
 		}
 	}
 
-	return out, nil
+	return sanitizeSummonerProfile(out), nil
 }
 
 // GetSummonerMatchDetail loads all 10 participants for one summoner game.
@@ -1692,7 +1733,7 @@ func (s *Service) GetSummonerMatchDetail(ctx context.Context, region, gameID, cr
 			out.Result = pt.Result
 		}
 	}
-	return out, nil
+	return sanitizeSummonerMatch(out), nil
 }
 
 func buildParticipant(cat *staticCatalog, ddVer string, pm map[string]any) SummonerMatchParticipant {
@@ -1824,8 +1865,14 @@ func isAllowedMetaImageURL(u *url.URL) bool {
 	h := strings.ToLower(u.Hostname())
 	return h == "ddragon.leagueoflegends.com" ||
 		h == "opgg-static.akamaized.net" ||
+		h == "c-tft-api.op.gg" ||
+		h == "static.metatft.com" ||
+		h == "cdn.metatft.com" ||
 		h == "raw.communitydragon.org" ||
 		h == "cdragon.leagueoflegends.com" ||
+		h == "game.gtimg.cn" ||
+		h == "s-qwer.op.gg" ||
+		h == "s-lol-web.op.gg" ||
 		h == "127.0.0.1" ||
 		h == "localhost"
 }
@@ -1870,6 +1917,29 @@ func (s *Service) opggGET(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("opgg http %d on %s", resp.StatusCode, rawURL)
+	}
+	return b, nil
+}
+
+func (s *Service) htmlGET(ctx context.Context, rawURL string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("html http %d on %s", resp.StatusCode, rawURL)
 	}
 	return b, nil
 }
@@ -1925,6 +1995,8 @@ func normalizeRegion(r string) string {
 func normalizeMode(m string) string {
 	low := strings.ToLower(strings.TrimSpace(m))
 	switch low {
+	case "mayhem", "kiwi", "aram-mayhem", "aram_mayhem":
+		return "aram_mayhem"
 	case "ranked", "aram", "arena", "urf", "nexus_blitz":
 		return low
 	default:
@@ -2022,4 +2094,97 @@ func asFloat(v any) float64 {
 	default:
 		return 0
 	}
+}
+
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return make([]T, 0)
+	}
+	return s
+}
+
+func sanitizeBuildSlice(in []BuildOption) []BuildOption {
+	out := nonNilSlice(in)
+	for i := range out {
+		out[i].Items = nonNilSlice(out[i].Items)
+	}
+	return out
+}
+
+func sanitizeTierListResponse(out *TierListResponse) *TierListResponse {
+	if out == nil {
+		return nil
+	}
+	out.Items = nonNilSlice(out.Items)
+	for i := range out.Items {
+		out.Items[i].AllPositions = nonNilSlice(out.Items[i].AllPositions)
+		out.Items[i].Counters = nonNilSlice(out.Items[i].Counters)
+	}
+	return out
+}
+
+func sanitizeChampionAnalytics(out *ChampionAnalyticsResponse) *ChampionAnalyticsResponse {
+	if out == nil {
+		return nil
+	}
+	out.Encyclopedia.Tags = nonNilSlice(out.Encyclopedia.Tags)
+	out.Encyclopedia.TagsZh = nonNilSlice(out.Encyclopedia.TagsZh)
+	out.Encyclopedia.AllyTips = nonNilSlice(out.Encyclopedia.AllyTips)
+	out.Encyclopedia.EnemyTips = nonNilSlice(out.Encyclopedia.EnemyTips)
+	out.Encyclopedia.Spells = nonNilSlice(out.Encyclopedia.Spells)
+	out.Positions = nonNilSlice(out.Positions)
+	out.StarterItems = sanitizeBuildSlice(out.StarterItems)
+	out.Boots = sanitizeBuildSlice(out.Boots)
+	out.CoreItems = sanitizeBuildSlice(out.CoreItems)
+	out.LastItems = nonNilSlice(out.LastItems)
+	out.PrismItems = sanitizeBuildSlice(out.PrismItems)
+	out.SummonerSpells = sanitizeBuildSlice(out.SummonerSpells)
+	out.Runes = nonNilSlice(out.Runes)
+	for i := range out.Runes {
+		out.Runes[i].PrimaryRunes = nonNilSlice(out.Runes[i].PrimaryRunes)
+		out.Runes[i].SecondaryRunes = nonNilSlice(out.Runes[i].SecondaryRunes)
+		out.Runes[i].StatShards = nonNilSlice(out.Runes[i].StatShards)
+	}
+	out.Skills = nonNilSlice(out.Skills)
+	for i := range out.Skills {
+		out.Skills[i].MasteryOrder = nonNilSlice(out.Skills[i].MasteryOrder)
+		out.Skills[i].Order = nonNilSlice(out.Skills[i].Order)
+	}
+	out.CountersEasy = nonNilSlice(out.CountersEasy)
+	out.CountersHard = nonNilSlice(out.CountersHard)
+	out.Synergies = nonNilSlice(out.Synergies)
+	out.Trends = nonNilSlice(out.Trends)
+	out.GameLengths = nonNilSlice(out.GameLengths)
+	out.RegionComparisons = nonNilSlice(out.RegionComparisons)
+	out.Augments = nonNilSlice(out.Augments)
+	out.Skins = nonNilSlice(out.Skins)
+	out.Leaderboard = nonNilSlice(out.Leaderboard)
+	return out
+}
+
+func sanitizeSummonerMatch(out *SummonerMatchEntry) *SummonerMatchEntry {
+	if out == nil {
+		return nil
+	}
+	out.Focus.Items = nonNilSlice(out.Focus.Items)
+	out.Focus.Spells = nonNilSlice(out.Focus.Spells)
+	out.Participants = nonNilSlice(out.Participants)
+	for i := range out.Participants {
+		out.Participants[i].Items = nonNilSlice(out.Participants[i].Items)
+		out.Participants[i].Spells = nonNilSlice(out.Participants[i].Spells)
+	}
+	return out
+}
+
+func sanitizeSummonerProfile(out *SummonerProfileResponse) *SummonerProfileResponse {
+	if out == nil {
+		return nil
+	}
+	out.Ranks = nonNilSlice(out.Ranks)
+	out.TopChampions = nonNilSlice(out.TopChampions)
+	out.RecentMatches = nonNilSlice(out.RecentMatches)
+	for i := range out.RecentMatches {
+		sanitizeSummonerMatch(&out.RecentMatches[i])
+	}
+	return out
 }

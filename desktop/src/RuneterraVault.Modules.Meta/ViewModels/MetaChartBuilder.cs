@@ -22,15 +22,15 @@ public sealed class MetaChartVm
 /// </summary>
 public static class MetaChartBuilder
 {
-    public static MetaChartVm BuildGameLengthChart(IReadOnlyList<MetaGameLengthPoint> points)
+    public static MetaChartVm BuildGameLengthChart(IReadOnlyList<MetaGameLengthPoint>? points)
     {
-        var data = points.Select(p => (p.BucketLabel, p.WinRate, $"时长 {p.BucketLabel}: 胜率 {p.WinRate:F1}% · 位居第 {p.Rank} 名")).ToList();
+        var data = (points ?? []).Select(p => (p.BucketLabel, p.WinRate, $"时长 {p.BucketLabel}: 胜率 {p.WinRate:F1}% · 位居第 {p.Rank} 名")).ToList();
         return BuildLineChart("对局时长胜率分布", data);
     }
 
-    public static MetaChartVm BuildPatchTrendChart(IReadOnlyList<MetaTrendPoint> points)
+    public static MetaChartVm BuildPatchTrendChart(IReadOnlyList<MetaTrendPoint>? points)
     {
-        var data = points.Select(p => (p.Version, p.WinRate, $"版本 {p.Version}: 胜率 {p.WinRate:F1}% · 登场 {p.PickRate:F1}% · 禁用 {p.BanRate:F1}%")).ToList();
+        var data = (points ?? []).Select(p => (p.Version, p.WinRate, $"版本 {p.Version}: 胜率 {p.WinRate:F1}% · 登场 {p.PickRate:F1}% · 禁用 {p.BanRate:F1}%")).ToList();
         return BuildLineChart("近版本胜率趋势", data);
     }
 

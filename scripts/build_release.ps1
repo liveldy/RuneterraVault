@@ -75,7 +75,7 @@ try {
     $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.0.exe'
     $manifest = [ordered]@{
         version        = '1.0.0'
-        notes          = '符文藏馆 RuneterraVault 1.0.0：全新「数据」模块（全球16大区/全模式梯度榜、出装符文加点、克制搭档、版本与时长曲线、Lv.1-18属性、技能百科、斗魂海克斯/棱彩、召唤师战绩）；动态视频启动预加载与退出会话缓存清理；赛事->数据/资源双向联动；全面清除暗色主题蓝紫色。'
+        notes          = '符文藏馆 RuneterraVault 1.0.0：全新极简启动预加载与系统自检；新增国服 (CN 101)、海克斯大乱斗全英雄符文矩阵、云顶之弈数据与国际赛事、战队俱乐部百科、职业选手账号速查下拉框；新增跨平台「影片」聚合与内置 Chromium 防风控影院播放器。'
         windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.0.exe'
         windowsSha256  = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip'

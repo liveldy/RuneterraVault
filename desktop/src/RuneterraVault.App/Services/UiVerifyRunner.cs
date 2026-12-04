@@ -33,6 +33,7 @@ public static class UiVerifyRunner
             var metaNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "data-meta", StringComparison.OrdinalIgnoreCase));
             var lolNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "lol-extractor", StringComparison.OrdinalIgnoreCase));
             var esportsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "esports", StringComparison.OrdinalIgnoreCase));
+            var mediaNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "media", StringComparison.OrdinalIgnoreCase));
             var lolModule = lolNav?.Module;
 
             // Preserve user's initial theme so automated visual verification is non-destructive
@@ -73,26 +74,78 @@ public static class UiVerifyRunner
 
                         metaVm.HeroDetailTab = 2;
                         await Task.Delay(450);
-                        CaptureWindow(win, Path.Combine(outDir, "02c_meta_herodossier_charts_dark.png"));
+                        CaptureWindow(win, Path.Combine(outDir, "02c_meta_herodossier_compare_dark.png"));
 
                         metaVm.HeroDetailTab = 3;
                         await Task.Delay(450);
-                        CaptureWindow(win, Path.Combine(outDir, "02d_meta_herodossier_skills_dark.png"));
+                        CaptureWindow(win, Path.Combine(outDir, "02d_meta_herodossier_charts_dark.png"));
 
-                        // Arena mode check + Cross-region Compare
+                        metaVm.HeroDetailTab = 4;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "02e_meta_herodossier_skills_dark.png"));
+
+                        // Switch server to CN & mode to ARAM Mayhem in Tier List
+                        metaVm.SelectedSubTab = 0;
+                        var cnOpt = metaVm.RegionOptions.FirstOrDefault(r => r.Key == "cn");
+                        if (cnOpt is not null)
+                        {
+                            metaVm.SelectedRegion = cnOpt;
+                            await Task.Delay(250);
+                            for (int i = 0; i < 40 && metaVm.IsBusy; i++)
+                                await Task.Delay(350);
+                            await Task.Delay(400);
+                            CaptureWindow(win, Path.Combine(outDir, "01b_meta_cn_tierlist_dark.png"));
+                        }
+                        var mayhemOpt = metaVm.ModeOptions.FirstOrDefault(m => m.Key == "aram_mayhem");
+                        if (mayhemOpt is not null)
+                        {
+                            metaVm.SelectedMode = mayhemOpt;
+                            await Task.Delay(250);
+                            for (int i = 0; i < 30 && metaVm.IsBusy; i++)
+                                await Task.Delay(350);
+                            await Task.Delay(400);
+                            CaptureWindow(win, Path.Combine(outDir, "01c_meta_mayhem_tierlist_dark.png"));
+                            var rankedBack = metaVm.ModeOptions.FirstOrDefault(m => m.Key == "ranked");
+                            var krBack = metaVm.RegionOptions.FirstOrDefault(r => r.Key == "kr");
+                            if (rankedBack is not null) metaVm.SelectedMode = rankedBack;
+                            if (krBack is not null) metaVm.SelectedRegion = krBack;
+                            await Task.Delay(250);
+                            for (int i = 0; i < 20 && metaVm.IsBusy; i++)
+                                await Task.Delay(300);
+                        }
+
+                        // Hextech Mayhem Augment Matrix (Tab 2)
                         metaVm.SelectedSubTab = 2;
-                        await Task.Delay(700);
-                        CaptureWindow(win, Path.Combine(outDir, "03_meta_compare_dark.png"));
+                        for (int i = 0; i < 20 && (metaVm.IsMayhemLoading || metaVm.FilteredMayhemAugments.Count == 0); i++)
+                            await Task.Delay(350);
+                        await Task.Delay(500);
+                        CaptureWindow(win, Path.Combine(outDir, "03_meta_mayhem_augments_dark.png"));
 
-                        // Summoner Lookup (Hide on bush#KR1)
+                        // Summoner Lookup (Hide on bush#KR1) + Pro Account Dropdown
                         Trace("Before Summoner lookup");
                         metaVm.SelectedSubTab = 3;
                         await Task.WhenAny(metaVm.SearchSummonerCommand.ExecuteAsync(null), Task.Delay(12000));
                         for (int i = 0; i < 20 && metaVm.IsSummonerLoading; i++)
-                            await Task.Delay(350);
-                        await Task.Delay(700);
+                            await Task.Delay(300);
+                        await Task.Delay(400);
                         Trace("Capturing 04_meta_summoner_dark.png");
                         CaptureWindow(win, Path.Combine(outDir, "04_meta_summoner_dark.png"));
+
+                        // Verify TFT Analytics (SelectedGameIndex = 1)
+                        metaVm.SelectedGameIndex = 1;
+                        for (int i = 0; i < 30 && (metaVm.IsTftLoading || metaVm.FilteredTftDecks.Count == 0); i++)
+                            await Task.Delay(350);
+                        await Task.Delay(500);
+                        CaptureWindow(win, Path.Combine(outDir, "06_meta_tft_comps_dark.png"));
+                        metaVm.TftSubTab = 1;
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "06b_meta_tft_champs_dark.png"));
+                        metaVm.TftSubTab = 2;
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "06c_meta_tft_augs_items_dark.png"));
+                        metaVm.SelectedGameIndex = 0;
+                        metaVm.SelectedSubTab = 0;
+                        await Task.Delay(300);
 
                         // Arena Tier List in Light Theme
                         metaVm.SelectedSubTab = 0;
@@ -100,18 +153,23 @@ public static class UiVerifyRunner
                         if (arenaOpt is not null)
                         {
                             metaVm.SelectedMode = arenaOpt;
-                            await Task.Delay(1200);
+                            await Task.Delay(250);
+                            for (int i = 0; i < 20 && metaVm.IsBusy; i++)
+                                await Task.Delay(300);
+                            await Task.Delay(300);
                             CaptureWindow(win, Path.Combine(outDir, "05a_meta_arena_dark.png"));
                             var rankedOpt = metaVm.ModeOptions.FirstOrDefault(m => m.Key == "ranked");
                             if (rankedOpt is not null) metaVm.SelectedMode = rankedOpt;
-                            await Task.Delay(600);
+                            await Task.Delay(250);
+                            for (int i = 0; i < 15 && metaVm.IsBusy; i++)
+                                await Task.Delay(250);
                         }
 
                         if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
-                        await Task.Delay(500);
+                        await Task.Delay(400);
                         CaptureWindow(win, Path.Combine(outDir, "05_meta_tierlist_light.png"));
                         if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
-                        await Task.Delay(450);
+                        await Task.Delay(350);
                     }
                 }
 
@@ -169,49 +227,95 @@ public static class UiVerifyRunner
                     {
                         await eVm.EnsureInitializedAsync();
                         // Wait until initial overview + tournament details populate
-                        for (int w = 0; w < 40 && (eVm.IsBusy || eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
-                            await Task.Delay(500);
-                        await Task.Delay(3200);
+                        for (int w = 0; w < 30 && (eVm.IsBusy || eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
+                            await Task.Delay(400);
+                        await Task.Delay(1000);
                         CaptureWindow(win, Path.Combine(outDir, "12_esports_worlds.png"));
 
                         // Switch to Knockout Bracket Tree tab
                         eVm.TournamentDetailTab = 1;
-                        await Task.Delay(1500);
+                        await Task.Delay(700);
                         CaptureWindow(win, Path.Combine(outDir, "12c_esports_worlds_bracket.png"));
 
                         // Switch to Champion BP Stats tab
                         eVm.TournamentDetailTab = 2;
-                        await Task.Delay(1500);
+                        await Task.Delay(700);
                         CaptureWindow(win, Path.Combine(outDir, "12b_esports_worlds_bp.png"));
 
                         // Switch to Single-Game BP Details + Video Links tab
                         eVm.TournamentDetailTab = 3;
-                        await Task.Delay(1500);
+                        await Task.Delay(700);
                         CaptureWindow(win, Path.Combine(outDir, "12d_esports_worlds_games.png"));
                         eVm.TournamentDetailTab = 0;
 
                         // Switch to MSI tab
                         eVm.SelectedSectionIndex = 1;
-                        await Task.Delay(500);
-                        for (int w = 0; w < 30 && (eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
-                            await Task.Delay(500);
-                        await Task.Delay(2800);
+                        await Task.Delay(350);
+                        for (int w = 0; w < 24 && (eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
+                            await Task.Delay(400);
+                        await Task.Delay(800);
                         CaptureWindow(win, Path.Combine(outDir, "13_esports_msi.png"));
 
                         // Switch to Hot Pro Players & open Faker
                         eVm.SelectedSectionIndex = 2;
-                        await Task.Delay(600);
+                        await Task.Delay(400);
                         await eVm.OpenPlayerByIdCommand.ExecuteAsync("Faker");
-                        for (int w = 0; w < 30 && eVm.IsPlayerLoading; w++)
-                            await Task.Delay(500);
-                        await Task.Delay(3200);
+                        for (int w = 0; w < 24 && eVm.IsPlayerLoading; w++)
+                            await Task.Delay(400);
+                        await Task.Delay(900);
                         CaptureWindow(win, Path.Combine(outDir, "14_esports_players_faker.png"));
 
-                        // Player Champion Pool tab
-                        eVm.PlayerDetailTab = 1;
-                        await Task.Delay(1500);
-                        CaptureWindow(win, Path.Combine(outDir, "14b_esports_faker_champs.png"));
+                        // Switch to Clubs / Teams tab
+                        eVm.SelectedSectionIndex = 3;
+                        for (int w = 0; w < 24 && (eVm.IsClubLoading || eVm.ClubsList.Count == 0); w++)
+                            await Task.Delay(350);
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "13b_esports_teams_dark.png"));
+
+                        // Switch to TFT Esports tab
+                        eVm.SelectedGameIndex = 1;
+                        for (int w = 0; w < 24 && (eVm.IsTftLoading || eVm.TftTournaments.Count == 0); w++)
+                            await Task.Delay(350);
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "17_esports_tft_dark.png"));
+                        eVm.SelectedGameIndex = 0;
+                        eVm.SelectedSectionIndex = 2;
+                        await Task.Delay(350);
                         eVm.PlayerDetailTab = 0;
+                        eVm.LookupPlayerRankedStatsCommand.Execute(null);
+                        for (int w = 0; w < 24; w++)
+                        {
+                            await Task.Delay(300);
+                            if (shell.ActiveModule?.Descriptor.Id == "data-meta" &&
+                                shell.ActiveView is FrameworkElement mf &&
+                                mf.DataContext is MetaViewModel mv &&
+                                !mv.IsSummonerLoading && mv.ActiveSummoner is not null)
+                            {
+                                break;
+                            }
+                        }
+                        await Task.Delay(500);
+                        CaptureWindow(win, Path.Combine(outDir, "16b_esports_player_to_summoner.png"));
+                    }
+                }
+
+                // Verify new 影片 (Media) module (Dark + Light)
+                if (mediaNav is not null)
+                {
+                    if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                    shell.ActivateModuleCommand.Execute(mediaNav);
+                    await Task.Delay(400);
+                    if (shell.ActiveView is FrameworkElement medFe && medFe.DataContext is Modules.Media.ViewModels.MediaViewModel medVm)
+                    {
+                        await medVm.EnsureInitializedAsync();
+                        for (int w = 0; w < 20 && medVm.IsBusy; w++)
+                            await Task.Delay(350);
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "18_media_hub_dark.png"));
+                        if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                        await Task.Delay(400);
+                        CaptureWindow(win, Path.Combine(outDir, "18b_media_hub_light.png"));
+                        if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
                     }
                 }
 

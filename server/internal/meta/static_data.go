@@ -18,10 +18,11 @@ type staticCatalog struct {
 	LoadedAt   time.Time
 	ByID       map[int]*ChampionEncyclopedia
 	ByKeyLower map[string]*ChampionEncyclopedia
-	Items      map[int]EntityIconRef
-	Spells     map[int]EntityIconRef
-	Runes      map[int]RuneNodeRef
-	Ordered    []ChampionCatalogEntry
+	Items            map[int]EntityIconRef
+	Spells           map[int]EntityIconRef
+	Runes            map[int]RuneNodeRef
+	RuneTreeByRuneID map[int]int
+	Ordered          []ChampionCatalogEntry
 }
 
 func (s *Service) ensureStaticCatalog(ctx context.Context) (*staticCatalog, error) {
@@ -68,9 +69,10 @@ func (s *Service) loadStaticCatalog(ctx context.Context) (*staticCatalog, error)
 		LoadedAt:   time.Now(),
 		ByID:       make(map[int]*ChampionEncyclopedia, 200),
 		ByKeyLower: make(map[string]*ChampionEncyclopedia, 200),
-		Items:      make(map[int]EntityIconRef, 1024),
-		Spells:     make(map[int]EntityIconRef, 32),
-		Runes:      make(map[int]RuneNodeRef, 128),
+		Items:            make(map[int]EntityIconRef, 1024),
+		Spells:           make(map[int]EntityIconRef, 32),
+		Runes:            make(map[int]RuneNodeRef, 128),
+		RuneTreeByRuneID: make(map[int]int, 128),
 	}
 
 	ddBase := strings.TrimRight(s.cfg.DataDragonBaseURL, "/")
@@ -365,6 +367,7 @@ func (s *Service) loadStaticCatalog(ctx context.Context) (*staticCatalog, error)
 				}
 				for _, sl := range t.Slots {
 					for _, rn := range sl.Runes {
+						cat.RuneTreeByRuneID[rn.ID] = t.ID
 						cat.Runes[rn.ID] = RuneNodeRef{
 							ID:          rn.ID,
 							NameZh:      rn.Name,

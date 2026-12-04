@@ -129,25 +129,59 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部导航条 + 当前版本与快照控制 -->
+        <!-- 顶部导航条 + 游戏切换 + 当前版本与快照控制 -->
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
-                             IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=0, Mode=TwoWay}">
-                    <TextBlock Text="全服英雄梯度榜" />
-                </RadioButton>
-                <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
-                             IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=1, Mode=TwoWay}">
-                    <TextBlock Text="英雄深度数据与百科" />
-                </RadioButton>
-                <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
-                             IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=2, Mode=TwoWay}">
-                    <TextBlock Text="跨服梯度 · 模式对比" />
-                </RadioButton>
-                <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
-                             IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=3, Mode=TwoWay}">
-                    <TextBlock Text="召唤师实时战绩" />
-                </RadioButton>
+                <!-- 游戏切换：英雄联盟 / 云顶之弈 -->
+                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton GroupName="MetaGameSwitch" Style="{StaticResource MetaTopTabButton}" Height="28" Padding="11,0" Margin="0,0,2,0"
+                                     IsChecked="{Binding SelectedGameIndex, Converter={StaticResource IntEq}, ConverterParameter=0, Mode=TwoWay}">
+                            <TextBlock Text="英雄联盟" />
+                        </RadioButton>
+                        <RadioButton GroupName="MetaGameSwitch" Style="{StaticResource MetaTopTabButton}" Height="28" Padding="11,0" Margin="0"
+                                     IsChecked="{Binding SelectedGameIndex, Converter={StaticResource IntEq}, ConverterParameter=1, Mode=TwoWay}">
+                            <TextBlock Text="云顶之弈" />
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+
+                <!-- LoL 4 个主视图页签 -->
+                <StackPanel Orientation="Horizontal" Visibility="{Binding IsLolGameMode, Converter={StaticResource BoolToVis}}">
+                    <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=0, Mode=TwoWay}">
+                        <TextBlock Text="全服英雄梯度榜" />
+                    </RadioButton>
+                    <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=1, Mode=TwoWay}">
+                        <TextBlock Text="英雄深度数据与百科" />
+                    </RadioButton>
+                    <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=2, Mode=TwoWay}">
+                        <TextBlock Text="海克斯大乱斗图鉴" />
+                    </RadioButton>
+                    <RadioButton GroupName="MetaSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding SelectedSubTab, Converter={StaticResource IntEq}, ConverterParameter=3, Mode=TwoWay}">
+                        <TextBlock Text="召唤师实时战绩" />
+                    </RadioButton>
+                </StackPanel>
+
+                <!-- TFT 3 个主视图页签 -->
+                <StackPanel Orientation="Horizontal" Visibility="{Binding IsTftGameMode, Converter={StaticResource BoolToVis}}">
+                    <RadioButton GroupName="TftSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding TftSubTab, Converter={StaticResource IntEq}, ConverterParameter=0, Mode=TwoWay}">
+                        <TextBlock Text="版本热门阵容榜" />
+                    </RadioButton>
+                    <RadioButton GroupName="TftSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding TftSubTab, Converter={StaticResource IntEq}, ConverterParameter=1, Mode=TwoWay}">
+                        <TextBlock Text="弈子梯度与出装库" />
+                    </RadioButton>
+                    <RadioButton GroupName="TftSubTabs" Style="{StaticResource MetaTopTabButton}"
+                                 IsChecked="{Binding TftSubTab, Converter={StaticResource IntEq}, ConverterParameter=2, Mode=TwoWay}">
+                        <TextBlock Text="海克斯与装备合成矩阵" />
+                    </RadioButton>
+                </StackPanel>
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -155,15 +189,16 @@
                         BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,10,0">
                     <TextBlock Text="{Binding PatchBadge}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
                 </Border>
-                <TextBlock Text="{Binding StatusBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="{Binding ActiveHeaderBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" Margin="0,0,10,0" MaxWidth="360" TextTrimming="CharacterEllipsis" />
                 <Button Content="刷新快照" Style="{DynamicResource VaultSecondaryButton}" Height="30" Padding="12,0"
                         Command="{Binding RefreshAllCommand}" ToolTip="向服务端重新同步最新区服统计快照" />
             </StackPanel>
         </DockPanel>
 
-        <!-- 主体 4 页签内容 -->
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedSubTab}" Style="{StaticResource HiddenTabStripStyle}">
+        <!-- 主体 LoL 4 页签内容 -->
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedSubTab}" Style="{StaticResource HiddenTabStripStyle}"
+                    Visibility="{Binding IsLolGameMode, Converter={StaticResource BoolToVis}}">
 
             <!-- TAB 0: 全服英雄梯度榜 -->
             <TabItem>
@@ -557,20 +592,29 @@
                                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                                        BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,8,8">
-                                                                    <StackPanel>
-                                                                        <DockPanel Margin="0,0,0,3">
-                                                                            <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,1">
-                                                                                <TextBlock Text="{Binding RarityLabel}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
-                                                                            </Border>
-                                                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
-                                                                                       Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
-                                                                        </DockPanel>
-                                                                        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                                   TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" />
-                                                                    </StackPanel>
-                                                                </Border>
+                                                                <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                                        Command="{Binding DataContext.OpenAugmentCatalogEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        ToolTip="点击跳转「海克斯大乱斗图鉴」查看全英雄适配">
+                                                                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                            BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,8,8">
+                                                                        <StackPanel>
+                                                                            <DockPanel Margin="0,0,0,3">
+                                                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,1">
+                                                                                    <TextBlock Text="{Binding RarityLabel}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                                                                                </Border>
+                                                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                                                           Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                                            </DockPanel>
+                                                                            <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                       TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" Margin="0,0,0,3" />
+                                                                            <TextBlock FontSize="10.5" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold">
+                                                                                <Run Text="强度 " /><Run Text="{Binding Performance, StringFormat='{}{0:F1}', Mode=OneWay}" />
+                                                                                <Run Text=" · 选取 " /><Run Text="{Binding PickRate, StringFormat='{}{0:F1}%', Mode=OneWay}" />
+                                                                            </TextBlock>
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </Button>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
@@ -952,7 +996,83 @@
                                     </ScrollViewer>
                                 </TabItem>
 
-                                <!-- SubTab 2: 版本走势 · 时长胜率曲线 · 绝活榜 · 皮肤排行 -->
+                                <!-- SubTab 2: 跨服梯度与全模式对比（已合并入英雄深度百科） -->
+                                <TabItem Style="{StaticResource MetaSubTabItem}" Header="跨服 · 全模式对比">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel>
+                                            <TextBlock Text="跨服务器同定位表现对比 (Global · CN 国服 · KR · TW · NA · EUW · JP)" FontSize="13.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                                            <ItemsControl ItemsSource="{Binding RegionComparisons}" Margin="0,0,0,16">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,10,10">
+                                                            <StackPanel>
+                                                                <DockPanel Margin="0,0,0,6">
+                                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,2">
+                                                                        <TextBlock FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}">
+                                                                            <Run Text="{Binding TierLabel, Mode=OneWay}" /><Run Text=" · #" /><Run Text="{Binding Rank, Mode=OneWay}" />
+                                                                        </TextBlock>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding RegionZh}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                                <UniformGrid Columns="3">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="胜率" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                                        <TextBlock Text="{Binding WinRate, StringFormat='{}{0:F1}%'}" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="登场 / 禁用" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                                        <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}">
+                                                                            <Run Text="{Binding PickRate, StringFormat='{}{0:F1}%', Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding BanRate, StringFormat='{}{0:F1}%', Mode=OneWay}" />
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="KDA / 样本" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}">
+                                                                            <Run Text="{Binding Kda, StringFormat='{}{0:F2}', Mode=OneWay}" /><Run Text=" (" /><Run Text="{Binding Play, StringFormat='{}{0:N0}', Mode=OneWay}" /><Run Text=")" />
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                </UniformGrid>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <TextBlock Text="多游戏模式数据横评 (Ranked · ARAM · 海克斯大乱斗 · Arena · URF)" FontSize="13.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                                            <ItemsControl ItemsSource="{Binding ModeComparisons}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                                BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,10,10">
+                                                            <DockPanel>
+                                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding WinRate, StringFormat='胜率 {0:F1}%'}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                                </Border>
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding RegionZh}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0">
+                                                                        <Run Text="{Binding Position, Mode=OneWay}" />
+                                                                        <Run Text=" · 梯级 " /><Run Text="{Binding TierLabel, Mode=OneWay}" />
+                                                                        <Run Text=" (#" /><Run Text="{Binding Rank, Mode=OneWay}" /><Run Text=")" />
+                                                                        <Run Text=" · 登场 " /><Run Text="{Binding PickRate, StringFormat='{}{0:F1}%', Mode=OneWay}" />
+                                                                        <Run Text=" · 样本 " /><Run Text="{Binding Play, StringFormat='{}{0:N0}', Mode=OneWay}" />
+                                                                    </TextBlock>
+                                                                </StackPanel>
+                                                            </DockPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+
+                                <!-- SubTab 3: 版本走势 · 时长胜率曲线 · 绝活榜 · 皮肤排行 -->
                                 <TabItem Style="{StaticResource MetaSubTabItem}" Header="版本时长曲线 · 绝活与皮肤榜">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
@@ -1206,98 +1326,131 @@
                 </Grid>
             </TabItem>
 
-            <!-- TAB 2: 跨服梯度 · 全模式横向对比 -->
+            <!-- TAB 2: 海克斯大乱斗图鉴与全英雄矩阵 -->
             <TabItem>
-                <Border Style="{DynamicResource VaultCard}" Padding="16">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,14">
-                                <Button DockPanel.Dock="Right" Content="返回当前英雄深度页" Style="{DynamicResource VaultSecondaryButton}"
-                                        Command="{Binding OpenChampionByKeyCommand}" CommandParameter="{Binding ActiveChampion.Encyclopedia.Key}" />
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="42" Height="42" CornerRadius="8" ClipToBounds="True" Margin="0,0,12,0">
-                                        <Image Source="{Binding ActiveHeroIcon}" Stretch="UniformToFill" />
-                                    </Border>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding ActiveChampion.Encyclopedia.DisplayZh, StringFormat='{}{0} — 全球各服务器 &amp; 多模式数据对照'}"
-                                                   FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
-                                        <TextBlock Text="同版本横向对照全球主要服务器及排位 / 大乱斗 / 斗魂竞技场 / 无限火力表现"
-                                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="420" MinWidth="320" MaxWidth="560" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="460" />
+                    </Grid.ColumnDefinitions>
 
-                            <TextBlock Text="跨服务器同定位表现对比 (Global · KR · TW · NA · EUW · JP)" FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding RegionComparisons}" Margin="0,0,0,16">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,10,10">
-                                            <StackPanel>
-                                                <DockPanel Margin="0,0,0,6">
-                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,2">
-                                                        <TextBlock FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}">
-                                                            <Run Text="{Binding TierLabel, Mode=OneWay}" /><Run Text=" · #" /><Run Text="{Binding Rank, Mode=OneWay}" />
-                                                        </TextBlock>
-                                                    </Border>
-                                                    <TextBlock Text="{Binding RegionZh}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
-                                                </DockPanel>
-                                                <UniformGrid Columns="3">
-                                                    <StackPanel>
-                                                        <TextBlock Text="胜率" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                                        <TextBlock Text="{Binding WinRate, StringFormat='{}{0:F1}%'}" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
-                                                    </StackPanel>
-                                                    <StackPanel>
-                                                        <TextBlock Text="登场 / 禁用" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                                        <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}">
-                                                            <Run Text="{Binding PickRate, StringFormat='{}{0:F1}%', Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding BanRate, StringFormat='{}{0:F1}%', Mode=OneWay}" />
-                                                        </TextBlock>
-                                                    </StackPanel>
-                                                    <StackPanel>
-                                                        <TextBlock Text="场次 / KDA" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}">
-                                                            <Run Text="{Binding Kda, StringFormat='{}{0:F2}', Mode=OneWay}" /><Run Text=" (" /><Run Text="{Binding Play, StringFormat='{}{0:N0}', Mode=OneWay}" /><Run Text=")" />
-                                                        </TextBlock>
-                                                    </StackPanel>
-                                                </UniformGrid>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock Text="多游戏模式数据横评 (Ranked · ARAM · Arena · URF)" FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
-                            <ItemsControl ItemsSource="{Binding ModeComparisons}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,10,10">
-                                            <DockPanel>
-                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding WinRate, StringFormat='胜率 {0:F1}%'}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                    <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBox Grid.Row="0" Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
+                                     Text="{Binding MayhemSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="按海克斯名称、效果或适配英雄搜索（如：扇巴掌、科学狂人、阿狸）" />
+                            <ComboBox Grid.Row="1" Height="32" Margin="0,0,0,8"
+                                      ItemsSource="{Binding MayhemRarityFilters}" SelectedItem="{Binding SelectedMayhemRarity}" />
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredMayhemAugments}" SelectedItem="{Binding SelectedMayhemAugment}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}" Background="Transparent" BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MetaMayhemAugmentVm}">
+                                        <DockPanel Margin="2,4">
+                                            <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="8" Background="#0F172A"
+                                                    BorderBrush="{Binding RarityFg}" BorderThickness="1.2" Margin="0,0,10,0">
+                                                <Image Source="{Binding Icon}" Width="34" Height="34" Stretch="Uniform" />
+                                            </Border>
+                                            <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                                                <Border Background="{Binding TierBg}" CornerRadius="5" Padding="6,1" HorizontalAlignment="Right" Margin="0,0,0,3">
+                                                    <TextBlock Text="{Binding TierLabel}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding TierFg}" />
                                                 </Border>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding RegionZh}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
-                                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0">
-                                                        <Run Text="{Binding Position, Mode=OneWay}" />
-                                                        <Run Text=" · 梯级 " /><Run Text="{Binding TierLabel, Mode=OneWay}" />
-                                                        <Run Text=" (#" /><Run Text="{Binding Rank, Mode=OneWay}" /><Run Text=")" />
-                                                        <Run Text=" · 登场 " /><Run Text="{Binding PickRate, StringFormat='{}{0:F1}%', Mode=OneWay}" />
-                                                        <Run Text=" · 样本 " /><Run Text="{Binding Play, StringFormat='{}{0:N0}', Mode=OneWay}" />
-                                                    </TextBlock>
+                                                <TextBlock Text="{Binding EstWinRateText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                    <Border Background="{Binding RarityBg}" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                                        <TextBlock Text="{Binding RarityLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding RarityFg}" />
+                                                    </Border>
                                                 </StackPanel>
-                                            </DockPanel>
-                                        </Border>
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                    <Run Text="{Binding PerfText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding PickRateText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding ChampCountText, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="16">
+                        <Grid DataContext="{Binding SelectedMayhemAugment}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="60" Height="60" CornerRadius="12" Background="#0F172A"
+                                            BorderBrush="{Binding RarityFg}" BorderThickness="1.5" Margin="0,0,14,0">
+                                        <Image Source="{Binding Icon}" Width="48" Height="48" Stretch="Uniform" />
+                                    </Border>
+                                    <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border Background="{Binding TierBg}" CornerRadius="6" Padding="10,3" HorizontalAlignment="Right" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding EstWinRateText}" FontSize="13" FontWeight="Bold" Foreground="{Binding TierFg}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding PickRateText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                            <Border Background="{Binding RarityBg}" CornerRadius="5" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding RarityLabel}" FontSize="11" FontWeight="Bold" Foreground="{Binding RarityFg}" />
+                                            </Border>
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding PerfText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="各英雄选择该海克斯强化胜率与契合度排行（点击英雄查看全套海克斯池与出装）"
+                                               FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,10" />
+                                    <ItemsControl ItemsSource="{Binding Champions}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:MetaMayhemHeroFitVm}">
+                                                <Button Style="{StaticResource CleanActionBtn}" Margin="0,0,8,8" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                                        Command="{Binding DataContext.OpenMayhemHeroCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="8" ClipToBounds="True" Margin="0,0,10,0">
+                                                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                                        </Border>
+                                                        <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding WinRateText}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Right" />
+                                                            <TextBlock Text="{Binding PickRateText}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                                                        </StackPanel>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding NameZh}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding PerformanceText}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
             </TabItem>
 
             <!-- TAB 3: 召唤师实时战绩查询 -->
@@ -1309,13 +1462,13 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <!-- 查询栏 + 职业选手快速标签 -->
+                        <!-- 查询栏 + 职业选手账号列表速查下拉框 -->
                         <StackPanel Grid.Row="0" Margin="0,0,0,12">
                             <DockPanel Margin="0,0,0,8">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                                     <ComboBox Width="170" Height="34" ItemsSource="{Binding SummonerRegionOptions}"
                                               SelectedItem="{Binding SelectedSummonerRegion}" DisplayMemberPath="Label" Margin="0,0,8,0" />
-                                    <TextBox Width="280" Height="34" Style="{DynamicResource VaultInputBox}"
+                                    <TextBox Width="260" Height="34" Style="{DynamicResource VaultInputBox}"
                                              Text="{Binding SummonerSearchInput, UpdateSourceTrigger=PropertyChanged}"
                                              Margin="0,0,8,0" />
                                     <Button Content="查询实时战绩" Style="{DynamicResource VaultPrimaryButton}" Height="34" Padding="16,0"
@@ -1324,17 +1477,13 @@
                                 <TextBlock Text="{Binding SummonerBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                            VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="热门高分账号直达：" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Button Content="Faker (Hide on bush#KR1)" Style="{StaticResource CleanActionBtn}" Margin="0,0,6,0"
-                                        Command="{Binding SearchSummonerPresetCommand}" CommandParameter="Hide on bush#KR1" />
-                                <Button Content="Chovy (Chovy#KR1)" Style="{StaticResource CleanActionBtn}" Margin="0,0,6,0"
-                                        Command="{Binding SearchSummonerPresetCommand}" CommandParameter="Chovy#KR1" />
-                                <Button Content="Zeus (Zeus#KR1)" Style="{StaticResource CleanActionBtn}" Margin="0,0,6,0"
-                                        Command="{Binding SearchSummonerPresetCommand}" CommandParameter="Zeus#KR1" />
-                                <Button Content="Keria (Keria#KR1)" Style="{StaticResource CleanActionBtn}" Margin="0,0,6,0"
-                                        Command="{Binding SearchSummonerPresetCommand}" CommandParameter="Keria#KR1" />
-                            </StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="职业选手账号速查：" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox Width="380" Height="32" HorizontalAlignment="Left"
+                                          ItemsSource="{Binding ProAccountOptions}" SelectedItem="{Binding SelectedProAccount}"
+                                          DisplayMemberPath="Label"
+                                          ToolTip="下拉选择世界各地职业选手验证账号，选中后自动查询其最新排位战绩" />
+                            </DockPanel>
                         </StackPanel>
 
                         <Grid Grid.Row="1">
@@ -1511,6 +1660,320 @@
                         </Grid>
                     </Grid>
                 </Border>
+            </TabItem>
+        </TabControl>
+
+        <!-- 主体 TFT 云顶之弈 3 页签内容 -->
+        <TabControl Grid.Row="1" SelectedIndex="{Binding TftSubTab}" Style="{StaticResource HiddenTabStripStyle}"
+                    Visibility="{Binding IsTftGameMode, Converter={StaticResource BoolToVis}}">
+            <!-- TFT Tab 0: 版本热门阵容榜 + 4x7 棋盘站位 + 一键复制代码 -->
+            <TabItem>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="420" MinWidth="320" MaxWidth="560" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="460" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBox Grid.Row="0" Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
+                                     Text="{Binding TftDeckSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="搜索阵容名称、羁绊或核心弈子" />
+                            <ComboBox Grid.Row="1" Height="32" Margin="0,0,0,8"
+                                      ItemsSource="{Binding TftTierFilters}" SelectedItem="{Binding SelectedTftTierFilter}" />
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredTftDecks}" SelectedItem="{Binding SelectedTftDeck}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MetaTftDeckVm}">
+                                        <DockPanel Margin="2,5">
+                                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="8" Background="{Binding TierBg}" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Tier}" FontSize="13" FontWeight="Bold" Foreground="{Binding TierFg}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding AvgPlaceText}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding Top4Text}" FontSize="10.5" Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Right" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                    <Run Text="{Binding WinText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding PickText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CostBadge, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel DataContext="{Binding SelectedTftDeck}">
+                                <DockPanel Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right" Content="复制阵容代码" Style="{DynamicResource VaultPrimaryButton}" Height="34" Padding="14,0"
+                                            Visibility="{Binding HasTeamCode, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.CopyTftTeamCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding TeamCode}" />
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="{Binding TierBg}" CornerRadius="6" Padding="9,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Tier}" FontSize="13" FontWeight="Bold" Foreground="{Binding TierFg}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                        </StackPanel>
+                                        <TextBlock FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0">
+                                            <Run Text="{Binding AvgPlaceText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Top4Text, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding WinText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CostBadge, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- 激活羁绊条 -->
+                                <ItemsControl ItemsSource="{Binding Traits}" Margin="0,0,0,12">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:MetaTftTraitVm}">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,6,6">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,5,0" />
+                                                    <TextBlock Text="{Binding Label}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- 4×7 战术站位棋盘 -->
+                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="标准最终阵容站位棋盘 (4 × 7)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                                        <ItemsControl ItemsSource="{Binding BoardCells}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="4" Columns="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:MetaTftHexCellVm}">
+                                                    <Border Height="86" Margin="3" CornerRadius="8" Background="#0F172A"
+                                                            BorderBrush="{Binding BorderBrush}" BorderThickness="1.5">
+                                                        <Grid>
+                                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding HasUnit, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="{Binding StarBadge}" FontSize="9" FontWeight="Bold" Foreground="#22D3EE" HorizontalAlignment="Center" />
+                                                                <Border Width="40" Height="40" CornerRadius="20" ClipToBounds="True" Margin="0,1,0,2">
+                                                                    <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding Name}" FontSize="10.5" FontWeight="SemiBold" Foreground="#F8FAFC" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                            <ItemsControl ItemsSource="{Binding Items}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="{x:Type vm:MetaTftItemVm}">
+                                                                        <Image Source="{Binding Icon}" Width="14" Height="14" Margin="1,0" ToolTip="{Binding Name}" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 主C核心装备推荐 -->
+                                <TextBlock Text="核心 Carry 与推荐神装 (BIS)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                                <ItemsControl ItemsSource="{Binding CoreCarries}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:MetaTftHexCellVm}">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,8">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <Image Source="{Binding Icon}" Width="34" Height="34" Margin="0,0,8,0" />
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                            <TextBlock Text="{Binding CostBadge}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <ItemsControl ItemsSource="{Binding Items}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:MetaTftItemVm}">
+                                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                                    <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,6,0" />
+                                                                    <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- TFT Tab 1: 弈子梯度与出装库 -->
+            <TabItem>
+                <Border Style="{DynamicResource VaultCard}" Padding="14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                            <ComboBox Width="140" Height="34" ItemsSource="{Binding TftCostFilters}" SelectedItem="{Binding SelectedTftCostFilter}" Margin="0,0,8,0" />
+                            <TextBox Width="280" Style="{DynamicResource VaultInputBox}" Text="{Binding TftChampSearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索云顶弈子中文名" />
+                            <TextBlock Text="{Binding TftBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding FilteredTftChampions}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MetaTftChampionVm}">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,8,8">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding CostLabel}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                    </Border>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Image Source="{Binding Icon}" Width="38" Height="38" Margin="0,0,8,0" />
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                            <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                                <Run Text="{Binding AvgPlaceText, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Top4Text, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <ItemsControl ItemsSource="{Binding BisItems}">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:MetaTftItemVm}">
+                                                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="5" Padding="3" Margin="0,0,5,0" ToolTip="{Binding Name}">
+                                                                <Image Source="{Binding Icon}" Width="24" Height="24" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </TabItem>
+
+            <!-- TFT Tab 2: 海克斯强化与装备合成矩阵 -->
+            <TabItem>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="云顶之弈 海克斯强化图鉴" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                <ComboBox Width="140" Height="34" ItemsSource="{Binding TftAugTierFilters}" SelectedItem="{Binding SelectedTftAugTierFilter}" Margin="0,0,8,0" />
+                                <TextBox Width="240" Style="{DynamicResource VaultInputBox}" Text="{Binding TftAugSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredTftAugments}" Background="Transparent" BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MetaTftAugmentVm}">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="7" Background="#0F172A" Margin="0,0,10,0">
+                                                    <Image Source="{Binding Icon}" Width="30" Height="30" />
+                                                </Border>
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                        <Border Background="{Binding RarityBg}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                            <TextBlock Text="{Binding TierLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding RarityFg}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="云顶成装合成公式与属性百科" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                            <TextBox Grid.Row="1" Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8" Text="{Binding TftItemSearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索装备名、小件配方或效果" />
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredTftItems}" Background="Transparent" BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:MetaTftItemVm}">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="36" Height="36" Margin="0,0,10,0" />
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                        <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                            <TextBlock Text="{Binding RecipeText}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
             </TabItem>
         </TabControl>
     </Grid>

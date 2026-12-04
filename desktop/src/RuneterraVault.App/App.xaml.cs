@@ -36,8 +36,17 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, args) =>
         {
+            if (IsBenignCancellation(args.Exception))
+            {
+                args.Handled = true;
+                return;
+            }
             MessageBox.Show($"符文藏馆遇到未处理异常:\n{args.Exception.Message}", "符文藏馆", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            args.SetObserved();
         };
         Exit += (_, _) => _shellVm?.Dispose();
 
@@ -52,19 +61,13 @@ public partial class App : Application
             splash = new SplashWindow();
             splash.Show();
 
-            var splashShownAt = Environment.TickCount64;
-            await _shellVm.PreloadAllAsync((status, pct, readyKey) =>
+            await _shellVm.PreloadAllAsync((status, pct, _) =>
             {
                 splash.UpdateProgress(status, pct);
-                if (!string.IsNullOrWhiteSpace(readyKey))
-                    splash.MarkModuleReady(readyKey);
             }, CancellationToken.None);
 
-            // Ensure minimum visual presentation time so splash video/progress renders smoothly
-            var elapsed = Environment.TickCount64 - splashShownAt;
-            var minDelay = string.IsNullOrWhiteSpace(verifyDir) ? 900 : 1200;
-            if (elapsed < minDelay)
-                await Task.Delay((int)(minDelay - elapsed));
+            // Allow the 100% progress animation and visual transition to complete cleanly (~1s as requested)
+            await Task.Delay(1050);
 
             if (!string.IsNullOrWhiteSpace(verifyDir))
             {
@@ -87,5 +90,13 @@ public partial class App : Application
         {
             splash?.StopAndClose();
         }
+    }
+
+    private static bool IsBenignCancellation(Exception ex)
+    {
+        if (ex is OperationCanceledException) return true;
+        if (ex is AggregateException agg)
+            return agg.Flatten().InnerExceptions.All(e => e is OperationCanceledException);
+        return ex.InnerException is not null && IsBenignCancellation(ex.InnerException);
     }
 }

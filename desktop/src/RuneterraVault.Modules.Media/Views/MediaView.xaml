@@ -1,0 +1,197 @@
+<UserControl x:Class="RuneterraVault.Modules.Media.Views.MediaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+             xmlns:vm="clr-namespace:RuneterraVault.Modules.Media.ViewModels"
+             Background="Transparent">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏：快捷直连解析与频道刷新 -->
+        <Border Grid.Row="0" Style="{DynamicResource VaultCard}" Padding="14,10" Margin="0,0,0,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="官方与多平台影片库" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <TextBox Width="340" Height="32" Style="{DynamicResource VaultInputBox}"
+                             Text="{Binding QuickPlayUrl, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="粘贴任意 B站 BV 号、YouTube、Twitch 等视频链接立即解析播放" Margin="0,0,8,0">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Return" Command="{Binding QuickParseAndPlayCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <Button Content="解析并播放" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="14,0"
+                            Command="{Binding QuickParseAndPlayCommand}" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusBanner}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="360" TextTrimming="CharacterEllipsis" />
+                    <Button Content="刷新列表" Style="{DynamicResource VaultSecondaryButton}" Height="30" Padding="12,0"
+                            Command="{Binding RefreshFeedCommand}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 主体布局：左频道与添加源 | 右内置剧院播放与影片网格 -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="290" MinWidth="240" MaxWidth="380" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" MinWidth="460" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧：官方频道 + 自定义频道添加与管理 -->
+            <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <ListBox Grid.Row="0" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}"
+                             ItemContainerStyle="{DynamicResource VaultListItem}" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:MediaSourceVm}">
+                                <DockPanel Margin="2,4">
+                                    <Button DockPanel.Dock="Right" Content="×" Background="Transparent" BorderThickness="0"
+                                            Foreground="{DynamicResource DangerBrush}" FontSize="14" Padding="4,0" Cursor="Hand"
+                                            Visibility="{Binding IsCustom, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.RemoveCustomSourceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" ToolTip="移除此自定义影片源" />
+                                    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,1" Margin="4,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding PlatformBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding SubText}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- 自定义源添加卡 -->
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="添加自定义影片源 (YouTube / B站 UID / 网址)" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,6" />
+                            <TextBox Height="30" Style="{DynamicResource VaultInputBox}" Margin="0,0,0,6"
+                                     Text="{Binding NewSourceName, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="自定义频道显示名称（可选）" />
+                            <TextBox Height="30" Style="{DynamicResource VaultInputBox}" Margin="0,0,0,6"
+                                     Text="{Binding NewSourceUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="输入 @handle、UC频道ID、B站空间URL/UID 或任意视频网页地址" />
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Left" Width="110" Height="30"
+                                          ItemsSource="{Binding CustomPlatformChoices}" SelectedItem="{Binding NewSourcePlatform}" />
+                                <Button Content="+ 添加订阅源" Style="{DynamicResource VaultPrimaryButton}" Height="30" Margin="8,0,0,0"
+                                        Command="{Binding AddCustomSourceCommand}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+            <!-- 右侧：内置防屏蔽剧院播放器 + 影片列表 -->
+            <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="390" MinHeight="220" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 剧院播放框 -->
+                    <Grid Grid.Row="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" CornerRadius="10" Background="#070B12" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" ClipToBounds="True">
+                            <Grid>
+                                <Image Source="{Binding SelectedVideo.Thumbnail}" Stretch="UniformToFill" Opacity="0.92" Panel.ZIndex="0" />
+                                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="64" Height="64" CornerRadius="32"
+                                        Background="#AA090D16" BorderBrush="#38BDF8" BorderThickness="1.5" Panel.ZIndex="0">
+                                    <TextBlock Text="▶" FontSize="24" Foreground="#F8FAFC" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0,0,0" />
+                                </Border>
+                                <!-- 隐藏 DOM 抗风控辅助引擎（HWND 1x1 位于播放器下层），仅在 B站空间 WBI 受限时启用真实浏览器会话拉取 -->
+                                <wv2:WebView2 x:Name="HiddenExtractorWebView" Width="1" Height="1" VerticalAlignment="Top" HorizontalAlignment="Left" Panel.ZIndex="-1" />
+                                <wv2:WebView2 x:Name="TheaterWebView" DefaultBackgroundColor="Transparent" Panel.ZIndex="1" />
+                            </Grid>
+                        </Border>
+
+                        <DockPanel Grid.Row="1" Margin="0,8,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="纯净影院" Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                        Command="{Binding TogglePlayerModeCommand}" CommandParameter="embed" />
+                                <Button Content="原站网页" Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                        Command="{Binding TogglePlayerModeCommand}" CommandParameter="web" />
+                                <Button Content="系统浏览器打开" Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="10,0"
+                                        Command="{Binding OpenInExternalBrowserCommand}" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{Binding ActivePlayerTitle}" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding ActivePlayerSubTitle}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Grid>
+
+                    <!-- 列表搜索滤镜 -->
+                    <Grid Grid.Row="1" Margin="0,4,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Height="30" Style="{DynamicResource VaultInputBox}"
+                                 Text="{Binding VideoFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="在当前频道中筛选影片标题或作者" />
+                        <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="90" Height="4" Margin="10,0,0,0"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+
+                    <!-- 影片流列表 -->
+                    <ListBox Grid.Row="2" ItemsSource="{Binding FilteredVideos}" SelectedItem="{Binding SelectedVideo}"
+                             ItemContainerStyle="{DynamicResource VaultListItem}" Background="Transparent" BorderThickness="0"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:MediaVideoCardVm}">
+                                <Border Width="252" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,6,6">
+                                    <StackPanel>
+                                        <Border Height="134" CornerRadius="6" Background="#0F172A" ClipToBounds="True" Margin="0,0,0,7">
+                                            <Grid>
+                                                <TextBlock Text="{Binding PlatformBadge}" FontSize="12" FontWeight="Bold" Foreground="#38BDF8"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}"
+                                                   TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+                                        <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

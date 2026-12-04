@@ -283,11 +283,160 @@ public sealed class MetaAugmentEntry
     [JsonPropertyName("id")] public int Id { get; set; }
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("rarity")] public int Rarity { get; set; }
     [JsonPropertyName("rarity_label")] public string RarityLabel { get; set; } = "";
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+    [JsonPropertyName("tier")] public int Tier { get; set; }
+    [JsonPropertyName("tier_label")] public string TierLabel { get; set; } = "";
     [JsonPropertyName("win_rate")] public double WinRate { get; set; }
     [JsonPropertyName("pick_rate")] public double PickRate { get; set; }
     [JsonPropertyName("play")] public int Play { get; set; }
     [JsonPropertyName("performance")] public double Performance { get; set; }
+}
+
+public sealed class MetaMayhemAugmentChampionFit
+{
+    [JsonPropertyName("champion_id")] public int ChampionId { get; set; }
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("name_zh")] public string NameZh { get; set; } = "";
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+    [JsonPropertyName("tier")] public int Tier { get; set; }
+    [JsonPropertyName("tier_label")] public string TierLabel { get; set; } = "";
+    [JsonPropertyName("performance")] public double Performance { get; set; }
+    [JsonPropertyName("pick_rate")] public double PickRate { get; set; }
+    [JsonPropertyName("est_win_rate")] public double EstWinRate { get; set; }
+}
+
+public sealed class MetaMayhemAugmentCatalogItem
+{
+    [JsonPropertyName("id")] public int Id { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("rarity")] public int Rarity { get; set; }
+    [JsonPropertyName("rarity_label")] public string RarityLabel { get; set; } = "";
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+    [JsonPropertyName("tier")] public int Tier { get; set; }
+    [JsonPropertyName("tier_label")] public string TierLabel { get; set; } = "";
+    [JsonPropertyName("performance")] public double Performance { get; set; }
+    [JsonPropertyName("pick_rate")] public double PickRate { get; set; }
+    [JsonPropertyName("est_win_rate")] public double EstWinRate { get; set; }
+    [JsonPropertyName("is_new")] public bool IsNew { get; set; }
+    [JsonPropertyName("champions")] public List<MetaMayhemAugmentChampionFit> Champions { get; set; } = new();
+}
+
+public sealed class MetaMayhemAugmentCatalogResponse
+{
+    [JsonPropertyName("patch")] public string Patch { get; set; } = "";
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = "";
+    [JsonPropertyName("data_source")] public string DataSource { get; set; } = "";
+    [JsonPropertyName("total")] public int Total { get; set; }
+    [JsonPropertyName("items")] public List<MetaMayhemAugmentCatalogItem> Items { get; set; } = new();
+}
+
+public sealed class MetaProAccountPreset
+{
+    [JsonPropertyName("player")] public string Player { get; set; } = "";
+    [JsonPropertyName("team")] public string Team { get; set; } = "";
+    [JsonPropertyName("role")] public string Role { get; set; } = "";
+    [JsonPropertyName("region")] public string Region { get; set; } = "";
+    [JsonPropertyName("region_zh")] public string RegionZh { get; set; } = "";
+    [JsonPropertyName("riot_id")] public string RiotId { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("is_verified")] public bool IsVerified { get; set; }
+}
+
+public sealed class MetaProAccountsResponse
+{
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = "";
+    [JsonPropertyName("items")] public List<MetaProAccountPreset> Items { get; set; } = new();
+}
+
+public sealed class MetaTftItemRef
+{
+    [JsonPropertyName("api_name")] public string ApiName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("category")] public string Category { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("composition")] public List<string> Composition { get; set; } = new();
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+}
+
+public sealed class MetaTftTraitRef
+{
+    [JsonPropertyName("api_name")] public string ApiName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("count")] public int Count { get; set; }
+    [JsonPropertyName("style")] public string Style { get; set; } = "";
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+}
+
+public sealed class MetaTftDeckUnit
+{
+    [JsonPropertyName("api_name")] public string ApiName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("cost")] public int Cost { get; set; }
+    [JsonPropertyName("tier")] public int Tier { get; set; }
+    [JsonPropertyName("x")] public int X { get; set; }
+    [JsonPropertyName("y")] public int Y { get; set; }
+    [JsonPropertyName("is_core")] public bool IsCore { get; set; }
+    [JsonPropertyName("priority")] public int Priority { get; set; }
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+    [JsonPropertyName("items")] public List<MetaTftItemRef> Items { get; set; } = new();
+}
+
+public sealed class MetaTftDeckEntry
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("tier")] public string Tier { get; set; } = "";
+    [JsonPropertyName("op_score")] public double OpScore { get; set; }
+    [JsonPropertyName("cost")] public int Cost { get; set; }
+    [JsonPropertyName("team_code")] public string TeamCode { get; set; } = "";
+    [JsonPropertyName("avg_place")] public double AvgPlace { get; set; }
+    [JsonPropertyName("top4_rate")] public double Top4Rate { get; set; }
+    [JsonPropertyName("win_rate")] public double WinRate { get; set; }
+    [JsonPropertyName("pick_rate")] public double PickRate { get; set; }
+    [JsonPropertyName("play_count")] public int PlayCount { get; set; }
+    [JsonPropertyName("source")] public string Source { get; set; } = "";
+    [JsonPropertyName("traits")] public List<MetaTftTraitRef> Traits { get; set; } = new();
+    [JsonPropertyName("units")] public List<MetaTftDeckUnit> Units { get; set; } = new();
+}
+
+public sealed class MetaTftChampionStat
+{
+    [JsonPropertyName("api_name")] public string ApiName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("cost")] public int Cost { get; set; }
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+    [JsonPropertyName("tier")] public string Tier { get; set; } = "";
+    [JsonPropertyName("avg_place")] public double AvgPlace { get; set; }
+    [JsonPropertyName("top4_rate")] public double Top4Rate { get; set; }
+    [JsonPropertyName("win_rate")] public double WinRate { get; set; }
+    [JsonPropertyName("play_count")] public int PlayCount { get; set; }
+    [JsonPropertyName("bis_items")] public List<MetaTftItemRef> BisItems { get; set; } = new();
+}
+
+public sealed class MetaTftAugmentEntry
+{
+    [JsonPropertyName("api_name")] public string ApiName { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("tier")] public string Tier { get; set; } = "";
+    [JsonPropertyName("tier_label")] public string TierLabel { get; set; } = "";
+    [JsonPropertyName("description")] public string Description { get; set; } = "";
+    [JsonPropertyName("icon_url")] public string IconUrl { get; set; } = "";
+}
+
+public sealed class MetaTftBootstrapResponse
+{
+    [JsonPropertyName("patch")] public string Patch { get; set; } = "";
+    [JsonPropertyName("set_number")] public int SetNumber { get; set; }
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = "";
+    [JsonPropertyName("data_source")] public string DataSource { get; set; } = "";
+    [JsonPropertyName("decks")] public List<MetaTftDeckEntry> Decks { get; set; } = new();
+    [JsonPropertyName("champions")] public List<MetaTftChampionStat> Champions { get; set; } = new();
+    [JsonPropertyName("augments")] public List<MetaTftAugmentEntry> Augments { get; set; } = new();
+    [JsonPropertyName("items")] public List<MetaTftItemRef> Items { get; set; } = new();
 }
 
 public sealed class MetaSkinStatEntry
@@ -542,6 +691,45 @@ public sealed partial class VaultApiClient
             cacheKey,
             TimeSpan.FromSeconds(30),
             useSessionCache: true,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<MetaMayhemAugmentCatalogResponse?> GetMetaAugmentsAsync(
+        bool forceRefresh = false,
+        CancellationToken ct = default)
+    {
+        var q = forceRefresh ? "?refresh=1" : "";
+        return await GetJsonWithSessionCacheAsync<MetaMayhemAugmentCatalogResponse>(
+            $"/api/v1/meta/augments{q}",
+            "meta:mayhem:augments",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: !forceRefresh,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<MetaProAccountsResponse?> GetMetaProAccountsAsync(
+        string? query = null,
+        CancellationToken ct = default)
+    {
+        var q = string.IsNullOrWhiteSpace(query) ? "" : $"?q={Uri.EscapeDataString(query.Trim())}";
+        return await GetJsonWithSessionCacheAsync<MetaProAccountsResponse>(
+            $"/api/v1/meta/pro-accounts{q}",
+            $"meta:pros:{(query ?? "").ToLowerInvariant()}",
+            TimeSpan.FromSeconds(25),
+            useSessionCache: string.IsNullOrWhiteSpace(query),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<MetaTftBootstrapResponse?> GetMetaTftBootstrapAsync(
+        bool forceRefresh = false,
+        CancellationToken ct = default)
+    {
+        var q = forceRefresh ? "?refresh=1" : "";
+        return await GetJsonWithSessionCacheAsync<MetaTftBootstrapResponse>(
+            $"/api/v1/meta/tft/bootstrap{q}",
+            "meta:tft:bootstrap",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: !forceRefresh,
             ct).ConfigureAwait(false);
     }
 }

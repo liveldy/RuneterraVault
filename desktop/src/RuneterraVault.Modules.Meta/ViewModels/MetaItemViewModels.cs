@@ -145,7 +145,7 @@ public sealed partial class MetaTierRowVm : ObservableObject
     public MetaTierRowVm(MetaTierListEntry model)
     {
         Model = model;
-        Counters = model.Counters.Select(c => new MetaCounterThumbVm(c)).ToList();
+        Counters = (model.Counters ?? []).Select(c => new MetaCounterThumbVm(c)).ToList();
         (TierBg, TierFg) = MetaPaletteHelper.TierBrushes(model.TierLabel);
     }
 
@@ -216,7 +216,7 @@ public sealed partial class MetaBuildOptionVm : ObservableObject
     public MetaBuildOptionVm(MetaBuildOption model)
     {
         Model = model;
-        Items = model.Items.Select(i => new MetaEntityIconVm(i)).ToList();
+        Items = (model.Items ?? []).Select(i => new MetaEntityIconVm(i)).ToList();
     }
 
     public string WinRateText => $"{Model.WinRate:F1}%";
@@ -258,11 +258,11 @@ public sealed partial class MetaRunePageVm : ObservableObject
     public MetaRunePageVm(MetaRunePageOption model)
     {
         Model = model;
-        PrimaryStyle = new MetaRuneNodeVm(model.PrimaryStyle);
-        PrimaryRunes = model.PrimaryRunes.Select(r => new MetaRuneNodeVm(r)).ToList();
-        SecondaryStyle = new MetaRuneNodeVm(model.SecondaryStyle);
-        SecondaryRunes = model.SecondaryRunes.Select(r => new MetaRuneNodeVm(r)).ToList();
-        StatShards = model.StatShards.Select(r => new MetaRuneNodeVm(r)).ToList();
+        PrimaryStyle = new MetaRuneNodeVm(model.PrimaryStyle ?? new());
+        PrimaryRunes = (model.PrimaryRunes ?? []).Select(r => new MetaRuneNodeVm(r)).ToList();
+        SecondaryStyle = new MetaRuneNodeVm(model.SecondaryStyle ?? new());
+        SecondaryRunes = (model.SecondaryRunes ?? []).Select(r => new MetaRuneNodeVm(r)).ToList();
+        StatShards = (model.StatShards ?? []).Select(r => new MetaRuneNodeVm(r)).ToList();
     }
 
     public string Title => $"{Model.PrimaryStyle.NameZh} + {Model.SecondaryStyle.NameZh}";
@@ -288,7 +288,7 @@ public sealed class MetaSkillBuildVm
     public MetaSkillBuildVm(MetaSkillBuildOption model)
     {
         Model = model;
-        Cells = model.Order.Take(15).Select((letter, idx) =>
+        Cells = (model.Order ?? []).Take(15).Select((letter, idx) =>
         {
             var upper = (letter ?? "").Trim().ToUpperInvariant();
             var bg = upper switch
@@ -450,8 +450,8 @@ public sealed partial class MetaMatchParticipantVm : ObservableObject
     public MetaMatchParticipantVm(MetaSummonerMatchParticipant model)
     {
         Model = model;
-        Items = model.Items.Select(i => new MetaEntityIconVm(i)).ToList();
-        Spells = model.Spells.Select(s => new MetaEntityIconVm(s)).ToList();
+        Items = (model.Items ?? []).Select(i => new MetaEntityIconVm(i)).ToList();
+        Spells = (model.Spells ?? []).Select(s => new MetaEntityIconVm(s)).ToList();
     }
 
     public string RiotId => Model.RiotId;
@@ -487,8 +487,9 @@ public sealed partial class MetaSummonerMatchVm : ObservableObject
     public MetaSummonerMatchVm(MetaSummonerMatchEntry model)
     {
         Model = model;
-        FocusItems = model.Focus.Items.Select(i => new MetaEntityIconVm(i)).ToList();
-        FocusSpells = model.Focus.Spells.Select(s => new MetaEntityIconVm(s)).ToList();
+        var focus = model.Focus ?? new();
+        FocusItems = (focus.Items ?? []).Select(i => new MetaEntityIconVm(i)).ToList();
+        FocusSpells = (focus.Spells ?? []).Select(s => new MetaEntityIconVm(s)).ToList();
     }
 
     public string GameId => Model.GameId;
@@ -521,5 +522,280 @@ public sealed partial class MetaSummonerMatchVm : ObservableObject
     private async Task LoadHeroAsync(MetaImageCache cache)
     {
         HeroIcon = await cache.GetBitmapAsync(Model.Focus.ChampionIconUrl, 56);
+    }
+}
+
+public sealed partial class MetaMayhemHeroFitVm : ObservableObject
+{
+    public MetaMayhemAugmentChampionFit Model { get; }
+    public MetaMayhemHeroFitVm(MetaMayhemAugmentChampionFit model) => Model = model;
+
+    public int ChampionId => Model.ChampionId;
+    public string Key => Model.Key;
+    public string NameZh => Model.NameZh;
+    public string TierLabel => Model.TierLabel;
+    public string PerformanceText => $"{Model.Performance:F1} 分";
+    public string PickRateText => $"选取 {Model.PickRate:F1}%";
+    public string WinRateText => $"{Model.EstWinRate:F1}%";
+    public Brush TierBg => MetaPaletteHelper.TierBrushes(TierLabel).Bg;
+    public Brush TierFg => MetaPaletteHelper.TierBrushes(TierLabel).Fg;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(MetaImageCache cache)
+    {
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            Icon = await cache.GetBitmapAsync(Model.IconUrl, 52);
+    }
+}
+
+public sealed partial class MetaMayhemAugmentVm : ObservableObject
+{
+    public MetaMayhemAugmentCatalogItem Model { get; }
+    public List<MetaMayhemHeroFitVm> Champions { get; }
+
+    public MetaMayhemAugmentVm(MetaMayhemAugmentCatalogItem model)
+    {
+        Model = model;
+        Champions = (model.Champions ?? []).Select(c => new MetaMayhemHeroFitVm(c)).ToList();
+    }
+
+    public int Id => Model.Id;
+    public string Name => Model.Name;
+    public int Rarity => Model.Rarity;
+    public string RarityLabel => Model.RarityLabel;
+    public string TierLabel => Model.TierLabel;
+    public string Description => Model.Description;
+    public string PerfText => $"强度 {Model.Performance:F1}";
+    public string PickRateText => $"选取 {Model.PickRate:F1}%";
+    public string EstWinRateText => $"参考胜率 {Model.EstWinRate:F1}%";
+    public string ChampCountText => $"{Champions.Count} 位适配英雄";
+    public Brush RarityBg => Rarity >= 8 ? MetaPaletteHelper.OpTierBg : Rarity >= 4 ? MetaPaletteHelper.T1Bg : MetaPaletteHelper.T3Bg;
+    public Brush RarityFg => Rarity >= 8 ? MetaPaletteHelper.OpTierFg : Rarity >= 4 ? MetaPaletteHelper.T1Fg : MetaPaletteHelper.T3Fg;
+    public Brush TierBg => MetaPaletteHelper.TierBrushes(TierLabel).Bg;
+    public Brush TierFg => MetaPaletteHelper.TierBrushes(TierLabel).Fg;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(MetaImageCache cache)
+    {
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            Icon = await cache.GetBitmapAsync(Model.IconUrl, 56);
+    }
+
+    public Task LoadChampionIconsAsync(MetaImageCache cache) =>
+        Task.WhenAll(Champions.Select(c => c.LoadIconAsync(cache)));
+}
+
+public sealed partial class MetaTftItemVm : ObservableObject
+{
+    public MetaTftItemRef Model { get; }
+    public MetaTftItemVm(MetaTftItemRef model) => Model = model;
+
+    public string Name => Model.Name;
+    public string Category => string.IsNullOrWhiteSpace(Model.Category) ? "equip" : Model.Category;
+    public string Description => Model.Description;
+    public string RecipeText => Model.Composition.Count > 0 ? "合成：" + string.Join(" + ", Model.Composition) : "特殊 / 基础装备";
+    public bool HasRecipe => Model.Composition.Count > 0;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(MetaImageCache cache)
+    {
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            Icon = await cache.GetBitmapAsync(Model.IconUrl, 44);
+    }
+}
+
+public sealed partial class MetaTftTraitVm : ObservableObject
+{
+    public MetaTftTraitRef Model { get; }
+    public MetaTftTraitVm(MetaTftTraitRef model) => Model = model;
+
+    public string Label => Model.Count > 0 ? $"{Model.Count} {Model.Name}" : Model.Name;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(MetaImageCache cache)
+    {
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            Icon = await cache.GetBitmapAsync(Model.IconUrl, 32);
+    }
+}
+
+public sealed partial class MetaTftHexCellVm : ObservableObject
+{
+    public int Row { get; init; }
+    public int Col { get; init; }
+    public MetaTftDeckUnit? Unit { get; init; }
+    public List<MetaTftItemVm> Items { get; init; } = new();
+
+    public bool HasUnit => Unit is not null;
+    public bool IsCore => Unit?.IsCore ?? false;
+    public string Name => Unit?.Name ?? "";
+    public string CostBadge => Unit is not null && Unit.Cost > 0 ? $"{Unit.Cost}费" : "";
+    public string StarBadge => Unit is not null && Unit.Tier >= 3 ? "★★★" : Unit is not null && Unit.Tier == 2 ? "★★" : "";
+    public Brush BorderBrush => Unit switch
+    {
+        null => MetaPaletteHelper.FreezeBrush(36, 48, 66),
+        { IsCore: true } => MetaPaletteHelper.OpTierFg,
+        { Cost: >= 5 } => MetaPaletteHelper.WinHighBrush,
+        { Cost: 4 } => MetaPaletteHelper.T2Fg,
+        _ => MetaPaletteHelper.FreezeBrush(71, 85, 105)
+    };
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public Task LoadAssetsAsync(MetaImageCache cache)
+    {
+        var tasks = new List<Task>();
+        if (Unit is not null && Icon is null && !string.IsNullOrWhiteSpace(Unit.IconUrl))
+            tasks.Add(LoadUnitIconAsync(cache, Unit.IconUrl));
+        tasks.AddRange(Items.Select(i => i.LoadIconAsync(cache)));
+        return Task.WhenAll(tasks);
+    }
+
+    private async Task LoadUnitIconAsync(MetaImageCache cache, string url)
+    {
+        Icon = await cache.GetBitmapAsync(url, 64);
+    }
+}
+
+public sealed class MetaTftDeckVm
+{
+    public MetaTftDeckEntry Model { get; }
+    public List<MetaTftTraitVm> Traits { get; }
+    public List<MetaTftHexCellVm> BoardCells { get; }
+    public List<MetaTftHexCellVm> CoreCarries { get; }
+
+    public MetaTftDeckVm(MetaTftDeckEntry model)
+    {
+        Model = model;
+        Traits = (model.Traits ?? []).Select(t => new MetaTftTraitVm(t)).ToList();
+
+        // Map TFT coordinates into 4x7 visual chess board (row 0 = frontline y=4, row 3 = backline y=1)
+        var bySlot = new Dictionary<(int Row, int Col), MetaTftDeckUnit>();
+        foreach (var u in (model.Units ?? []))
+        {
+            int c = Math.Clamp(u.X - 1, 0, 6);
+            int r = Math.Clamp(4 - u.Y, 0, 3);
+            if (!bySlot.ContainsKey((r, c)))
+            {
+                bySlot[(r, c)] = u;
+            }
+            else
+            {
+                // Place overflow into next available slot cleanly
+                bool placed = false;
+                for (int rr = 0; rr < 4 && !placed; rr++)
+                for (int cc = 0; cc < 7 && !placed; cc++)
+                {
+                    if (!bySlot.ContainsKey((rr, cc))) { bySlot[(rr, cc)] = u; placed = true; }
+                }
+            }
+        }
+
+        BoardCells = new List<MetaTftHexCellVm>(28);
+        CoreCarries = new List<MetaTftHexCellVm>();
+        for (int r = 0; r < 4; r++)
+        {
+            for (int c = 0; c < 7; c++)
+            {
+                bySlot.TryGetValue((r, c), out var unit);
+                var items = (unit?.Items ?? []).Select(i => new MetaTftItemVm(i)).ToList();
+                var cell = new MetaTftHexCellVm { Row = r, Col = c, Unit = unit, Items = items };
+                BoardCells.Add(cell);
+                if (unit is not null && (unit.IsCore || items.Count > 0))
+                    CoreCarries.Add(cell);
+            }
+        }
+    }
+
+    public string Name => Model.Name;
+    public string Tier => string.IsNullOrWhiteSpace(Model.Tier) ? "A" : Model.Tier;
+    public Brush TierBg => Tier switch
+    {
+        "OP" => MetaPaletteHelper.OpTierBg,
+        "S" => MetaPaletteHelper.T1Bg,
+        "A" => MetaPaletteHelper.T2Bg,
+        _ => MetaPaletteHelper.T3Bg
+    };
+    public Brush TierFg => Tier switch
+    {
+        "OP" => MetaPaletteHelper.OpTierFg,
+        "S" => MetaPaletteHelper.T1Fg,
+        "A" => MetaPaletteHelper.T2Fg,
+        _ => MetaPaletteHelper.T3Fg
+    };
+    public string AvgPlaceText => $"均排 {Model.AvgPlace:F2}";
+    public string Top4Text => $"前四 {Model.Top4Rate:F1}%";
+    public string WinText => $"登顶 {Model.WinRate:F1}%";
+    public string PickText => $"选取 {Model.PickRate:F1}%";
+    public string CostBadge => Model.Cost > 0 ? $"{Model.Cost} 金" : Model.Source;
+    public string TeamCode => Model.TeamCode;
+    public bool HasTeamCode => !string.IsNullOrWhiteSpace(Model.TeamCode);
+
+    public Task LoadAssetsAsync(MetaImageCache cache)
+    {
+        var tasks = new List<Task>();
+        tasks.AddRange(Traits.Select(t => t.LoadIconAsync(cache)));
+        tasks.AddRange(BoardCells.Where(c => c.HasUnit).Select(c => c.LoadAssetsAsync(cache)));
+        return Task.WhenAll(tasks);
+    }
+}
+
+public sealed partial class MetaTftChampionVm : ObservableObject
+{
+    public MetaTftChampionStat Model { get; }
+    public List<MetaTftItemVm> BisItems { get; }
+
+    public MetaTftChampionVm(MetaTftChampionStat model)
+    {
+        Model = model;
+        BisItems = (model.BisItems ?? []).Select(i => new MetaTftItemVm(i)).ToList();
+    }
+
+    public string Name => Model.Name;
+    public int Cost => Model.Cost;
+    public string CostLabel => $"{Model.Cost} 费";
+    public string Tier => string.IsNullOrWhiteSpace(Model.Tier) ? "A" : Model.Tier;
+    public string AvgPlaceText => Model.AvgPlace > 0 ? $"均排 {Model.AvgPlace:F2}" : $"{Model.Cost}费弈子";
+    public string Top4Text => Model.Top4Rate > 0 ? $"前四 {Model.Top4Rate:F1}%" : "";
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public Task LoadAssetsAsync(MetaImageCache cache)
+    {
+        var tasks = new List<Task>();
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            tasks.Add(LoadHeroIconAsync(cache));
+        tasks.AddRange(BisItems.Select(i => i.LoadIconAsync(cache)));
+        return Task.WhenAll(tasks);
+    }
+
+    private async Task LoadHeroIconAsync(MetaImageCache cache)
+    {
+        Icon = await cache.GetBitmapAsync(Model.IconUrl, 64);
+    }
+}
+
+public sealed partial class MetaTftAugmentVm : ObservableObject
+{
+    public MetaTftAugmentEntry Model { get; }
+    public MetaTftAugmentVm(MetaTftAugmentEntry model) => Model = model;
+
+    public string Name => Model.Name;
+    public string Tier => Model.Tier;
+    public string TierLabel => Model.TierLabel;
+    public string Description => Model.Description;
+    public Brush RarityBg => Tier == "prismatic" ? MetaPaletteHelper.OpTierBg : Tier == "gold" ? MetaPaletteHelper.T1Bg : MetaPaletteHelper.T3Bg;
+    public Brush RarityFg => Tier == "prismatic" ? MetaPaletteHelper.OpTierFg : Tier == "gold" ? MetaPaletteHelper.T1Fg : MetaPaletteHelper.T3Fg;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(MetaImageCache cache)
+    {
+        if (Icon is null && !string.IsNullOrWhiteSpace(Model.IconUrl))
+            Icon = await cache.GetBitmapAsync(Model.IconUrl, 52);
     }
 }

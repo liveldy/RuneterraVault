@@ -5,12 +5,16 @@ import (
 	"net/http"
 )
 
-// Config configures the OP.GG + Riot Data Dragon live meta analytics proxy service.
+// Config configures the OP.GG, Riot Data Dragon, and Tencent CN live meta analytics proxy service.
 type Config struct {
-	DataDragonBaseURL string
-	OpggAPIBaseURL    string
-	OpggMCPURL        string
-	CacheDir          string
+	DataDragonBaseURL    string
+	OpggAPIBaseURL       string
+	OpggWebBaseURL       string
+	OpggMCPURL           string
+	TencentGuidesBaseURL string
+	TencentKiwiURL       string
+	MetaTFTCompsURL      string
+	CacheDir             string
 }
 
 // SelectOption represents a labeled UI selector choice (region, mode, tier, position).
@@ -278,11 +282,160 @@ type AugmentEntry struct {
 	ID          int     `json:"id"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
+	Rarity      int     `json:"rarity,omitempty"`
 	RarityLabel string  `json:"rarity_label"`
+	IconURL     string  `json:"icon_url,omitempty"`
+	Tier        int     `json:"tier,omitempty"`
+	TierLabel   string  `json:"tier_label,omitempty"`
 	WinRate     float64 `json:"win_rate"`
 	PickRate    float64 `json:"pick_rate"`
 	Play        int     `json:"play"`
 	Performance float64 `json:"performance,omitempty"`
+}
+
+// MayhemAugmentChampionFit captures how well one champion performs with a Hextech Augment.
+type MayhemAugmentChampionFit struct {
+	ChampionID  int     `json:"champion_id"`
+	Key         string  `json:"key"`
+	NameZh      string  `json:"name_zh"`
+	IconURL     string  `json:"icon_url"`
+	Tier        int     `json:"tier"`
+	TierLabel   string  `json:"tier_label"`
+	Performance float64 `json:"performance"`
+	PickRate    float64 `json:"pick_rate"`
+	EstWinRate  float64 `json:"est_win_rate"`
+}
+
+// MayhemAugmentCatalogItem represents one Hextech Mayhem augment and its top/full hero matrix.
+type MayhemAugmentCatalogItem struct {
+	ID          int                        `json:"id"`
+	Name        string                     `json:"name"`
+	Key         string                     `json:"key,omitempty"`
+	Description string                     `json:"description"`
+	Rarity      int                        `json:"rarity"`
+	RarityLabel string                     `json:"rarity_label"`
+	IconURL     string                     `json:"icon_url"`
+	Tier        int                        `json:"tier"`
+	TierLabel   string                     `json:"tier_label"`
+	Performance float64                    `json:"performance"`
+	PickRate    float64                    `json:"pick_rate"`
+	EstWinRate  float64                    `json:"est_win_rate"`
+	IsNew       bool                       `json:"is_new,omitempty"`
+	Champions   []MayhemAugmentChampionFit `json:"champions"`
+}
+
+// MayhemAugmentCatalogResponse is returned by GET /api/v1/meta/augments.
+type MayhemAugmentCatalogResponse struct {
+	Patch      string                     `json:"patch"`
+	UpdatedAt  string                     `json:"updated_at"`
+	DataSource string                     `json:"data_source"`
+	Total      int                        `json:"total"`
+	Items      []MayhemAugmentCatalogItem `json:"items"`
+}
+
+// ProAccountPreset represents a curated or resolved esports pro player soloqueue Riot ID.
+type ProAccountPreset struct {
+	Player     string `json:"player"`
+	Team       string `json:"team"`
+	Role       string `json:"role"`
+	Region     string `json:"region"`
+	RegionZh   string `json:"region_zh"`
+	RiotID     string `json:"riot_id"`
+	Label      string `json:"label"`
+	IsVerified bool   `json:"is_verified"`
+}
+
+// ProAccountsResponse is returned by GET /api/v1/meta/pro-accounts.
+type ProAccountsResponse struct {
+	UpdatedAt string             `json:"updated_at"`
+	Items     []ProAccountPreset `json:"items"`
+}
+
+// TFTItemRef describes one TFT core item, component, or emblem in zh_CN.
+type TFTItemRef struct {
+	ApiName     string   `json:"api_name"`
+	Name        string   `json:"name"`
+	Category    string   `json:"category,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Composition []string `json:"composition,omitempty"`
+	IconURL     string   `json:"icon_url"`
+}
+
+// TFTTraitRef describes an active trait badge in a TFT comp.
+type TFTTraitRef struct {
+	ApiName string `json:"api_name"`
+	Name    string `json:"name"`
+	Count   int    `json:"count"`
+	Style   string `json:"style,omitempty"`
+	IconURL string `json:"icon_url"`
+}
+
+// TFTDeckUnit captures one unit placed on the 4x7 hex board with its star tier and BIS items.
+type TFTDeckUnit struct {
+	ApiName  string       `json:"api_name"`
+	Name     string       `json:"name"`
+	Cost     int          `json:"cost"`
+	Tier     int          `json:"tier"` // Star level (e.g. 2 or 3)
+	X        int          `json:"x"`    // 1..7 column
+	Y        int          `json:"y"`    // 1..4 row
+	IsCore   bool         `json:"is_core"`
+	Priority int          `json:"priority,omitempty"`
+	IconURL  string       `json:"icon_url"`
+	Items    []TFTItemRef `json:"items"`
+}
+
+// TFTDeckEntry represents one meta TFT composition with placement, win, top4 rates & hex board.
+type TFTDeckEntry struct {
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Tier         string        `json:"tier"` // OP, S, A, B
+	OpScore      float64       `json:"op_score"`
+	Cost         int           `json:"cost"`
+	TeamCode     string        `json:"team_code"`
+	AvgPlace     float64       `json:"avg_place"`
+	Top4Rate     float64       `json:"top4_rate"`
+	WinRate      float64       `json:"win_rate"`
+	PickRate     float64       `json:"pick_rate"`
+	PlayCount    int           `json:"play_count"`
+	Source       string        `json:"source"`
+	Traits       []TFTTraitRef `json:"traits"`
+	Units        []TFTDeckUnit `json:"units"`
+}
+
+// TFTChampionStat describes a TFT unit's cost, meta tier, placement, and BIS builds.
+type TFTChampionStat struct {
+	ApiName      string       `json:"api_name"`
+	Name         string       `json:"name"`
+	Cost         int          `json:"cost"`
+	IconURL      string       `json:"icon_url"`
+	Tier         string       `json:"tier"`
+	AvgPlace     float64      `json:"avg_place"`
+	Top4Rate     float64      `json:"top4_rate"`
+	WinRate      float64      `json:"win_rate"`
+	PlayCount    int          `json:"play_count"`
+	BisItems     []TFTItemRef `json:"bis_items"`
+}
+
+// TFTAugmentEntry represents one TFT hextech/hero/trait augment.
+type TFTAugmentEntry struct {
+	ApiName     string `json:"api_name"`
+	Name        string `json:"name"`
+	Tier        string `json:"tier"`      // prismatic, gold, silver
+	TierLabel   string `json:"tier_label"` // 棱彩, 黄金, 白银
+	Description string `json:"description"`
+	IconURL     string `json:"icon_url"`
+}
+
+// TFTBootstrapResponse is returned by GET /api/v1/meta/tft/bootstrap.
+type TFTBootstrapResponse struct {
+	Patch      string            `json:"patch"`
+	SetNumber  int               `json:"set_number"`
+	UpdatedAt  string            `json:"updated_at"`
+	DataSource string            `json:"data_source"`
+	Decks      []TFTDeckEntry    `json:"decks"`
+	Champions  []TFTChampionStat `json:"champions"`
+	Augments   []TFTAugmentEntry `json:"augments"`
+	Items      []TFTItemRef      `json:"items"`
 }
 
 // SkinStatEntry reflects real-match popularity ranking of champion skins.

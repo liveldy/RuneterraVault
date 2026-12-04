@@ -585,8 +585,43 @@ public class CoreIntegrationTests
         registry.Register(new StubModule("data-meta", "数据"));
         registry.Register(new StubModule("lol-extractor", "资源"));
         registry.Register(new StubModule("esports", "赛事"));
+        registry.Register(new StubModule("media", "影片"));
 
-        Assert.Equal(new[] { "数据", "资源", "赛事" }, registry.Modules.Select(m => m.Descriptor.DisplayName).ToArray());
+        Assert.Equal(new[] { "数据", "资源", "赛事", "影片" }, registry.Modules.Select(m => m.Descriptor.DisplayName).ToArray());
+    }
+
+    [Fact]
+    public void CustomMediaSources_And_NewDtos_Persist_And_RoundTrip_Safely()
+    {
+        var rootDir = Path.Combine(Path.GetTempPath(), $"rv-media-settings-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(rootDir);
+        try
+        {
+            var store = new AppSettingsStore(rootDir);
+            store.Current.CustomMediaSources.Add(new CustomMediaSourceConfig
+            {
+                Id = "custom-1",
+                Name = "T1 官方油管",
+                Platform = "youtube",
+                Game = "lol",
+                FeedUrl = "https://www.youtube.com/@SKTT1"
+            });
+            store.Save();
+
+            var reloaded = new AppSettingsStore(rootDir);
+            Assert.Single(reloaded.Current.CustomMediaSources);
+            Assert.Equal("T1 官方油管", reloaded.Current.CustomMediaSources[0].Name);
+
+            var navMeta = new MetaNavigationRequest(SummonerRiotId: "Hide on bush#KR1", Region: "kr", GameMode: "lol", SubTabIndex: 3, ProPlayerQuery: "Faker");
+            var navMedia = new MediaNavigationRequest(VideoUrl: "https://www.bilibili.com/video/BV1GJ411x7h7");
+            Assert.Equal("Faker", navMeta.ProPlayerQuery);
+            Assert.Equal(3, navMeta.SubTabIndex);
+            Assert.Contains("BV1GJ411x7h7", navMedia.VideoUrl);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir)) Directory.Delete(rootDir, true);
+        }
     }
 
     private sealed class StubModule : IVaultModule

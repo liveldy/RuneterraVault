@@ -101,11 +101,18 @@ func TestHealthVersionModulesAndPortal(t *testing.T) {
 	var modResp struct {
 		Modules []ModuleDescriptor `json:"modules"`
 	}
-	if err := json.Unmarshal(recMod.Body.Bytes(), &modResp); err != nil || len(modResp.Modules) != 3 {
-		t.Fatalf("expected 3 ordered modules, got err=%v mods=%+v", err, modResp.Modules)
+	if err := json.Unmarshal(recMod.Body.Bytes(), &modResp); err != nil || len(modResp.Modules) != 4 {
+		t.Fatalf("expected 4 ordered modules, got err=%v mods=%+v", err, modResp.Modules)
 	}
-	if modResp.Modules[0].Name != "数据" || modResp.Modules[1].Name != "资源" || modResp.Modules[2].Name != "赛事" {
+	if modResp.Modules[0].Name != "数据" || modResp.Modules[1].Name != "资源" || modResp.Modules[2].Name != "赛事" || modResp.Modules[3].Name != "影片" {
 		t.Fatalf("unexpected module order: %+v", modResp.Modules)
+	}
+
+	reqMedia := httptest.NewRequest(http.MethodGet, "/api/v1/media/sources", nil)
+	recMedia := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(recMedia, reqMedia)
+	if recMedia.Code != http.StatusOK || !bytes.Contains(recMedia.Body.Bytes(), []byte("yt-lol")) {
+		t.Fatalf("unexpected media sources response: code=%d body=%s", recMedia.Code, recMedia.Body.String())
 	}
 }
 

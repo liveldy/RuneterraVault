@@ -37,9 +37,17 @@ public sealed record MetaNavigationRequest(
     string? SummonerRiotId = null,
     string? Region = null,
     string? Mode = null,
-    string? Position = null);
+    string? Position = null,
+    string? GameMode = null,
+    int? SubTabIndex = null,
+    string? ProPlayerQuery = null);
 
 public sealed record LolNavigationRequest(string ChampionAlias);
+
+public sealed record MediaNavigationRequest(
+    string? SearchQuery = null,
+    string? Platform = null,
+    string? VideoUrl = null);
 
 public sealed class VaultShellContext
 {

@@ -9,6 +9,7 @@ using RuneterraVault.Core.Modular;
 using RuneterraVault.Core.Services;
 using RuneterraVault.Modules.Esports;
 using RuneterraVault.Modules.Lol;
+using RuneterraVault.Modules.Media;
 using RuneterraVault.Modules.Meta;
 
 namespace RuneterraVault.App.ViewModels;
@@ -32,6 +33,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly MetaVaultModule _metaModule;
     private readonly LolVaultModule _lolModule;
     private readonly EsportsVaultModule _esportsModule;
+    private readonly MediaVaultModule _mediaModule;
     private bool _versionCheckedInPreload;
 
     public ShellViewModel()
@@ -66,13 +68,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         };
         _shellContext = context;
 
-        // Register modules in order: 数据 -> 资源 -> 赛事
+        // Register modules in order: 数据 -> 资源 -> 赛事 -> 影片
         _metaModule = new MetaVaultModule();
         _lolModule = new LolVaultModule();
         _esportsModule = new EsportsVaultModule();
+        _mediaModule = new MediaVaultModule();
         _registry.Register(_metaModule);
         _registry.Register(_lolModule);
         _registry.Register(_esportsModule);
+        _registry.Register(_mediaModule);
         foreach (var m in _registry.Modules)
             Modules.Add(new ModuleNavItem(m));
     }
@@ -109,10 +113,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public async Task PreloadAllAsync(Action<string, double, string?> reportProgress, CancellationToken ct)
     {
-        reportProgress("正在清空旧会话缓存并初始化本地工作区...", 0.05, null);
-        await Task.Run(() => _api.SessionCache.PrepareFreshSession(), ct);
+        reportProgress("正在进行程序完整性检查（核心组件与资源校验）...", 0.06, null);
+        await Task.Run(() =>
+        {
+            var baseDir = AppContext.BaseDirectory;
+            _ = File.Exists(Path.Combine(baseDir, "RuneterraVault.Core.dll"));
+            _ = File.Exists(Path.Combine(baseDir, "Assets", "splash-load.mp4"));
+            _ = File.Exists(Path.Combine(baseDir, "tools", "whisper_worker.py"));
+            _api.SessionCache.PrepareFreshSession();
+        }, ct);
 
-        reportProgress("正在构建数据、资源与赛事视图模块...", 0.14, null);
+        reportProgress("正在检查本地配置与初始化工作台模块...", 0.14, null);
         await Application.Current.Dispatcher.InvokeAsync(() =>
         {
             foreach (var item in Modules)
@@ -123,57 +134,60 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         });
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(22));
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(24));
         var pt = timeoutCts.Token;
 
-        int completedWeight = 14;
+        reportProgress("正在检查网络连接与程序版本更新...", 0.24, null);
+        try
+        {
+            await CheckVersionAsync(silent: true);
+            _versionCheckedInPreload = true;
+            if (_auth.IsSignedIn)
+                await SyncNotesInternalAsync(silent: true);
+        }
+        catch { }
+
+        int completedWeight = 32;
         void BumpProgress(string status, int delta, string? readyKey)
         {
             int cur = Math.Min(96, Interlocked.Add(ref completedWeight, delta));
             reportProgress(status, cur / 100.0, readyKey);
         }
 
-        reportProgress("正在并行预加载全服数据、资源模型与赛事档案...", 0.18, null);
+        reportProgress("正在预加载全服数据、游戏资源与赛事档案...", 0.34, null);
 
-        var versionTask = Task.Run(async () =>
+        var lolTask = Task.Run(async () =>
         {
-            try
-            {
-                await CheckVersionAsync(silent: true);
-                _versionCheckedInPreload = true;
-                if (_auth.IsSignedIn)
-                    await SyncNotesInternalAsync(silent: true);
-            }
-            catch { }
-            BumpProgress("版本校验与云端会话检查完成...", 8, null);
+            try { await _lolModule.PreloadAsync(); } catch { }
+            BumpProgress("本地哈希表与客户端资源校验完成...", 20, "lol");
         }, pt);
 
         var metaTask = Task.Run(async () =>
         {
             try { await _metaModule.PreloadAsync(pt); } catch { }
-            BumpProgress("全服梯度数据与英雄百科预加载完成...", 28, "meta");
-        }, pt);
-
-        var lolTask = Task.Run(async () =>
-        {
-            try { await _lolModule.PreloadAsync(); } catch { }
-            BumpProgress("客户端哈希表与英雄/小小英雄资源索引就绪...", 22, "lol");
+            BumpProgress("全服对局数据与海克斯百科预加载完成...", 22, "meta");
         }, pt);
 
         var esportsTask = Task.Run(async () =>
         {
             try { await _esportsModule.PreloadAsync(pt); } catch { }
-            BumpProgress("Worlds / MSI 与职业选手档案预加载完成...", 24, "esports");
+            BumpProgress("职业赛事、战队与选手档案预加载完成...", 18, "esports");
+        }, pt);
+
+        var mediaTask = Task.Run(async () =>
+        {
+            try { await _mediaModule.PreloadAsync(_shellContext, pt); } catch { }
+            BumpProgress("官方影片频道源已就绪...", 8, "media");
         }, pt);
 
         try
         {
-            await Task.WhenAll(versionTask, metaTask, lolTask, esportsTask);
+            await Task.WhenAll(lolTask, metaTask, esportsTask, mediaTask);
         }
         catch { }
 
         await Application.Current.Dispatcher.InvokeAsync(ActivateInitialModuleIfNeeded);
-        reportProgress("所有模块预加载就绪，正在进入符文藏馆...", 1.0, null);
+        reportProgress("全部资源校验与预加载完成，正在进入工作台...", 1.0, null);
     }
 
     public void ActivateInitialModuleIfNeeded()

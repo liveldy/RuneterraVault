@@ -385,3 +385,127 @@ func TestCargoRateLimitDoesNotTriggerAbortedReloginAndMsiHonorFormat(t *testing.
 		t.Fatalf("expected loggedIn=true after active BotPasswordSessionProvider response")
 	}
 }
+
+func TestTeamsAndTftEsports(t *testing.T) {
+	wikitext := `{{Infobox league|game=tft
+|name=Teamfight Tactics Macao Open
+|shortname=TFT Macao Open
+|sdate=2024-12-13
+|edate=2024-12-15
+|prizepoolusd=308,500
+|city=Cotai
+|country=Macau
+|patch=14.24
+|participants_number=512
+}}
+{{SoloPrizePool|syncPlayers=1
+|{{Slot|usdprize=100000|{{SoloOpponent|Shiquz|flag=cn}}}}
+|{{Slot|usdprize=25000|{{SoloOpponent|LiLuo|flag=cn}}}}
+|{{Slot|usdprize=15000|{{SoloOpponent|title|flag=jp}}}}
+}}`
+	sum, standings := parseTftWikitextPage("TFT_Open_Series/TFT_Macao_Open", wikitext)
+	if sum.ShortName != "TFT Macao Open" || sum.Year != 2024 || sum.Champion != "Shiquz" || len(standings) != 3 || standings[1].PrizeUsd != "$25,000" {
+		t.Fatalf("unexpected parsed TFT tournament: %+v standings=%+v", sum, standings)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("action") == "cargoquery" {
+			tbl := q.Get("tables")
+			switch {
+			case strings.Contains(tbl, "Tournaments") && !strings.Contains(tbl, "TournamentResults") && !strings.Contains(tbl, "TournamentRosters") && !strings.Contains(tbl, "MatchSchedule") && !strings.Contains(tbl, "ScoreboardGames"):
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"OverviewPage": "2024 Season World Championship", "Name": "Worlds 2024", "League": "World Championship", "Region": "International", "DateStart": "2024-09-25", "Year": "2024",
+					}}},
+				})
+			case strings.Contains(tbl, "TournamentResults"):
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"OverviewPage": "2024 Season World Championship", "League": "World Championship", "Region": "International", "Team": "T1", "Place": "1", "Place Number": "1", "Prize USD": "$450,000", "RosterLinks": "Faker;;Keria",
+					}}},
+				})
+			case strings.Contains(tbl, "TournamentRosters"):
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"OverviewPage": "2024 Season World Championship", "League": "World Championship", "Region": "International", "Team": "T1", "Short": "T1", "RosterLinks": "Faker", "Roles": "Mid", "Flags": "South Korea",
+					}}},
+				})
+			case strings.Contains(tbl, "MatchSchedule"):
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"OverviewPage": "2024 Season World Championship", "League": "World Championship", "Region": "International", "MatchId": "w24-fin", "Tab": "Finals", "Round": "Finals", "Team1": "T1", "Team2": "BLG", "Team1Score": "3", "Team2Score": "2", "Winner": "1", "BestOf": "5", "DateTime UTC": "2024-11-02 14:00:00",
+					}}},
+				})
+			case strings.Contains(tbl, "ScoreboardGames"):
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"Team1": "T1", "Team2": "BLG", "Winner": "1", "Team1Picks": "Ahri", "Team2Picks": "Sylas", "League": "World Championship", "Region": "International",
+					}}},
+				})
+			case tbl == "Teams":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"cargoquery": []map[string]any{{"title": map[string]string{
+						"Name": "T1", "OverviewPage": "T1", "Short": "T1", "Region": "Korea", "Location": "Seoul", "HeadCoach": "kkOma",
+					}}},
+				})
+			default:
+				_ = json.NewEncoder(w).Encode(map[string]any{"cargoquery": []any{}})
+			}
+			return
+		}
+		if strings.Contains(r.URL.Path, "versions.json") {
+			_ = json.NewEncoder(w).Encode([]string{"16.23.1"})
+			return
+		}
+		if strings.Contains(r.URL.Path, "championFull.json") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"Ahri": map[string]any{"id": "Ahri", "name": "九尾妖狐", "title": "阿狸"}}})
+			return
+		}
+		// Liquipedia TFT MediaWiki mock
+		if q.Get("list") == "categorymembers" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"query": map[string]any{"categorymembers": []map[string]string{{"title": "TFT_Open_Series/TFT_Macao_Open"}}}})
+			return
+		}
+		if q.Get("list") == "search" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"query": map[string]any{"search": []any{}}})
+			return
+		}
+		if q.Get("prop") == "revisions" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"query": map[string]any{"pages": map[string]any{"1": map[string]any{
+					"title": "TFT_Open_Series/TFT_Macao_Open",
+					"revisions": []map[string]any{{"slots": map[string]any{"main": map[string]string{"*": wikitext}}}},
+				}}},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"query": map[string]any{}})
+	}))
+	defer srv.Close()
+
+	svc, err := New(Config{
+		LeaguepediaAPIURL:   srv.URL + "/api.php",
+		LiquipediaTftAPIURL: srv.URL + "/tft.php",
+		DataDragonBaseURL:   srv.URL,
+		CacheDir:            t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("esports.New: %v", err)
+	}
+	ctx := context.Background()
+
+	teams, err := svc.GetTeams(ctx, true)
+	if err != nil || len(teams.Items) != 1 || teams.Items[0].WorldsTitles != 1 {
+		t.Fatalf("unexpected GetTeams: %+v err=%v", teams, err)
+	}
+	teamDet, err := svc.GetTeamDetail(ctx, "T1")
+	if err != nil || teamDet.Coach != "kkOma" || len(teamDet.RecentMatches) != 1 || len(teamDet.ChampionStats) != 1 {
+		t.Fatalf("unexpected GetTeamDetail: %+v err=%v", teamDet, err)
+	}
+
+	tftOv, err := svc.GetTftOverview(ctx, true)
+	if err != nil || len(tftOv.Tournaments) != 1 || tftOv.TopPlayers[0].Player != "Shiquz" || tftOv.TopPlayers[0].Titles != 1 {
+		t.Fatalf("unexpected GetTftOverview: %+v err=%v", tftOv, err)
+	}
+}

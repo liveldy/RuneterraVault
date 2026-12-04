@@ -398,3 +398,48 @@ public sealed partial class PlayerPhotoVm : ObservableObject
             Photo = await cache.GetPortraitBitmapAsync(Model.ImageUrl, 220, 220);
     }
 }
+
+public sealed partial class ClubCardVm : ObservableObject
+{
+    public EsportsClubSummary Model { get; }
+    public ClubCardVm(EsportsClubSummary model) => Model = model;
+
+    public string Id => Model.Id;
+    public string DisplayName => string.IsNullOrWhiteSpace(Model.DisplayName) ? Model.Name : Model.DisplayName;
+    public string Short => Model.Short;
+    public string RegionZh => Model.RegionZh;
+    public string BestHonorLabel => Model.BestHonorLabel;
+    public int WorldsTitles => Model.WorldsTitles;
+    public int MsiTitles => Model.MsiTitles;
+    public int Appearances => Model.Appearances;
+    public string HonorBadgeText => WorldsTitles > 0 || MsiTitles > 0
+        ? $"Worlds冠×{WorldsTitles} · MSI冠×{MsiTitles}"
+        : $"{BestHonorLabel} · {Appearances}届";
+    public string SubMeta => $"{RegionZh} · 参赛 {Appearances} 届 · 队员 {Model.RosterCount} 人";
+    public string Initials => DisplayName.Length >= 2 ? DisplayName[..2].ToUpperInvariant() : DisplayName.ToUpperInvariant();
+
+    [ObservableProperty] private BitmapSource? _logo;
+
+    public async Task LoadLogoAsync(EsportsImageCache cache)
+    {
+        if (Logo is null && !string.IsNullOrWhiteSpace(Model.LogoUrl))
+            Logo = await cache.GetBitmapAsync(Model.LogoUrl, 64);
+    }
+}
+
+public sealed partial class TftTournamentCardVm : ObservableObject
+{
+    public EsportsTftTournamentSummary Model { get; }
+    public TftTournamentCardVm(EsportsTftTournamentSummary model) => Model = model;
+
+    public string Page => Model.Page;
+    public string ShortName => string.IsNullOrWhiteSpace(Model.ShortName) ? Model.Name : Model.ShortName;
+    public string Name => Model.Name;
+    public string YearBadge => Model.Year > 0 ? Model.Year.ToString() : "TFT";
+    public string MetaLine => string.IsNullOrWhiteSpace(Model.PrizePoolUsd)
+        ? $"{Model.Location} · {Model.StartDate}"
+        : $"{Model.CountryZh} · 奖金 {Model.PrizePoolUsd} · {Model.StartDate}";
+    public string ChampionLine => string.IsNullOrWhiteSpace(Model.Champion)
+        ? "冠军：待定"
+        : $"冠 {Model.Champion}{(string.IsNullOrWhiteSpace(Model.RunnerUp) ? "" : $" · 亚 {Model.RunnerUp}")}";
+}
