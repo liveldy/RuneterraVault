@@ -107,12 +107,40 @@ public sealed class StaticMaterialInfo
                file.Contains("screenspace", StringComparison.Ordinal);
     }
 
+    public static bool IsFacialSubmeshName(string? submeshName)
+    {
+        if (string.IsNullOrWhiteSpace(submeshName)) return false;
+        var sm = submeshName.ToLowerInvariant();
+        if (sm.Contains("eyeglass", StringComparison.Ordinal) ||
+            sm.Contains("eyewear", StringComparison.Ordinal) ||
+            sm.Contains("goggle", StringComparison.Ordinal) ||
+            sm.Contains("glasses", StringComparison.Ordinal) ||
+            sm.Contains("visor", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return sm.StartsWith("eye", StringComparison.Ordinal) ||
+               sm.Contains("_eye", StringComparison.Ordinal) ||
+               sm.Contains("mouth", StringComparison.Ordinal) ||
+               sm.StartsWith("lip", StringComparison.Ordinal) ||
+               sm.Contains("_lip", StringComparison.Ordinal) ||
+               sm.Contains("eyeshadow", StringComparison.Ordinal) ||
+               sm.Contains("tattoo", StringComparison.Ordinal) ||
+               sm.StartsWith("face_", StringComparison.Ordinal) ||
+               sm is "face" or "basic" ||
+               sm.Contains("lash", StringComparison.Ordinal) ||
+               sm.Contains("brow", StringComparison.Ordinal) ||
+               sm.Contains("blush", StringComparison.Ordinal);
+    }
+
     public static bool IsFaceDecalTexture(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         var file = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
         return file.Contains("_face", StringComparison.Ordinal) ||
                file.EndsWith("face", StringComparison.Ordinal) ||
+               file.Contains("faceshape", StringComparison.Ordinal) ||
                file.Contains("_eyes", StringComparison.Ordinal) ||
                file.Contains("_mouth", StringComparison.Ordinal) ||
                file.Contains("eyelash", StringComparison.Ordinal);
@@ -386,24 +414,26 @@ public sealed class SkinMetadataSummary
 
             if (!string.IsNullOrWhiteSpace(promoted))
                 DefaultTexturePath = promoted;
+        }
 
-            if (string.IsNullOrWhiteSpace(FaceTexturePath))
-            {
-                FaceTexturePath = map.Values
-                    .Concat(TexturePaths)
-                    .Where(t => StaticMaterialInfo.IsFaceDecalTexture(t) && !StaticMaterialInfo.IsUtilityOrMaskPath(t))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderByDescending(t =>
-                    {
-                        var l = t.ToLowerInvariant();
-                        int s = 0;
-                        if (l.EndsWith("_face_tx_cm.tex", StringComparison.Ordinal) || l.EndsWith("_face_tx_cm.dds", StringComparison.Ordinal)) s += 60;
-                        if (l.Contains("face1", StringComparison.Ordinal)) s -= 20;
-                        if (l.Contains("finisher", StringComparison.Ordinal)) s -= 40;
-                        return s;
-                    })
-                    .FirstOrDefault();
-            }
+        if (string.IsNullOrWhiteSpace(FaceTexturePath))
+        {
+            FaceTexturePath = map.Values
+                .Concat(TexturePaths)
+                .Where(t => StaticMaterialInfo.IsFaceDecalTexture(t) &&
+                            !StaticMaterialInfo.IsUtilityOrMaskPath(t) &&
+                            !t.Contains("finisher", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(t =>
+                {
+                    var l = t.ToLowerInvariant();
+                    int s = 0;
+                    if (l.EndsWith("_face_tx_cm.tex", StringComparison.Ordinal) || l.EndsWith("_face_tx_cm.dds", StringComparison.Ordinal)) s += 60;
+                    if (l.Contains("faceshape", StringComparison.Ordinal)) s += 20;
+                    if (l.Contains("face1", StringComparison.Ordinal)) s -= 20;
+                    return s;
+                })
+                .FirstOrDefault();
         }
 
         return map;

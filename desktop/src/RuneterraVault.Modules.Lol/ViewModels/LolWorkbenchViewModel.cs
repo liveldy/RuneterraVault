@@ -599,14 +599,7 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
                     foreach (var part in model.Parts)
                     {
                         if (effectiveSubmeshPaths.ContainsKey(part.Name)) continue;
-                        var sm = part.Name.ToLowerInvariant();
-                        if (sm.StartsWith("eye", StringComparison.Ordinal) ||
-                            sm.StartsWith("mouth", StringComparison.Ordinal) ||
-                            sm.StartsWith("face_", StringComparison.Ordinal) ||
-                            sm is "face" or "basic" ||
-                            sm.Contains("brow", StringComparison.Ordinal) ||
-                            sm.Contains("blush", StringComparison.Ordinal) ||
-                            sm.Contains("lash", StringComparison.Ordinal))
+                        if (StaticMaterialInfo.IsFacialSubmeshName(part.Name))
                         {
                             effectiveSubmeshPaths[part.Name] = skin.FaceTexturePath;
                         }

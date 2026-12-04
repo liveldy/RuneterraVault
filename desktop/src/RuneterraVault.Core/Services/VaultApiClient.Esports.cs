@@ -37,6 +37,7 @@ public sealed class EsportsTournamentSummary
     [JsonPropertyName("finals_mvp")] public string FinalsMvp { get; set; } = "";
     [JsonPropertyName("team_count")] public int TeamCount { get; set; }
     [JsonPropertyName("participant_count")] public int ParticipantCount { get; set; }
+    [JsonPropertyName("league_logo_url")] public string LeagueLogoUrl { get; set; } = "";
 }
 
 public sealed class EsportsHonorItem
@@ -133,11 +134,13 @@ public sealed class EsportsRosterMember
     [JsonPropertyName("role_zh")] public string RoleZh { get; set; } = "";
     [JsonPropertyName("flag")] public string Flag { get; set; } = "";
     [JsonPropertyName("country_zh")] public string CountryZh { get; set; } = "";
+    [JsonPropertyName("portrait_url")] public string PortraitUrl { get; set; } = "";
 }
 
 public sealed class EsportsTeamStanding
 {
     [JsonPropertyName("place")] public string Place { get; set; } = "";
+    [JsonPropertyName("place_label")] public string PlaceLabel { get; set; } = "";
     [JsonPropertyName("place_number")] public int PlaceNumber { get; set; }
     [JsonPropertyName("team")] public string Team { get; set; } = "";
     [JsonPropertyName("team_zh")] public string TeamZh { get; set; } = "";
@@ -156,6 +159,8 @@ public sealed class EsportsMatchEntry
     [JsonPropertyName("match_id")] public string MatchId { get; set; } = "";
     [JsonPropertyName("tab")] public string Tab { get; set; } = "";
     [JsonPropertyName("round")] public string Round { get; set; } = "";
+    [JsonPropertyName("n_match_in_tab")] public int NMatchInTab { get; set; }
+    [JsonPropertyName("n_tab_in_page")] public int NTabInPage { get; set; }
     [JsonPropertyName("best_of")] public string BestOf { get; set; } = "";
     [JsonPropertyName("team1")] public string Team1 { get; set; } = "";
     [JsonPropertyName("team1_zh")] public string Team1Zh { get; set; } = "";
@@ -167,11 +172,17 @@ public sealed class EsportsMatchEntry
     [JsonPropertyName("score2")] public string Score2 { get; set; } = "";
     [JsonPropertyName("winner")] public string Winner { get; set; } = "";
     [JsonPropertyName("datetime_utc")] public string DateTimeUtc { get; set; } = "";
+    [JsonPropertyName("vod_highlight_url")] public string VodHighlightUrl { get; set; } = "";
+    [JsonPropertyName("vod_interview_url")] public string VodInterviewUrl { get; set; } = "";
+    [JsonPropertyName("bilibili_url")] public string BilibiliUrl { get; set; } = "";
+    [JsonPropertyName("youtube_url")] public string YouTubeUrl { get; set; } = "";
 }
 
 public sealed class EsportsGameEntry
 {
     [JsonPropertyName("game_id")] public string GameId { get; set; } = "";
+    [JsonPropertyName("match_id")] public string MatchId { get; set; } = "";
+    [JsonPropertyName("game_in_match")] public int GameInMatch { get; set; }
     [JsonPropertyName("team1")] public string Team1 { get; set; } = "";
     [JsonPropertyName("team2")] public string Team2 { get; set; } = "";
     [JsonPropertyName("winner")] public string Winner { get; set; } = "";
@@ -182,6 +193,9 @@ public sealed class EsportsGameEntry
     [JsonPropertyName("team2_bans")] public List<EsportsChampionRef> Team2Bans { get; set; } = new();
     [JsonPropertyName("team1_picks")] public List<EsportsChampionRef> Team1Picks { get; set; } = new();
     [JsonPropertyName("team2_picks")] public List<EsportsChampionRef> Team2Picks { get; set; } = new();
+    [JsonPropertyName("vod_url")] public string VodUrl { get; set; } = "";
+    [JsonPropertyName("bilibili_url")] public string BilibiliUrl { get; set; } = "";
+    [JsonPropertyName("youtube_url")] public string YouTubeUrl { get; set; } = "";
 }
 
 public sealed class EsportsChampionPickStat
@@ -255,6 +269,8 @@ public sealed class EsportsPlayerMatchGame
     [JsonPropertyName("gold")] public int Gold { get; set; }
     [JsonPropertyName("damage")] public int Damage { get; set; }
     [JsonPropertyName("gamelength")] public string Gamelength { get; set; } = "";
+    [JsonPropertyName("bilibili_url")] public string BilibiliUrl { get; set; } = "";
+    [JsonPropertyName("youtube_url")] public string YouTubeUrl { get; set; } = "";
 }
 
 public sealed class EsportsPlayerImageItem
@@ -290,7 +306,7 @@ public sealed class EsportsPlayerDetailResponse
 public sealed partial class VaultApiClient
 {
     private readonly ConcurrentDictionary<string, byte[]> _imageByteCache = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _imgGate = new(6, 6);
+    private readonly SemaphoreSlim _imgGate = new(12, 12);
     public string? LastEsportsError { get; private set; }
 
     public async Task<EsportsOverviewResponse?> GetEsportsOverviewAsync(bool forceRefresh = false, CancellationToken ct = default)

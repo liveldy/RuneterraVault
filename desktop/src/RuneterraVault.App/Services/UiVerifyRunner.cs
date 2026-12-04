@@ -117,8 +117,17 @@ public static class UiVerifyRunner
                     {
                         lolVm.SelectedCompanion = chibiGwen;
                         await Task.Delay(1400);
+                        CaptureWindow(win, Path.Combine(outDir, "04_little_legends_3d.png"));
+
+                        var gwenSkin3 = lolVm.SelectedCompanionVariants.FirstOrDefault(v => v.Node.SkinIndex == 3)
+                                        ?? lolVm.SelectedCompanionVariants.Skip(2).FirstOrDefault();
+                        if (gwenSkin3 is not null)
+                        {
+                            lolVm.SelectedCompanionVariant = gwenSkin3;
+                            await Task.Delay(1200);
+                            CaptureWindow(win, Path.Combine(outDir, "04c_little_legends_gwen_skin3.png"));
+                        }
                     }
-                    CaptureWindow(win, Path.Combine(outDir, "04_little_legends_3d.png"));
 
                     var teaBear = lolVm.LittleLegends.FirstOrDefault(c =>
                         c.LittleLegend?.SpeciesKey.Equals("petbubbleteabear", StringComparison.OrdinalIgnoreCase) == true);
@@ -127,6 +136,24 @@ public static class UiVerifyRunner
                         lolVm.SelectedCompanion = teaBear;
                         await Task.Delay(1400);
                         CaptureWindow(win, Path.Combine(outDir, "04b_little_legends_tea_bear.png"));
+                    }
+
+                    var chibiEz = lolVm.LittleLegends.FirstOrDefault(c =>
+                        c.LittleLegend?.SpeciesKey.Equals("petchibiezreal", StringComparison.OrdinalIgnoreCase) == true);
+                    if (chibiEz is not null)
+                    {
+                        lolVm.SelectedCompanion = chibiEz;
+                        await Task.Delay(1400);
+                        CaptureWindow(win, Path.Combine(outDir, "04d_little_legends_ezreal.png"));
+                    }
+
+                    var petMoth = lolVm.LittleLegends.FirstOrDefault(c =>
+                        c.LittleLegend?.SpeciesKey.Equals("petmoth", StringComparison.OrdinalIgnoreCase) == true);
+                    if (petMoth is not null)
+                    {
+                        lolVm.SelectedCompanion = petMoth;
+                        await Task.Delay(1400);
+                        CaptureWindow(win, Path.Combine(outDir, "04e_little_legends_moth.png"));
                     }
 
                     // Tab 2: 语音与转文字 + Editable Note test
@@ -219,10 +246,20 @@ public static class UiVerifyRunner
                         await Task.Delay(3200);
                         CaptureWindow(win, Path.Combine(outDir, "12_esports_worlds.png"));
 
+                        // Switch to Knockout Bracket Tree tab
+                        eVm.TournamentDetailTab = 1;
+                        await Task.Delay(1500);
+                        CaptureWindow(win, Path.Combine(outDir, "12c_esports_worlds_bracket.png"));
+
                         // Switch to Champion BP Stats tab
                         eVm.TournamentDetailTab = 2;
                         await Task.Delay(1500);
                         CaptureWindow(win, Path.Combine(outDir, "12b_esports_worlds_bp.png"));
+
+                        // Switch to Single-Game BP Details + Video Links tab
+                        eVm.TournamentDetailTab = 3;
+                        await Task.Delay(1500);
+                        CaptureWindow(win, Path.Combine(outDir, "12d_esports_worlds_games.png"));
                         eVm.TournamentDetailTab = 0;
 
                         // Switch to MSI tab

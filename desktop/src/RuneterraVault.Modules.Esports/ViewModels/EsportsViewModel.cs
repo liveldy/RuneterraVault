@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,7 +16,10 @@ public sealed partial class EsportsViewModel : ObservableObject
     private CancellationTokenSource? _tourCts;
     private CancellationTokenSource? _playerCts;
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _loadMoreCts;
     private bool _initialized;
+
+    private const int PlayerBatchSize = 36;
 
     public EsportsViewModel(VaultShellContext shell)
     {
@@ -25,7 +29,7 @@ public sealed partial class EsportsViewModel : ObservableObject
         RoleOptions.Add("全部");
     }
 
-    // Main Top Sub-Tabs: 0 = 全球总决赛(S赛), 1 = 季中冠军赛(MSI), 2 = 热门职业选手
+    // Main Top Sub-Tabs: 0 = 全球总决赛 (Worlds), 1 = 季中冠军赛 (MSI), 2 = 职业选手
     [ObservableProperty] private int _selectedSectionIndex;
     public bool IsWorldsTabSelected => SelectedSectionIndex == 0;
     public bool IsMsiTabSelected => SelectedSectionIndex == 1;
@@ -47,10 +51,17 @@ public sealed partial class EsportsViewModel : ObservableObject
             SelectedPlayer = HotPlayers[0];
     }
 
-    // Inner Tournament Detail Sub-Tabs: 0=名次与阵容, 1=赛程战果, 2=英雄BP统计, 3=单局BP明细
+    // Inner Tournament Detail Sub-Tabs: 0=名次与阵容, 1=赛程树状图, 2=英雄BP统计, 3=单局BP明细
     [ObservableProperty] private int _tournamentDetailTab;
+    [ObservableProperty] private bool _showScheduleListMode;
 
-    // Inner Player Dossier Sub-Tabs: 0=S/MSI荣誉与历程, 1=世界赛英雄池, 2=单局战绩记录, 3=历代赛事影像
+    partial void OnTournamentDetailTabChanged(int value)
+    {
+        if (value == 3 && ActiveGames.Count > 0)
+            _ = Task.WhenAll(ActiveGames.Take(35).Select(g => g.LoadIconsAsync(_imgCache)));
+    }
+
+    // Inner Player Dossier Sub-Tabs: 0=Worlds/MSI荣誉与历程, 1=英雄池, 2=对局记录, 3=历代赛事影像
     [ObservableProperty] private int _playerDetailTab;
 
     [ObservableProperty] private bool _isBusy;
@@ -81,11 +92,15 @@ public sealed partial class EsportsViewModel : ObservableObject
     [ObservableProperty] private TournamentCardVm? _activeTournamentSummary;
     public ObservableCollection<StandingRowVm> ActiveStandings { get; } = new();
     public ObservableCollection<MatchRowVm> ActiveMatches { get; } = new();
+    public ObservableCollection<BracketTreeSectionVm> ActiveBracketTrees { get; } = new();
+    public ObservableCollection<MatchStageGroupVm> ActiveMatchStages { get; } = new();
     public ObservableCollection<ChampionStatRowVm> ActiveChampStats { get; } = new();
     public ObservableCollection<GameRowVm> ActiveGames { get; } = new();
     [ObservableProperty] private int _activeTournamentGameCount;
+    public bool HasBracketTrees => ActiveBracketTrees.Count > 0;
+    public bool HasMatchStages => ActiveMatchStages.Count > 0;
 
-    // Popular Pro Players Directory & Filters
+    // Pro Players Directory & Filters (Immersive Infinite Scroll — No Pagination)
     public ObservableCollection<PlayerCardVm> HotPlayers { get; } = new();
     public ObservableCollection<string> RegionOptions { get; } = new();
     public ObservableCollection<string> RoleOptions { get; } = new();
@@ -99,19 +114,24 @@ public sealed partial class EsportsViewModel : ObservableObject
     [ObservableProperty] private bool _filterChampionOnly;
     [ObservableProperty] private bool _filterActiveOnly;
     [ObservableProperty] private int _totalMatchedPlayers;
-    [ObservableProperty] private int _playerPageIndex;
-    [ObservableProperty] private int _totalPlayerPages = 1;
-    private const int PlayerPageSize = 24;
+    [ObservableProperty] private bool _isLoadingMorePlayers;
+    [ObservableProperty] private bool _hasMorePlayers;
 
-    public string PageSummaryText => $"第 {PlayerPageIndex + 1} / {Math.Max(1, TotalPlayerPages)} 页 · 共 {TotalMatchedPlayers} 位世界赛/MSI选手";
-    public bool CanGoPrevPage => PlayerPageIndex > 0;
-    public bool CanGoNextPage => PlayerPageIndex + 1 < TotalPlayerPages;
+    public string PageSummaryText => HasMorePlayers
+        ? $"已载入 {HotPlayers.Count} / 共 {TotalMatchedPlayers} 位选手（下滑自动加载更多）"
+        : $"已全部显示 {HotPlayers.Count} 位 Worlds / MSI 职业选手";
 
     partial void OnSelectedEventScopeChanged(string value) { if (_initialized) _ = SearchPlayersCommand.ExecuteAsync(null); }
     partial void OnSelectedRegionFilterChanged(string value) { if (_initialized) _ = SearchPlayersCommand.ExecuteAsync(null); }
     partial void OnSelectedRoleFilterChanged(string value) { if (_initialized) _ = SearchPlayersCommand.ExecuteAsync(null); }
     partial void OnFilterChampionOnlyChanged(bool value) { if (_initialized) _ = SearchPlayersCommand.ExecuteAsync(null); }
     partial void OnFilterActiveOnlyChanged(bool value) { if (_initialized) _ = SearchPlayersCommand.ExecuteAsync(null); }
+
+    partial void OnPlayerSearchQueryChanged(string value)
+    {
+        if (!_initialized) return;
+        _ = DebouncedSearchAsync();
+    }
 
     partial void OnSelectedPlayerChanged(PlayerCardVm? value)
     {
@@ -129,7 +149,7 @@ public sealed partial class EsportsViewModel : ObservableObject
     [ObservableProperty] private BitmapSource? _playerHeroPortrait;
     [ObservableProperty] private BitmapSource? _playerHeroTeamLogo;
     [ObservableProperty] private EsportsPlayerAggregateStats _playerStats = new();
-    public string PlayerWinLossSummary => $"{PlayerStats.Wins} 胜 {PlayerStats.Losses} 负 · S赛 {PlayerStats.WorldsGames} 局 / MSI {PlayerStats.MsiGames} 局";
+    public string PlayerWinLossSummary => $"{PlayerStats.Wins} 胜 {PlayerStats.Losses} 负 · Worlds {PlayerStats.WorldsGames} 局 / MSI {PlayerStats.MsiGames} 局";
     public string PlayerAvgKdaSummary => $"{PlayerStats.AvgKills:F1} / {PlayerStats.AvgDeaths:F1} / {PlayerStats.AvgAssists:F1}";
     public bool HasFavChamps => PlayerFavChamps.Count > 0;
 
@@ -157,10 +177,34 @@ public sealed partial class EsportsViewModel : ObservableObject
             SelectedSectionIndex = idx;
     }
 
+    [RelayCommand]
+    private void ToggleScheduleMode(string mode)
+    {
+        ShowScheduleListMode = string.Equals(mode, "list", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private void OpenVideoUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                StatusBanner = $"无法打开视频链接：{ex.Message}";
+            }
+        }
+    }
+
     private async Task RefreshOverviewAsync(bool force)
     {
         IsBusy = true;
-        StatusBanner = "正在从服务端拉取全球总决赛、季中冠军赛及选手数据库...";
+        StatusBanner = "正在连接服务端每日快照，载入 Worlds、MSI 与职业选手数据库...";
         try
         {
             var ov = await _shell.ApiClient.GetEsportsOverviewAsync(force);
@@ -176,7 +220,7 @@ public sealed partial class EsportsViewModel : ObservableObject
             DataSourceInfo = $"数据源：{ov.DataSource} · 英雄本地化 {ov.ChampionsZhCount} 位";
             StatusBanner = !string.IsNullOrWhiteSpace(ov.Notice)
                 ? ov.Notice
-                : $"已载入 {ov.Worlds.Count} 届 S 赛 · {ov.Msi.Count} 届 MSI · {ov.TotalPlayers} 位国际赛事选手";
+                : $"已载入 {ov.Worlds.Count} 届 Worlds · {ov.Msi.Count} 届 MSI · {ov.TotalPlayers} 位职业选手";
 
             await RunOnUiAsync(() =>
             {
@@ -204,8 +248,6 @@ public sealed partial class EsportsViewModel : ObservableObject
             _ = LoadListLogosAsync(WorldsList);
             _ = LoadListLogosAsync(MsiList);
 
-            // Populate initial page of Hot Players via SearchPlayers so portraits/ranks match cleanly.
-            PlayerPageIndex = 0;
             await ExecutePlayerSearchAsync(selectFirst: SelectedPlayer is null);
 
             if (IsWorldsTabSelected && SelectedWorlds is not null)
@@ -219,12 +261,21 @@ public sealed partial class EsportsViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task SearchPlayersAsync()
+    private async Task DebouncedSearchAsync()
     {
-        PlayerPageIndex = 0;
-        await ExecutePlayerSearchAsync(selectFirst: true);
+        _searchCts?.Cancel();
+        var localCts = new CancellationTokenSource();
+        _searchCts = localCts;
+        try
+        {
+            await Task.Delay(220, localCts.Token);
+            await ExecutePlayerSearchAsync(selectFirst: true);
+        }
+        catch (OperationCanceledException) { }
     }
+
+    [RelayCommand]
+    private async Task SearchPlayersAsync() => await ExecutePlayerSearchAsync(selectFirst: true);
 
     [RelayCommand]
     private async Task ResetPlayerFiltersAsync()
@@ -235,29 +286,13 @@ public sealed partial class EsportsViewModel : ObservableObject
         SelectedRoleFilter = "全部";
         FilterChampionOnly = false;
         FilterActiveOnly = false;
-        PlayerPageIndex = 0;
-        await ExecutePlayerSearchAsync(selectFirst: true);
-    }
-
-    [RelayCommand]
-    private async Task PrevPlayerPageAsync()
-    {
-        if (PlayerPageIndex <= 0) return;
-        PlayerPageIndex--;
-        await ExecutePlayerSearchAsync(selectFirst: true);
-    }
-
-    [RelayCommand]
-    private async Task NextPlayerPageAsync()
-    {
-        if (PlayerPageIndex + 1 >= TotalPlayerPages) return;
-        PlayerPageIndex++;
         await ExecutePlayerSearchAsync(selectFirst: true);
     }
 
     private async Task ExecutePlayerSearchAsync(bool selectFirst)
     {
         _searchCts?.Cancel();
+        _loadMoreCts?.Cancel();
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
 
@@ -269,26 +304,80 @@ public sealed partial class EsportsViewModel : ObservableObject
             SelectedRoleFilter,
             FilterChampionOnly,
             FilterActiveOnly,
-            PlayerPageSize,
-            PlayerPageIndex * PlayerPageSize,
+            PlayerBatchSize,
+            0,
             ct);
         if (ct.IsCancellationRequested || res is null) return;
 
+        List<PlayerCardVm> batch = new(res.Items.Count);
         await RunOnUiAsync(() =>
         {
             TotalMatchedPlayers = res.Total;
-            TotalPlayerPages = Math.Max(1, (res.Total + PlayerPageSize - 1) / PlayerPageSize);
-            OnPropertyChanged(nameof(PageSummaryText));
-            OnPropertyChanged(nameof(CanGoPrevPage));
-            OnPropertyChanged(nameof(CanGoNextPage));
-
             HotPlayers.Clear();
-            foreach (var p in res.Items) HotPlayers.Add(new PlayerCardVm(p));
+            foreach (var p in res.Items)
+            {
+                var vm = new PlayerCardVm(p);
+                HotPlayers.Add(vm);
+                batch.Add(vm);
+            }
+            HasMorePlayers = HotPlayers.Count < res.Total;
+            OnPropertyChanged(nameof(PageSummaryText));
             if (selectFirst && HotPlayers.Count > 0)
                 SelectedPlayer = HotPlayers[0];
         });
 
-        await Task.WhenAll(HotPlayers.ToList().Select(c => c.LoadMediaAsync(_imgCache)));
+        await Task.WhenAll(batch.Select(c => c.LoadMediaAsync(_imgCache)));
+    }
+
+    [RelayCommand]
+    public async Task LoadMorePlayersAsync()
+    {
+        if (IsLoadingMorePlayers || !HasMorePlayers) return;
+        _loadMoreCts?.Cancel();
+        _loadMoreCts = new CancellationTokenSource();
+        var ct = _loadMoreCts.Token;
+
+        IsLoadingMorePlayers = true;
+        try
+        {
+            int currentCount = HotPlayers.Count;
+            var evParam = SelectedEventScope == "全部" ? "" : SelectedEventScope;
+            var res = await _shell.ApiClient.SearchEsportsPlayersAsync(
+                PlayerSearchQuery,
+                evParam,
+                SelectedRegionFilter,
+                SelectedRoleFilter,
+                FilterChampionOnly,
+                FilterActiveOnly,
+                PlayerBatchSize,
+                currentCount,
+                ct);
+            if (ct.IsCancellationRequested || res is null) return;
+
+            var appended = new List<PlayerCardVm>();
+            await RunOnUiAsync(() =>
+            {
+                TotalMatchedPlayers = res.Total;
+                var existing = HotPlayers.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in res.Items)
+                {
+                    if (existing.Add(p.Id))
+                    {
+                        var vm = new PlayerCardVm(p);
+                        HotPlayers.Add(vm);
+                        appended.Add(vm);
+                    }
+                }
+                HasMorePlayers = res.Items.Count > 0 && HotPlayers.Count < res.Total;
+                OnPropertyChanged(nameof(PageSummaryText));
+            });
+
+            await Task.WhenAll(appended.Select(c => c.LoadMediaAsync(_imgCache)));
+        }
+        finally
+        {
+            IsLoadingMorePlayers = false;
+        }
     }
 
     [RelayCommand]
@@ -337,6 +426,8 @@ public sealed partial class EsportsViewModel : ObservableObject
         TournamentCardVm? cardVm = null;
         List<StandingRowVm>? standings = null;
         List<MatchRowVm>? matches = null;
+        List<BracketTreeSectionVm>? trees = null;
+        List<MatchStageGroupVm>? stages = null;
         List<ChampionStatRowVm>? champStats = null;
         List<GameRowVm>? games = null;
         try
@@ -347,6 +438,7 @@ public sealed partial class EsportsViewModel : ObservableObject
             cardVm = new TournamentCardVm(detail.Summary);
             standings = detail.Standings.Select(s => new StandingRowVm(s)).ToList();
             matches = detail.Matches.Select(m => new MatchRowVm(m)).ToList();
+            (trees, stages) = EsportsBracketBuilder.Build(matches);
             champStats = detail.ChampionStats.Select(c => new ChampionStatRowVm(c)).ToList();
             games = detail.Games.Select(g => new GameRowVm(g)).ToList();
 
@@ -361,11 +453,20 @@ public sealed partial class EsportsViewModel : ObservableObject
                 ActiveMatches.Clear();
                 foreach (var m in matches) ActiveMatches.Add(m);
 
+                ActiveBracketTrees.Clear();
+                foreach (var t in trees) ActiveBracketTrees.Add(t);
+
+                ActiveMatchStages.Clear();
+                foreach (var st in stages) ActiveMatchStages.Add(st);
+
                 ActiveChampStats.Clear();
                 foreach (var c in champStats) ActiveChampStats.Add(c);
 
                 ActiveGames.Clear();
                 foreach (var g in games) ActiveGames.Add(g);
+
+                OnPropertyChanged(nameof(HasBracketTrees));
+                OnPropertyChanged(nameof(HasMatchStages));
             });
         }
         finally
@@ -373,14 +474,35 @@ public sealed partial class EsportsViewModel : ObservableObject
             if (!ct.IsCancellationRequested) IsTournamentLoading = false;
         }
 
+        // Stage 1 (<0.3s): Fast Data Dragon champion icons + main crest + initial game BP rows (zero starvation from Fandom cutouts)
         if (cardVm is not null && !ct.IsCancellationRequested)
         {
-            var tasks = new List<Task> { cardVm.LoadLogosAsync(_imgCache) };
-            if (standings is not null) tasks.AddRange(standings.Select(s => s.LoadLogoAsync(_imgCache)));
-            if (champStats is not null) tasks.AddRange(champStats.Take(60).Select(c => c.LoadIconAsync(_imgCache)));
-            if (matches is not null) tasks.AddRange(matches.Take(40).Select(m => m.LoadLogosAsync(_imgCache)));
-            if (games is not null) tasks.AddRange(games.Take(25).Select(g => g.LoadIconsAsync(_imgCache)));
-            await Task.WhenAll(tasks);
+            var fastTasks = new List<Task> { cardVm.LoadLogosAsync(_imgCache) };
+            if (champStats is not null) fastTasks.AddRange(champStats.Select(c => c.LoadIconAsync(_imgCache)));
+            await Task.WhenAll(fastTasks);
+
+            if (games is not null && !ct.IsCancellationRequested)
+                await Task.WhenAll(games.Take(40).Select(g => g.LoadIconsAsync(_imgCache)));
+
+            var stage2 = new List<Task>();
+            if (standings is not null) stage2.AddRange(standings.Take(6).Select(s => s.LoadLogoAsync(_imgCache)));
+            if (matches is not null) stage2.AddRange(matches.Select(m => m.LoadLogosAsync(_imgCache)));
+            if (stage2.Count > 0 && !ct.IsCancellationRequested)
+                await Task.WhenAll(stage2);
+
+            if (games is not null && games.Count > 40 && !ct.IsCancellationRequested)
+            {
+                foreach (var batch in games.Skip(40).Chunk(25))
+                {
+                    if (ct.IsCancellationRequested) break;
+                    await Task.WhenAll(batch.Select(g => g.LoadIconsAsync(_imgCache)));
+                }
+            }
+
+            if (standings is not null && standings.Count > 6 && !ct.IsCancellationRequested)
+            {
+                await Task.WhenAll(standings.Skip(6).Select(s => s.LoadLogoAsync(_imgCache)));
+            }
         }
     }
 
@@ -426,7 +548,7 @@ public sealed partial class EsportsViewModel : ObservableObject
                 PlayerTeamLine = $"效力战队：{teamText} · 位置：{s.RoleZh} · 状态：{statusTag}";
                 PlayerMetaExtra = !string.IsNullOrWhiteSpace(detail.Contract)
                     ? $"合约到期：{detail.Contract}"
-                    : $"累计 S赛 ×{s.WorldsAppearances} · MSI ×{s.MsiAppearances}";
+                    : $"累计 Worlds ×{s.WorldsAppearances} · MSI ×{s.MsiAppearances}";
                 PlayerSoloqLine = detail.SoloqueueIds.Count > 0
                     ? "排位赛 ID：" + string.Join(" / ", detail.SoloqueueIds.Take(5))
                     : "";
@@ -470,7 +592,7 @@ public sealed partial class EsportsViewModel : ObservableObject
             {
                 imgTasks.Add(Task.Run(async () =>
                 {
-                    var bmp = await _imgCache.GetBitmapAsync(sumModel.PortraitURLSafe(), 220, ct);
+                    var bmp = await _imgCache.GetPortraitBitmapAsync(sumModel.PortraitURLSafe(), 216, 268, ct);
                     if (bmp is not null && !ct.IsCancellationRequested)
                     {
                         await RunOnUiAsync(() =>
@@ -499,7 +621,7 @@ public sealed partial class EsportsViewModel : ObservableObject
             if (favs is not null) imgTasks.AddRange(favs.Select(fc => fc.LoadIconAsync(_imgCache)));
             if (honors is not null) imgTasks.AddRange(honors.Select(h => h.LoadLogoAsync(_imgCache)));
             if (appearances is not null) imgTasks.AddRange(appearances.Select(a => a.LoadLogoAsync(_imgCache)));
-            if (pool is not null) imgTasks.AddRange(pool.Take(40).Select(c => c.LoadIconAsync(_imgCache)));
+            if (pool is not null) imgTasks.AddRange(pool.Select(c => c.LoadIconAsync(_imgCache)));
             if (games is not null) imgTasks.AddRange(games.Take(40).Select(g => g.LoadIconAsync(_imgCache)));
             if (photos is not null) imgTasks.AddRange(photos.Take(24).Select(ph => ph.LoadPhotoAsync(_imgCache)));
             await Task.WhenAll(imgTasks);

@@ -459,6 +459,33 @@ public class CoreIntegrationTests
                 Assert.DoesNotContain("noise", pearlTex, StringComparison.OrdinalIgnoreCase);
         }
 
+        // 2b. Facial submesh classifier & cross-theme / extra face submeshes (Buglet / ChibiEzreal / ChibiAnnie)
+        Assert.True(StaticMaterialInfo.IsFacialSubmeshName("Lip"));
+        Assert.True(StaticMaterialInfo.IsFacialSubmeshName("Lip_Base"));
+        Assert.True(StaticMaterialInfo.IsFacialSubmeshName("Eyeshadow_Base"));
+        Assert.True(StaticMaterialInfo.IsFacialSubmeshName("ClosedMouth_MAT"));
+        Assert.True(StaticMaterialInfo.IsFacialSubmeshName("Eye_MAT"));
+        Assert.False(StaticMaterialInfo.IsFacialSubmeshName("Eyeglass"));
+        Assert.False(StaticMaterialInfo.IsFacialSubmeshName("Body"));
+
+        var buglet = companions.FirstOrDefault(c => c.SpeciesKey.Equals("petbuglet", StringComparison.OrdinalIgnoreCase));
+        if (buglet is not null)
+        {
+            var bugBase = LittleLegendsCatalogService.LoadVariants(buglet, compMeta, names).OrderBy(v => v.SkinIndex).FirstOrDefault();
+            Assert.NotNull(bugBase);
+            Assert.False(StaticMaterialInfo.IsWeakDefaultTexture(bugBase!.DefaultTexturePath));
+            if (!string.IsNullOrWhiteSpace(bugBase.FaceTexturePath))
+                Assert.DoesNotContain("kaiju2", bugBase.FaceTexturePath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var ez = companions.FirstOrDefault(c => c.SpeciesKey.Equals("petchibiezreal", StringComparison.OrdinalIgnoreCase));
+        if (ez is not null)
+        {
+            var ezBase = LittleLegendsCatalogService.LoadVariants(ez, compMeta, names).FirstOrDefault();
+            Assert.NotNull(ezBase);
+            Assert.False(string.IsNullOrWhiteSpace(ezBase!.FaceTexturePath));
+        }
+
         // 3. _LayerTex sampler ranking
         var layerMat = new StaticMaterialInfo
         {

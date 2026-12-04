@@ -142,15 +142,20 @@ func TestEsportsServiceFullFlowAndSecurity(t *testing.T) {
 				}
 			case tables == "PlayerImages":
 				rows = []map[string]string{
-					{"FileName": "T1 Faker 2024 Worlds.png", "Link": "Faker", "Team": "T1", "Tournament": "Worlds 2024", "ImageType": "Jersey", "SortDate": "2024-10-01"},
+					{"FileName": "SKT Faker 2016.png", "Link": "Faker", "Team": "SK Telecom T1", "Tournament": "LCK/2016 Season/Summer", "ImageType": "Headshot", "SortDate": "", "IsProfileImage": "1"},
+					{"FileName": "T1 Faker 2025 Split 1.png", "Link": "Faker", "Team": "T1", "Tournament": "LCK/2025 Season/Cup", "ImageType": "Headshot", "SortDate": "", "IsProfileImage": "1"},
 				}
 			case tables == "MatchSchedule":
 				rows = []map[string]string{
-					{"OverviewPage": "2024 Season World Championship", "Tab": "Knockouts", "MatchId": "Finals", "Round": "Finals", "BestOf": "5", "Team1": "Bilibili Gaming", "Team2": "T1", "Team1Score": "2", "Team2Score": "3", "Winner": "2", "DateTime UTC": "2024-11-02 14:00:00"},
+					{"OverviewPage": "2024 Season World Championship", "Tab": "Finals", "MatchId": "Finals_1", "N_MatchInTab": "1", "N_TabInPage": "8", "Round": "Finals", "BestOf": "5", "Team1": "Bilibili Gaming", "Team2": "T1", "Team1Score": "2", "Team2Score": "3", "Winner": "2", "DateTime UTC": "2024-11-02 14:00:00", "VodHighlights": "https://youtu.be/test-hi"},
 				}
 			case tables == "ScoreboardGames":
 				rows = []map[string]string{
 					{"OverviewPage": "2024 Season World Championship", "GameId": "Finals_G5", "Team1": "Bilibili Gaming", "Team2": "T1", "Winner": "2", "Gamelength": "32:14", "Patch": "14.18", "DateTime UTC": "2024-11-02 18:00:00", "Team1Bans": "Ahri,Annie", "Team2Bans": "K'Sante", "Team1Picks": "Ahri", "Team2Picks": "Galio"},
+				}
+			case tables == "MatchScheduleGame":
+				rows = []map[string]string{
+					{"OverviewPage": "2024 Season World Championship", "GameId": "Finals_G5", "MatchId": "Finals_1", "N_GameInMatch": "5", "VodGameStart": "https://youtu.be/test-g5"},
 				}
 			case strings.HasPrefix(tables, "ScoreboardPlayers"):
 				rows = []map[string]string{
@@ -212,8 +217,14 @@ func TestEsportsServiceFullFlowAndSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOverview: %v", err)
 	}
-	if len(ov.Worlds) != 1 || ov.Worlds[0].Code != "S14" || ov.Worlds[0].Champion != "T1" {
-		t.Fatalf("unexpected Worlds overview (must exclude LPL Regional Finals): %+v", ov.Worlds)
+	if len(ov.Worlds) != 1 || ov.Worlds[0].Code != "S14" || ov.Worlds[0].Champion != "T1" || ov.Worlds[0].LeagueLogoURL == "" {
+		t.Fatalf("unexpected Worlds overview (must exclude LPL Regional Finals & include league logo): %+v", ov.Worlds)
+	}
+	if TranslateTeamName("Bilibili Gaming") != "BLG" || TranslateTeamName("SK Telecom T1") != "SKT T1" || TranslateTeamName("Invictus Gaming") != "IG" {
+		t.Fatalf("expected short English team names without Chinese suffix")
+	}
+	if FormatPlacementLabel(1, "1") != "冠军" || FormatPlacementLabel(2, "2") != "亚军" || FormatPlacementLabel(3, "3-4") != "四强" || FormatPlacementLabel(5, "5-8") != "八强" {
+		t.Fatalf("unexpected Chinese tier placement formatting")
 	}
 	if len(ov.Msi) != 1 || ov.Msi[0].Champion != "Gen.G" {
 		t.Fatalf("unexpected MSI overview: %+v", ov.Msi)
@@ -258,14 +269,23 @@ func TestEsportsServiceFullFlowAndSecurity(t *testing.T) {
 	if td.Games[0].Team1Picks[0].NameZh != "阿狸" {
 		t.Fatalf("expected localized champion 阿狸, got %+v", td.Games[0].Team1Picks[0])
 	}
+	if td.Standings[0].PlaceLabel != "冠军" || td.Standings[0].Roster[2].PortraitURL == "" {
+		t.Fatalf("expected 冠军 place label and roster portrait URL, got %+v", td.Standings[0])
+	}
+	if td.Games[0].VodURL != "https://youtu.be/test-g5" || !strings.Contains(td.Games[0].BilibiliURL, "search.bilibili.com") {
+		t.Fatalf("expected game VOD + bilibili fallback links, got vod=%q bili=%q", td.Games[0].VodURL, td.Games[0].BilibiliURL)
+	}
 
 	// Player full dossier
 	pd, err := svc.GetPlayerDetail(ctx, "Faker")
 	if err != nil {
 		t.Fatalf("GetPlayerDetail: %v", err)
 	}
-	if pd.CareerStats.Games != 1 || pd.CareerStats.Wins != 1 || len(pd.ChampionPool) != 1 || len(pd.Images) != 1 {
+	if pd.CareerStats.Games != 1 || pd.CareerStats.Wins != 1 || len(pd.ChampionPool) != 1 || len(pd.Images) != 2 {
 		t.Fatalf("unexpected player detail: stats=%+v pool=%d imgs=%d", pd.CareerStats, len(pd.ChampionPool), len(pd.Images))
+	}
+	if pd.Images[0].FileName != "T1 Faker 2025 Split 1.png" || !strings.Contains(pd.Summary.PortraitURL, "2025") {
+		t.Fatalf("expected newest 2025 portrait chosen first, got img0=%q summary=%q", pd.Images[0].FileName, pd.Summary.PortraitURL)
 	}
 
 	// File proxy works + Img proxy rejects arbitrary untrusted hosts (SSRF protection)
@@ -289,5 +309,79 @@ func TestEsportsServiceFullFlowAndSecurity(t *testing.T) {
 	norm := normalizeExternalImageURL("https://static.wikia.nocookie.net/lolesports_gamepedia_en/images/7/78/T1logo_profile.png/revision/latest?cb=2022")
 	if !strings.Contains(norm, "format=original") {
 		t.Fatalf("expected format=original in %s", norm)
+	}
+}
+
+func TestCargoRateLimitDoesNotTriggerAbortedReloginAndMsiHonorFormat(t *testing.T) {
+	if got := FormatHonorTitle("MSI", 2025, "MSI 2025", 1, "1", false); got != "MSI 2025 冠军" {
+		t.Fatalf("expected 'MSI 2025 冠军', got %q", got)
+	}
+	if got := FormatHonorTitle("MSI", 2025, "MSI 2025", 1, "1", true); got != "MSI 2025 决赛 MVP (FMVP)" {
+		t.Fatalf("expected 'MSI 2025 决赛 MVP (FMVP)', got %q", got)
+	}
+
+	var cargoCalls int
+	var loginCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.Method == http.MethodPost {
+			loginCalls++
+			if loginCalls == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"login": map[string]string{"result": "Success"}})
+			} else {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"login": map[string]string{
+						"result": "Aborted",
+						"reason": `Cannot log in when using MediaWiki\Session\BotPasswordSessionProvider sessions.`,
+					},
+				})
+			}
+			return
+		}
+		if q.Get("action") == "query" && q.Get("meta") == "tokens" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"query": map[string]any{"tokens": map[string]string{"logintoken": "t1"}},
+			})
+			return
+		}
+		if q.Get("action") == "cargoquery" {
+			cargoCalls++
+			if cargoCalls == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error": map[string]string{"code": "ratelimited", "info": "Too many requests"},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"cargoquery": []map[string]any{{"title": map[string]string{"Ok": "1"}}},
+			})
+		}
+	}))
+	defer srv.Close()
+
+	svc, err := New(Config{
+		LeaguepediaAPIURL: srv.URL + "/api.php",
+		Username:          "bot@x",
+		Password:          "pw",
+		CacheDir:          t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	rows, err := svc.cargoQuery(context.Background(), cargoQueryParams{Tables: "Tournaments", Fields: "Ok"})
+	if err != nil || len(rows) != 1 || rows[0]["Ok"] != "1" {
+		t.Fatalf("expected rate-limited retry to succeed without Aborted login lock, err=%v rows=%+v", err, rows)
+	}
+	if loginCalls != 1 {
+		t.Fatalf("expected rate-limit retry NOT to force relogin, got loginCalls=%d", loginCalls)
+	}
+
+	// Simulate BotPasswordSessionProvider Aborted response directly
+	svc.loggedIn = false
+	if err := svc.ensureBotLoginLocked(context.Background()); err != nil {
+		t.Fatalf("expected Aborted BotPasswordSessionProvider to be treated as active session, got %v", err)
+	}
+	if !svc.loggedIn {
+		t.Fatalf("expected loggedIn=true after active BotPasswordSessionProvider response")
 	}
 }

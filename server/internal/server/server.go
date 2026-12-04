@@ -310,7 +310,7 @@ func (s *Server) currentModules() []ModuleDescriptor {
 			EnglishName: "LoL Esports",
 			Version:     AppVersion,
 			Status:      "active",
-			Description: "英雄联盟全球总决赛 (S赛)、季中冠军赛 (MSI) 赛果战绩、全战队阵容、热门职业选手百科、S/MSI 荣誉、常用英雄数据与历代影像资料",
+			Description: "英雄联盟全球总决赛 (Worlds)、季中冠军赛 (MSI) 赛果战绩、树状赛程图、全战队选手头像阵容、职业选手百科、Worlds/MSI 荣誉、常用英雄数据与双平台视频直达",
 		},
 	}
 }

@@ -2,6 +2,7 @@ package esports
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"unicode"
@@ -137,15 +138,15 @@ func TranslateTournamentName(eventType string, year int, overviewPage, fallbackN
 	code := TournamentShortCode(eventType, year, overviewPage)
 	if eventType == "MSI" {
 		if year > 0 {
-			return fmt.Sprintf("%d 英雄联盟季中冠军赛 (%s)", year, code)
+			return fmt.Sprintf("%d 季中冠军赛 (%s)", year, code)
 		}
 		return "英雄联盟季中冠军赛 (MSI)"
 	}
 	if eventType == "Worlds" {
 		if year > 0 && strings.HasPrefix(code, "S") {
-			return fmt.Sprintf("%d %s 全球总决赛", year, code)
+			return fmt.Sprintf("%d %s 全球总决赛 (Worlds)", year, code)
 		}
-		return "英雄联盟全球总决赛"
+		return "英雄联盟全球总决赛 (Worlds)"
 	}
 	if fallbackName != "" {
 		return fallbackName
@@ -369,72 +370,85 @@ func TranslateCountry(raw string) string {
 }
 
 var teamNameMap = map[string]string{
-	"t1":                        "T1 (SKT)",
-	"sk telecom t1":             "SKT T1",
-	"sk telecom t1 k":           "SKT T1 K",
-	"gen.g":                     "Gen.G (GEN)",
-	"samsung galaxy":            "SSG 三星",
-	"samsung white":             "SSW 三星白",
-	"samsung blue":              "SSB 三星蓝",
-	"bilibili gaming":           "BLG 哔哩哔哩",
-	"edward gaming":             "EDG 爱德华",
-	"invictus gaming":           "iG 极电竞",
-	"funplus phoenix":           "FPX 趣加",
-	"royal never give up":       "RNG 皇族",
-	"star horn royal club":      "SHRC 皇族",
-	"royal club":                "RYL 皇族",
-	"top esports":               "TES 滔搏",
-	"jd gaming":                 "JDG 京东",
-	"weibo gaming":              "WBG 微博",
-	"suning":                    "SN 苏宁",
-	"lng esports":               "LNG 李宁",
-	"anyone's legend":           "AL 爱笑传说",
-	"team we":                   "WE 电子竞技",
-	"omg":                       "OMG 黑暗势力",
-	"oh my god":                 "OMG 黑暗势力",
-	"lgd gaming":                "LGD 老干爹",
-	"drx":                       "DRX 龙之队",
-	"dplus kia":                 "DK (Dplus KIA)",
-	"dwg kia":                   "DK (DWG KIA)",
-	"damwon gaming":             "DWG 达蒙",
-	"hanwha life esports":       "HLE 韩华生命",
-	"rox tigers":                "ROX 虎牙",
-	"koo tigers":                "KOO 虎牙",
-	"kt rolster":                "KT 通讯",
-	"taipei assassins":          "TPA 台北暗杀星",
-	"fnatic":                    "FNC  Fnatic",
-	"g2 esports":                "G2 Esports",
-	"cloud9":                    "C9 Cloud9",
-	"team liquid":               "TL Team Liquid",
-	"team solomid":              "TSM",
-	"tsm":                       "TSM",
-	"flyquest":                  "FLY FlyQuest",
-	"mad lions":                 "MAD Lions",
-	"mad lions koi":             "MDK",
-	"movistar koi":              "MKOI",
-	"psg talon":                 "PSG Talon",
-	"ctbc flying oyster":        "CFO 中信飞牡蛎",
-	"gam esports":               "GAM 越南",
-	"moscow five":               "M5 莫斯科五人",
-	"azubu frost":               "AZF",
-	"counter logic gaming":      "CLG",
+	"t1":                          "T1",
+	"sk telecom t1":               "SKT T1",
+	"sk telecom t1 k":             "SKT T1 K",
+	"gen.g":                       "Gen.G",
+	"gen.g esports":               "Gen.G",
+	"samsung galaxy":              "SSG",
+	"samsung white":               "SSW",
+	"samsung blue":                "SSB",
+	"bilibili gaming":             "BLG",
+	"edward gaming":               "EDG",
+	"invictus gaming":             "IG",
+	"funplus phoenix":             "FPX",
+	"royal never give up":         "RNG",
+	"star horn royal club":        "SHRC",
+	"royal club":                  "RYL",
+	"top esports":                 "TES",
+	"jd gaming":                   "JDG",
+	"weibo gaming":                "WBG",
+	"weibogaming":                 "WBG",
+	"suning":                      "SN",
+	"lng esports":                 "LNG",
+	"suzhou lng esports":          "LNG",
+	"anyone's legend":             "AL",
+	"team we":                     "WE",
+	"omg":                         "OMG",
+	"oh my god":                   "OMG",
+	"lgd gaming":                  "LGD",
+	"drx":                         "DRX",
+	"dragonx":                     "DRX",
+	"dplus kia":                   "DK",
+	"dwg kia":                     "DK",
+	"damwon gaming":               "DWG",
+	"hanwha life esports":         "HLE",
+	"rox tigers":                  "ROX",
+	"koo tigers":                  "KOO",
+	"kt rolster":                  "KT",
+	"taipei assassins":            "TPA",
+	"fnatic":                      "FNC",
+	"g2 esports":                  "G2",
+	"cloud9":                      "C9",
+	"cloud9 kia":                  "C9",
+	"team liquid":                 "TL",
+	"team solomid":                "TSM",
+	"tsm":                         "TSM",
+	"flyquest":                    "FLY",
+	"mad lions":                   "MAD",
+	"mad lions koi":               "MDK",
+	"movistar koi":                "MKOI",
+	"karmine corp":                "KC",
+	"psg talon":                   "PSG",
+	"ctbc flying oyster":          "CFO",
+	"gam esports":                 "GAM",
+	"moscow five":                 "M5",
+	"azubu frost":                 "AZF",
+	"counter logic gaming":        "CLG",
 	"counter logic gaming europe": "CLG.EU",
-	"flash wolves":              "FW 闪电狼",
-	"ahq e-sports club":         "ahq 电子竞技",
-	"100 thieves":               "100T 百年大盗",
-	"pain gaming":               "PNG 巴西",
-	"detonation focusme":        "DFM 日本",
-	"estrals esports":           "EST 拉美",
+	"flash wolves":                "FW",
+	"ahq e-sports club":           "ahq",
+	"100 thieves":                 "100T",
+	"pain gaming":                 "PNG",
+	"detonation focusme":          "DFM",
+	"estrals esports":             "EST",
 }
 
-// TranslateTeamName provides recognizable Chinese + international team labels.
+// TranslateTeamName returns the canonical short/common English esports club name without Chinese translations.
 func TranslateTeamName(raw string) string {
 	clean := strings.TrimSpace(raw)
 	if clean == "" {
 		return ""
 	}
-	if cn, ok := teamNameMap[strings.ToLower(clean)]; ok {
-		return cn
+	if canonical, ok := teamNameMap[strings.ToLower(clean)]; ok {
+		return canonical
+	}
+	stripped := strings.TrimSpace(cjkBracketTagRe.ReplaceAllString(clean, ""))
+	if stripped != "" {
+		if canonical, ok := teamNameMap[strings.ToLower(stripped)]; ok {
+			return canonical
+		}
+		return stripped
 	}
 	return clean
 }
@@ -644,42 +658,64 @@ func LookupFinalsMVP(baseKey string) string {
 	return verifiedFinalsMvps[baseKey]
 }
 
-// FormatHonorTitle builds clean Chinese placement titles strictly for Worlds & MSI.
-func FormatHonorTitle(eventType string, year int, code string, placeNum int, placeRaw string, isMvp bool) string {
-	if isMvp {
-		if eventType == "MSI" {
-			return fmt.Sprintf("%s 决赛 MVP (FMVP)", code)
-		}
-		return fmt.Sprintf("%s 全球总决赛 FMVP", code)
-	}
-	prefix := code
-	if eventType == "MSI" && prefix == "MSI" && year > 0 {
-		prefix = fmt.Sprintf("MSI %d", year)
-	}
+// FormatPlacementLabel converts numeric or range placements into standard Chinese esports tier labels (冠军/亚军/四强/八强/十六强).
+func FormatPlacementLabel(placeNum int, placeRaw string) string {
+	raw := strings.TrimSpace(placeRaw)
+	lower := strings.ToLower(strings.ReplaceAll(raw, "–", "-"))
 	switch placeNum {
 	case 1:
-		if eventType == "MSI" {
-			return fmt.Sprintf("%s 季中冠军赛 冠军", prefix)
-		}
-		return fmt.Sprintf("%s 全球总决赛 冠军", prefix)
+		return "冠军"
 	case 2:
-		if eventType == "MSI" {
-			return fmt.Sprintf("%s 季中冠军赛 亚军", prefix)
-		}
-		return fmt.Sprintf("%s 全球总决赛 亚军", prefix)
+		return "亚军"
 	case 3, 4:
-		if eventType == "MSI" {
-			return fmt.Sprintf("%s 季中冠军赛 四强 (%s)", prefix, placeRaw)
-		}
-		return fmt.Sprintf("%s 全球总决赛 四强", prefix)
+		return "四强"
 	case 5, 6, 7, 8:
-		return fmt.Sprintf("%s 八强", prefix)
-	default:
-		if placeRaw != "" {
-			return fmt.Sprintf("%s 第 %s 名", prefix, placeRaw)
-		}
-		return fmt.Sprintf("%s 参赛", prefix)
+		return "八强"
 	}
+	if strings.Contains(lower, "3-4") || lower == "3rd-4th" || lower == "3" || lower == "4" {
+		return "四强"
+	}
+	if strings.Contains(lower, "5-8") || strings.Contains(lower, "5-6") || strings.Contains(lower, "7-8") {
+		return "八强"
+	}
+	if (placeNum >= 9 && placeNum <= 16) || strings.Contains(lower, "9-16") || strings.Contains(lower, "9-12") || strings.Contains(lower, "13-16") {
+		return "十六强"
+	}
+	if placeNum >= 17 && placeNum <= 24 {
+		return "入围/小组"
+	}
+	if placeNum > 24 {
+		return fmt.Sprintf("第 %d 名", placeNum)
+	}
+	if raw == "" || raw == "-" {
+		return "-"
+	}
+	return raw
+}
+
+// FormatHonorTitle builds clean Chinese placement titles strictly for Worlds & MSI.
+func FormatHonorTitle(eventType string, year int, code string, placeNum int, placeRaw string, isMvp bool) string {
+	prefix := strings.TrimSpace(code)
+	if eventType == "MSI" && (prefix == "" || strings.EqualFold(prefix, "MSI")) && year > 0 {
+		prefix = fmt.Sprintf("MSI %d", year)
+	}
+	if isMvp {
+		if eventType == "MSI" {
+			if strings.HasPrefix(strings.ToUpper(prefix), "MSI") {
+				return fmt.Sprintf("%s 决赛 MVP (FMVP)", prefix)
+			}
+			return fmt.Sprintf("%s MSI 决赛 MVP (FMVP)", prefix)
+		}
+		return fmt.Sprintf("%s Worlds FMVP", prefix)
+	}
+	tier := FormatPlacementLabel(placeNum, placeRaw)
+	if eventType == "MSI" {
+		if strings.HasPrefix(strings.ToUpper(prefix), "MSI") {
+			return fmt.Sprintf("%s %s", prefix, tier)
+		}
+		return fmt.Sprintf("%s MSI %s", prefix, tier)
+	}
+	return fmt.Sprintf("%s Worlds %s", prefix, tier)
 }
 
 // ParseDelimiterList splits Leaguepedia Cargo multi-value fields separated by ";;".
@@ -751,4 +787,32 @@ func ParseSoloqueueIDs(raw string) []string {
 		}
 	}
 	return out
+}
+
+// BuildBilibiliVideoSearchURL builds a clean Bilibili match VOD search URL.
+func BuildBilibiliVideoSearchURL(terms ...string) string {
+	var clean []string
+	for _, t := range terms {
+		if s := strings.TrimSpace(t); s != "" {
+			clean = append(clean, s)
+		}
+	}
+	if len(clean) == 0 {
+		return "https://search.bilibili.com/all?keyword=LoL+Worlds"
+	}
+	return "https://search.bilibili.com/all?keyword=" + url.QueryEscape(strings.Join(clean, " "))
+}
+
+// BuildYouTubeVideoSearchURL builds a YouTube match VOD search URL when a direct VOD URL is absent.
+func BuildYouTubeVideoSearchURL(terms ...string) string {
+	var clean []string
+	for _, t := range terms {
+		if s := strings.TrimSpace(t); s != "" {
+			clean = append(clean, s)
+		}
+	}
+	if len(clean) == 0 {
+		return "https://www.youtube.com/results?search_query=LoL+Esports"
+	}
+	return "https://www.youtube.com/results?search_query=" + url.QueryEscape(strings.Join(clean, " "))
 }

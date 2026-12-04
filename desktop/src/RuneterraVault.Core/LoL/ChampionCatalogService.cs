@@ -353,10 +353,14 @@ public static class ChampionCatalogService
             if (slash > 0)
             {
                 sknDir = sknDir[..(slash + 1)];
+                bool sknInThemes = sknDir.Contains("/themes/", StringComparison.OrdinalIgnoreCase);
+                bool sknInSkins = sknDir.Contains("/skins/", StringComparison.OrdinalIgnoreCase);
                 var sameThemeTexs = wad.ReadEntries(names)
                     .Where(e => e.Path is not null &&
                                 (e.Extension == "tex" || e.Extension == "dds") &&
                                 e.Path.StartsWith(sknDir, StringComparison.OrdinalIgnoreCase) &&
+                                (sknInThemes || !e.Path.Contains("/themes/", StringComparison.OrdinalIgnoreCase)) &&
+                                (sknInSkins || !e.Path.Contains("/skins/", StringComparison.OrdinalIgnoreCase)) &&
                                 !e.Path.Contains("/particles/", StringComparison.OrdinalIgnoreCase) &&
                                 !PropertyBinDocument.IsUiPortraitTexture(e.Path) &&
                                 !StaticMaterialInfo.IsUtilityOrMaskPath(e.Path))

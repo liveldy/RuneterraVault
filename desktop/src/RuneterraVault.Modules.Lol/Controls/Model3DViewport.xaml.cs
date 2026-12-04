@@ -331,8 +331,8 @@ public partial class Model3DViewport : UserControl
                     continue;
 
                 var mat = ResolveSubmeshMaterial(part.Name, shadingMode, forceOpaque, out bool isAlphaOverlay);
-                bool isFacialDecal = IsFacialOverlaySubmesh(part.Name);
-                double bias = isAlphaOverlay && isFacialDecal
+                bool isFacialDecal = isAlphaOverlay && IsFacialOverlaySubmesh(part.Name);
+                double bias = isFacialDecal
                     ? 0.18
                     : 0.0;
                 _submeshNormalBias[part.Name] = bias;
@@ -549,21 +549,63 @@ public partial class Model3DViewport : UserControl
     private static bool IsFacialOverlaySubmesh(string submeshName)
     {
         var sm = submeshName.ToLowerInvariant();
-        return sm.StartsWith("eye", StringComparison.Ordinal) ||
-               sm.StartsWith("mouth", StringComparison.Ordinal) ||
-               sm.StartsWith("face_", StringComparison.Ordinal) ||
-               sm is "face" or "basic" ||
-               sm.Contains("lash", StringComparison.Ordinal) ||
-               sm.Contains("brow", StringComparison.Ordinal) ||
-               sm.Contains("blush", StringComparison.Ordinal) ||
+        return StaticMaterialInfo.IsFacialSubmeshName(submeshName) ||
                sm.Contains("smear", StringComparison.Ordinal) ||
                sm.Contains("shadowplane", StringComparison.Ordinal);
+    }
+
+    private static bool IsAlphaCutoutTexturePath(string? texPath)
+    {
+        if (string.IsNullOrEmpty(texPath)) return false;
+        if (StaticMaterialInfo.IsFaceDecalTexture(texPath)) return true;
+        var tp = texPath.ToLowerInvariant();
+        return tp.Contains("eyebrow", StringComparison.Ordinal) ||
+               tp.Contains("blush", StringComparison.Ordinal) ||
+               tp.Contains("smear", StringComparison.Ordinal) ||
+               tp.Contains("shadowplane", StringComparison.Ordinal) ||
+               tp.Contains("wingalpha", StringComparison.Ordinal) ||
+               tp.Contains("foliage", StringComparison.Ordinal) ||
+               tp.Contains("leaves", StringComparison.Ordinal) ||
+               tp.Contains("_alpha", StringComparison.Ordinal);
     }
 
     private static bool ShouldPreserveAlphaCutout(string submeshName, string? texPath, DecodedTexture tex)
     {
         if (IsTinyBlankTexture(tex)) return true;
-        if (IsFacialOverlaySubmesh(submeshName)) return true;
+
+        int pixelCount = tex.Width * tex.Height;
+        int step = Math.Max(1, pixelCount / 4096);
+        int sampled = 0, lowAlpha = 0, midAlpha = 0;
+        for (int p = 0; p < pixelCount; p += step)
+        {
+            int idx = p * 4;
+            if (idx + 3 >= tex.Rgba.Length) break;
+            sampled++;
+            byte a = tex.Rgba[idx + 3];
+            if (a < 16) lowAlpha++;
+            else if (a <= 230) midAlpha++;
+        }
+
+        bool hasAnyTransparency = sampled > 0 && (lowAlpha > 0 || midAlpha > 0);
+        bool hasSoftMidAlpha = sampled >= 32 && (midAlpha * 1.0 / sampled) >= 0.025;
+        bool hasDecalCutout = sampled >= 32 &&
+                              (lowAlpha * 1.0 / sampled) >= 0.12 &&
+                              lowAlpha < sampled * 0.99 &&
+                              midAlpha > 0;
+
+        bool hasResolvedName = !string.IsNullOrEmpty(texPath) &&
+                               !texPath.StartsWith("wadhash://", StringComparison.OrdinalIgnoreCase);
+
+        if (IsAlphaCutoutTexturePath(texPath))
+            return hasAnyTransparency;
+
+        if (IsFacialOverlaySubmesh(submeshName))
+        {
+            // Never turn solid _hair / _head / _body head submeshes transparent just by submesh name.
+            if (hasResolvedName)
+                return hasSoftMidAlpha;
+            return hasDecalCutout || hasSoftMidAlpha;
+        }
 
         var sm = submeshName.ToLowerInvariant();
         if (sm.Contains("wingalpha", StringComparison.Ordinal) ||
@@ -581,38 +623,7 @@ public partial class Model3DViewport : UserControl
             return true;
         }
 
-        if (!string.IsNullOrEmpty(texPath))
-        {
-            var tp = texPath.ToLowerInvariant();
-            if (tp.Contains("_face", StringComparison.Ordinal) ||
-                tp.Contains("_eyes", StringComparison.Ordinal) ||
-                tp.Contains("eyelash", StringComparison.Ordinal) ||
-                tp.Contains("smear", StringComparison.Ordinal) ||
-                tp.Contains("shadowplane", StringComparison.Ordinal) ||
-                tp.Contains("wingalpha", StringComparison.Ordinal) ||
-                tp.Contains("foliage", StringComparison.Ordinal) ||
-                tp.Contains("leaves", StringComparison.Ordinal) ||
-                tp.Contains("_alpha", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        // Preserve alpha only when the texture exhibits genuine soft/feathered intermediate alpha values (16 <= A <= 230),
-        // avoiding false positives on dark/matte armor or hair textures whose binary A=0 gloss/UV gutters previously punched holes.
-        int pixelCount = tex.Width * tex.Height;
-        int step = Math.Max(1, pixelCount / 4096);
-        int sampled = 0, midAlpha = 0;
-        for (int p = 0; p < pixelCount; p += step)
-        {
-            int idx = p * 4;
-            if (idx + 3 >= tex.Rgba.Length) break;
-            sampled++;
-            byte a = tex.Rgba[idx + 3];
-            if (a is >= 16 and <= 230)
-                midAlpha++;
-        }
-        return sampled >= 32 && (midAlpha * 1.0 / sampled) >= 0.025;
+        return hasSoftMidAlpha;
     }
 
     private void UpdateWireframeVisual(SkinnedPoseResult pose, IReadOnlySet<string> visibleSet)

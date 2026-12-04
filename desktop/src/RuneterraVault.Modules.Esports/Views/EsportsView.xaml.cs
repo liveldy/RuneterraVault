@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using RuneterraVault.Modules.Esports.ViewModels;
 
 namespace RuneterraVault.Modules.Esports.Views;
 
@@ -10,6 +11,32 @@ public partial class EsportsView : UserControl
     public EsportsView()
     {
         InitializeComponent();
+        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnAnyScrollChanged));
+    }
+
+    private void OnAnyScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, PlayersListBox) ||
+            (e.OriginalSource is ScrollViewer sv && FindVisualAncestor<ListBox>(sv) == PlayersListBox))
+        {
+            if (e.VerticalChange <= 0 || e.ExtentHeight <= e.ViewportHeight) return;
+            if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 220)
+            {
+                if (DataContext is EsportsViewModel vm && vm.HasMorePlayers && !vm.IsLoadingMorePlayers)
+                    _ = vm.LoadMorePlayersAsync();
+            }
+        }
+    }
+
+    private static T? FindVisualAncestor<T>(DependencyObject d) where T : DependencyObject
+    {
+        var cur = d;
+        while (cur is not null)
+        {
+            if (cur is T match) return match;
+            cur = System.Windows.Media.VisualTreeHelper.GetParent(cur);
+        }
+        return null;
     }
 }
 
@@ -42,4 +69,13 @@ public sealed class EqualityToBoolConverter : IValueConverter
             return idx;
         return Binding.DoNothing;
     }
+}
+
+public sealed class InvertedBoolToVisConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? Visibility.Collapsed : Visibility.Visible;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        Binding.DoNothing;
 }

@@ -15,10 +15,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,8 +39,9 @@ type Service struct {
 	httpClient *http.Client
 	cdnClient  *http.Client
 
-	cargoMu  sync.Mutex
-	loggedIn bool
+	cargoMu     sync.Mutex
+	loggedIn    bool
+	lastCargoAt time.Time
 
 	flightMu sync.Mutex
 	flights  map[string]*flightCall
@@ -50,6 +53,22 @@ type Service struct {
 	champMap      map[string]ChampionRef
 	champAt       time.Time
 	ddVer         string
+	riotCache     *riotAssetsCache
+	riotAt        time.Time
+	refreshBusy   atomic.Bool
+}
+
+type riotPortraitEntry struct {
+	URL       string
+	Timestamp int64
+	IsAcademy bool
+}
+
+type riotAssetsCache struct {
+	WorldsLogoURL   string            `json:"worlds_logo_url"`
+	MsiLogoURL      string            `json:"msi_logo_url"`
+	PlayerPortraits map[string]string `json:"player_portraits"`
+	TeamLogos       map[string]string `json:"team_logos"`
 }
 
 type flightCall struct {
@@ -96,6 +115,7 @@ type TournamentSummary struct {
 	FinalsMvp         string   `json:"finals_mvp,omitempty"`
 	TeamCount         int      `json:"team_count"`
 	ParticipantCount  int      `json:"participant_count"`
+	LeagueLogoURL     string   `json:"league_logo_url,omitempty"`
 }
 
 // HonorItem represents a strictly Worlds or MSI achievement.
@@ -193,11 +213,13 @@ type RosterMember struct {
 	RoleZh      string `json:"role_zh"`
 	Flag        string `json:"flag,omitempty"`
 	CountryZh   string `json:"country_zh,omitempty"`
+	PortraitURL string `json:"portrait_url,omitempty"`
 }
 
 // TeamStanding holds placement, prize, team logo, and roster for one team in a tournament.
 type TeamStanding struct {
 	Place       string         `json:"place"`
+	PlaceLabel  string         `json:"place_label,omitempty"`
 	PlaceNumber int            `json:"place_number"`
 	Team        string         `json:"team"`
 	TeamZh      string         `json:"team_zh"`
@@ -213,25 +235,33 @@ type TeamStanding struct {
 
 // MatchEntry holds one scheduled series in Worlds or MSI.
 type MatchEntry struct {
-	MatchID     string `json:"match_id"`
-	Tab         string `json:"tab"`
-	Round       string `json:"round"`
-	BestOf      string `json:"best_of"`
-	Team1       string `json:"team1"`
-	Team1Zh     string `json:"team1_zh"`
-	Team1Logo   string `json:"team1_logo,omitempty"`
-	Team2       string `json:"team2"`
-	Team2Zh     string `json:"team2_zh"`
-	Team2Logo   string `json:"team2_logo,omitempty"`
-	Score1      string `json:"score1"`
-	Score2      string `json:"score2"`
-	Winner      string `json:"winner"`
-	DateTimeUTC string `json:"datetime_utc"`
+	MatchID         string `json:"match_id"`
+	Tab             string `json:"tab"`
+	Round           string `json:"round"`
+	NMatchInTab     int    `json:"n_match_in_tab,omitempty"`
+	NTabInPage      int    `json:"n_tab_in_page,omitempty"`
+	BestOf          string `json:"best_of"`
+	Team1           string `json:"team1"`
+	Team1Zh         string `json:"team1_zh"`
+	Team1Logo       string `json:"team1_logo,omitempty"`
+	Team2           string `json:"team2"`
+	Team2Zh         string `json:"team2_zh"`
+	Team2Logo       string `json:"team2_logo,omitempty"`
+	Score1          string `json:"score1"`
+	Score2          string `json:"score2"`
+	Winner          string `json:"winner"`
+	DateTimeUTC     string `json:"datetime_utc"`
+	VodHighlightURL string `json:"vod_highlight_url,omitempty"`
+	VodInterviewURL string `json:"vod_interview_url,omitempty"`
+	BilibiliURL     string `json:"bilibili_url,omitempty"`
+	YouTubeURL      string `json:"youtube_url,omitempty"`
 }
 
-// GameEntry holds one individual game with localized draft picks and bans.
+// GameEntry holds one individual game with localized draft picks, bans, and dual VOD channels.
 type GameEntry struct {
 	GameID      string        `json:"game_id"`
+	MatchID     string        `json:"match_id,omitempty"`
+	GameInMatch int           `json:"game_in_match,omitempty"`
 	Team1       string        `json:"team1"`
 	Team2       string        `json:"team2"`
 	Winner      string        `json:"winner"`
@@ -242,6 +272,9 @@ type GameEntry struct {
 	Team2Bans   []ChampionRef `json:"team2_bans"`
 	Team1Picks  []ChampionRef `json:"team1_picks"`
 	Team2Picks  []ChampionRef `json:"team2_picks"`
+	VodURL      string        `json:"vod_url,omitempty"`
+	BilibiliURL string        `json:"bilibili_url,omitempty"`
+	YouTubeURL  string        `json:"youtube_url,omitempty"`
 }
 
 // ChampionPickStat aggregates pick/ban statistics across a tournament.
@@ -315,6 +348,8 @@ type PlayerMatchGame struct {
 	Gold           int         `json:"gold"`
 	Damage         int         `json:"damage"`
 	Gamelength     string      `json:"gamelength"`
+	BilibiliURL    string      `json:"bilibili_url,omitempty"`
+	YouTubeURL     string      `json:"youtube_url,omitempty"`
 }
 
 // PlayerImageItem represents a historical player portrait from Leaguepedia PlayerImages.
@@ -375,11 +410,130 @@ func New(cfg Config) (*Service, error) {
 	return s, nil
 }
 
-// GetOverview returns cached or freshly built Worlds/MSI editions & eligible hot players.
+const (
+	overviewSnapshotTTL    = 24 * time.Hour
+	tournamentRecentTTL    = 24 * time.Hour
+	tournamentArchiveTTL   = 30 * 24 * time.Hour
+	playerDetailTTL        = 24 * time.Hour
+	riotOfficialAPIKey     = "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z"
+	defaultWorldsLogoHTTPS = "https://static.lolesports.com/leagues/1592594612171_WorldsDarkBG.png"
+	defaultMsiLogoHTTPS    = "https://static.lolesports.com/leagues/1592594634248_MSIDarkBG.png"
+)
+
+// StartSnapshotDaemon warms the daily snapshot on startup and refreshes every 24h in background.
+func (s *Service) StartSnapshotDaemon(ctx context.Context) {
+	if strings.Contains(s.cfg.LeaguepediaAPIURL, "127.0.0.1") || strings.Contains(s.cfg.LeaguepediaAPIURL, "localhost") {
+		return
+	}
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+		s.WarmAllSnapshots(ctx, false)
+
+		tick := time.NewTicker(24 * time.Hour)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				s.WarmAllSnapshots(ctx, true)
+			}
+		}
+	}()
+}
+
+// WarmAllSnapshots refreshes overview + all Worlds/MSI tournament caches + key image assets.
+func (s *Service) WarmAllSnapshots(ctx context.Context, forceOverview bool) {
+	if !s.refreshBusy.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.refreshBusy.Store(false)
+
+	ovCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	ov, err := s.GetOverview(ovCtx, forceOverview)
+	cancel()
+	if err != nil || ov == nil {
+		return
+	}
+
+	// Warm all Worlds and MSI tournament details first so client switches are instant,
+	// then warm portrait/crest image assets into disk cache.
+	allEditions := make([]TournamentSummary, 0, len(ov.Worlds)+len(ov.Msi))
+	allEditions = append(allEditions, ov.Worlds...)
+	allEditions = append(allEditions, ov.Msi...)
+	for _, ed := range allEditions {
+		if ctx.Err() != nil {
+			return
+		}
+		tCtx, tCancel := context.WithTimeout(ctx, 45*time.Second)
+		_, _ = s.GetTournamentDetail(tCtx, ed.OverviewPage)
+		tCancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+
+	s.prewarmImages(ctx, ov)
+}
+
+func (s *Service) prewarmImages(ctx context.Context, ov *OverviewResponse) {
+	var targets []string
+	seen := make(map[string]bool)
+	addImg := func(raw string) {
+		if raw == "" || seen[raw] {
+			return
+		}
+		seen[raw] = true
+		if strings.HasPrefix(raw, "/api/v1/esports/img?u=") {
+			if u, err := url.QueryUnescape(strings.TrimPrefix(raw, "/api/v1/esports/img?u=")); err == nil {
+				targets = append(targets, u)
+			}
+		}
+	}
+	addImg(BuildImgProxyURL(defaultWorldsLogoHTTPS))
+	addImg(BuildImgProxyURL(defaultMsiLogoHTTPS))
+	for _, w := range ov.Worlds {
+		addImg(w.LeagueLogoURL)
+		addImg(w.ChampionLogoURL)
+		addImg(w.RunnerUpLogoURL)
+	}
+	for _, m := range ov.Msi {
+		addImg(m.LeagueLogoURL)
+		addImg(m.ChampionLogoURL)
+		addImg(m.RunnerUpLogoURL)
+	}
+	for i := 0; i < len(ov.HotPlayers) && i < 160; i++ {
+		addImg(ov.HotPlayers[i].PortraitURL)
+		addImg(ov.HotPlayers[i].TeamLogoURL)
+	}
+	for _, rawURL := range targets {
+		if ctx.Err() != nil {
+			return
+		}
+		norm := normalizeExternalImageURL(rawURL)
+		key := hashKey(norm)
+		if s.cfg.CacheDir != "" {
+			if _, err := os.Stat(filepath.Join(s.cfg.CacheDir, "images", key+".bin")); err == nil {
+				continue
+			}
+		}
+		imgCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		_, _, _ = s.fetchAndCacheImageBytes(imgCtx, norm)
+		cancel()
+	}
+}
+
+// GetOverview returns cached or freshly built Worlds/MSI editions & eligible hot players with SWR background refresh.
 func (s *Service) GetOverview(ctx context.Context, forceRefresh bool) (*OverviewResponse, error) {
 	if !forceRefresh {
 		s.memMu.RLock()
-		if s.overviewCache != nil && time.Since(s.overviewAt) < 6*time.Hour {
+		if s.overviewCache != nil && time.Since(s.overviewAt) < overviewSnapshotTTL {
 			out := s.overviewCache
 			s.memMu.RUnlock()
 			return out, nil
@@ -387,12 +541,23 @@ func (s *Service) GetOverview(ctx context.Context, forceRefresh bool) (*Overview
 		s.memMu.RUnlock()
 
 		var disk OverviewResponse
-		if s.readDiskJSON("overview.json", 6*time.Hour, &disk) && (len(disk.Worlds) > 0 || len(disk.Msi) > 0) {
+		if s.readDiskJSON("overview.json", overviewSnapshotTTL, &disk) && (len(disk.Worlds) > 0 || len(disk.Msi) > 0) {
 			s.memMu.Lock()
 			s.overviewCache = &disk
 			s.overviewAt = time.Now()
 			s.memMu.Unlock()
 			return &disk, nil
+		}
+
+		// SWR: return stale disk snapshot immediately in <1ms and refresh asynchronously in background.
+		var stale OverviewResponse
+		if s.readDiskJSON("overview.json", 365*24*time.Hour, &stale) && (len(stale.Worlds) > 0 || len(stale.Msi) > 0) {
+			s.memMu.Lock()
+			s.overviewCache = &stale
+			s.overviewAt = time.Now().Add(-overviewSnapshotTTL + 10*time.Minute)
+			s.memMu.Unlock()
+			go s.WarmAllSnapshots(context.Background(), true)
+			return &stale, nil
 		}
 	}
 
@@ -442,7 +607,7 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 		ov := strings.TrimSpace(r["OverviewPage"])
 		league := strings.TrimSpace(r["League"])
 		region := strings.TrimSpace(r["Region"])
-		if !IsOfficialWorldsOrMsiOverview(ov, league, region) {
+		if !IsOfficialWorldsOrMsiOverview(ov, league, region) || isShowmatchSubpage(ov) {
 			continue
 		}
 		base := BaseTournamentKey(ov)
@@ -522,7 +687,7 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 		ov := strings.TrimSpace(r["OverviewPage"])
 		league := strings.TrimSpace(r["League"])
 		region := strings.TrimSpace(r["Region"])
-		if !IsOfficialWorldsOrMsiOverview(ov, league, region) {
+		if !IsOfficialWorldsOrMsiOverview(ov, league, region) || isShowmatchSubpage(ov) {
 			continue
 		}
 		base := BaseTournamentKey(ov)
@@ -567,8 +732,14 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 		return nil, fmt.Errorf("query tournament rosters: %w", err)
 	}
 
-	// Batch lookup Teams logos BEFORE constructing PlayerSummary & TournamentSummary.
+	// Batch lookup Teams logos + Official Riot LoL Esports studio assets BEFORE constructing PlayerSummary & TournamentSummary.
+	riot := s.fetchRiotEsportsAssets(ctx)
 	teamLogos := s.fetchTeamLogos(ctx, mapKeys(allTeams))
+	for k, v := range riot.TeamLogos {
+		if _, exists := teamLogos[k]; !exists {
+			teamLogos[k] = v
+		}
+	}
 
 	type playerAcc struct {
 		summary        PlayerSummary
@@ -602,7 +773,7 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 		ov := strings.TrimSpace(r["OverviewPage"])
 		league := strings.TrimSpace(r["League"])
 		tRegion := strings.TrimSpace(r["TRegion"])
-		if !IsOfficialWorldsOrMsiOverview(ov, league, tRegion) {
+		if !IsOfficialWorldsOrMsiOverview(ov, league, tRegion) || isShowmatchSubpage(ov) {
 			continue
 		}
 		base := BaseTournamentKey(ov)
@@ -780,6 +951,11 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 		if acc.summary.TeamCount == 0 && acc.summary.Champion == "" && acc.summary.DateStart == "" {
 			continue
 		}
+		if acc.summary.EventType == "MSI" {
+			acc.summary.LeagueLogoURL = riot.MsiLogoURL
+		} else {
+			acc.summary.LeagueLogoURL = riot.WorldsLogoURL
+		}
 		if acc.summary.Champion != "" && acc.summary.ChampionLogoURL == "" {
 			acc.summary.ChampionLogoURL = teamLogos[strings.ToLower(acc.summary.Champion)]
 		}
@@ -836,9 +1012,9 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 			}
 			pAcc.summary.BestHonorLabel = best.Title
 		} else if pAcc.summary.WorldsAppearances > 0 && pAcc.summary.MsiAppearances > 0 {
-			pAcc.summary.BestHonorLabel = fmt.Sprintf("S赛 ×%d · MSI ×%d", pAcc.summary.WorldsAppearances, pAcc.summary.MsiAppearances)
+			pAcc.summary.BestHonorLabel = fmt.Sprintf("Worlds ×%d · MSI ×%d", pAcc.summary.WorldsAppearances, pAcc.summary.MsiAppearances)
 		} else if pAcc.summary.WorldsAppearances > 0 {
-			pAcc.summary.BestHonorLabel = fmt.Sprintf("S赛 ×%d", pAcc.summary.WorldsAppearances)
+			pAcc.summary.BestHonorLabel = fmt.Sprintf("Worlds ×%d", pAcc.summary.WorldsAppearances)
 		} else {
 			pAcc.summary.BestHonorLabel = fmt.Sprintf("MSI ×%d", pAcc.summary.MsiAppearances)
 		}
@@ -904,12 +1080,8 @@ func (s *Service) buildOverview(ctx context.Context) (*OverviewResponse, error) 
 	worldsList = filterStarted(worldsList)
 	msiList = filterStarted(msiList)
 
-	// Enrich top 80 players immediately so initial landing view renders rich headshots + Chinese names.
-	enrichN := 80
-	if len(allPlayers) < enrichN {
-		enrichN = len(allPlayers)
-	}
-	s.enrichPlayerSummaries(ctx, allPlayers[:enrichN], teamLogos)
+	// Enrich ALL eligible players once per 24h snapshot so scrolling/filtering never stalls on external Cargo calls.
+	s.enrichPlayerSummaries(ctx, allPlayers, teamLogos, riot.PlayerPortraits)
 
 	regions := mapKeys(regionSet)
 	sort.Strings(regions)
@@ -992,7 +1164,16 @@ func (s *Service) SearchPlayers(ctx context.Context, query, eventFilter, regionF
 	}
 	page := make([]PlayerSummary, end-offset)
 	copy(page, matched[offset:end])
-	s.enrichPlayerSummaries(ctx, page, nil)
+	var needsEnrich []int
+	for i := range page {
+		if page[i].PortraitURL == "" && page[i].NativeName == "" {
+			needsEnrich = append(needsEnrich, i)
+		}
+	}
+	if len(needsEnrich) > 0 {
+		riot := s.fetchRiotEsportsAssets(ctx)
+		s.enrichPlayerSummaries(ctx, page, nil, riot.PlayerPortraits)
+	}
 
 	return &PlayersSearchResponse{
 		Items:        page,
@@ -1010,19 +1191,42 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 	}
 	cacheKey := "tournaments/" + hashKey(base) + ".json"
 	var cached TournamentDetailResponse
-	ttl := 7 * 24 * time.Hour
+	ttl := tournamentArchiveTTL
 	if ExtractYear("", "", base) >= time.Now().Year()-1 {
-		ttl = 6 * time.Hour
+		ttl = tournamentRecentTTL
 	}
 	if s.readDiskJSON(cacheKey, ttl, &cached) && cached.Summary.OverviewPage != "" {
 		return &cached, nil
 	}
 
+	res, err := s.doFlight("tour:"+strings.ToLower(base), func() (any, error) {
+		return s.buildTournamentDetail(ctx, base, cacheKey)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*TournamentDetailResponse), nil
+}
+
+func (s *Service) buildTournamentDetail(ctx context.Context, base, cacheKey string) (*TournamentDetailResponse, error) {
 	ov, err := s.GetOverview(ctx, false)
 	if err != nil {
 		return nil, err
 	}
 	champs := s.ensureChampions(ctx)
+	riot := s.fetchRiotEsportsAssets(ctx)
+	playerPortraits := make(map[string]string, len(ov.HotPlayers)+len(riot.PlayerPortraits))
+	for k, v := range riot.PlayerPortraits {
+		playerPortraits[k] = v
+	}
+	for _, p := range ov.HotPlayers {
+		if p.PortraitURL != "" {
+			lk := strings.ToLower(p.ID)
+			if existing, ok := playerPortraits[lk]; !ok || strings.Contains(existing, "silhouette") {
+				playerPortraits[lk] = p.PortraitURL
+			}
+		}
+	}
 
 	var summary TournamentSummary
 	found := false
@@ -1071,19 +1275,30 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 		return nil, err
 	}
 
-	// 3. Schedule & Games
-	matchRows, _ := s.cargoQueryAll(ctx, cargoQueryParams{
+	// 3. Schedule, Games & MatchScheduleGame VOD links
+	matchRows, matchErr := s.cargoQueryAll(ctx, cargoQueryParams{
 		Tables:  "MatchSchedule",
-		Fields:  "OverviewPage,Tab,MatchId,Team1,Team2,Team1Score,Team2Score,Winner,BestOf,DateTime_UTC,Round",
+		Fields:  "OverviewPage,Tab,MatchId,N_MatchInTab,N_TabInPage,Team1,Team2,Team1Score,Team2Score,Winner,BestOf,DateTime_UTC,Round,VodHighlights,VodInterview",
 		Where:   pageWhere,
 		OrderBy: "DateTime_UTC ASC",
 	})
-	gameRows, _ := s.cargoQueryAll(ctx, cargoQueryParams{
+	gameRows, gameErr := s.cargoQueryAll(ctx, cargoQueryParams{
 		Tables:  "ScoreboardGames",
 		Fields:  "OverviewPage,GameId,Team1,Team2,Winner,Gamelength,DateTime_UTC,Patch,Team1Bans,Team2Bans,Team1Picks,Team2Picks",
 		Where:   pageWhere,
 		OrderBy: "DateTime_UTC DESC",
 	})
+	vodRows, _ := s.cargoQueryAll(ctx, cargoQueryParams{
+		Tables: "MatchScheduleGame",
+		Fields: "OverviewPage,GameId,MatchId,N_GameInMatch,Vod,VodPB,VodGameStart,VodPostgame,VodHighlights",
+		Where:  pageWhere,
+	})
+	vodByGameID := make(map[string]map[string]string, len(vodRows))
+	for _, vr := range vodRows {
+		if gid := strings.TrimSpace(vr["GameId"]); gid != "" {
+			vodByGameID[gid] = vr
+		}
+	}
 
 	// Build team roster map & collect all teams.
 	teamSet := make(map[string]bool)
@@ -1091,7 +1306,7 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 	teamMeta := make(map[string][2]string) // [short, region]
 
 	for _, rr := range rosterRows {
-		if !strings.EqualFold(BaseTournamentKey(rr["OverviewPage"]), base) {
+		if !strings.EqualFold(BaseTournamentKey(rr["OverviewPage"]), base) || isShowmatchSubpage(rr["OverviewPage"]) {
 			continue
 		}
 		team := strings.TrimSpace(rr["Team"])
@@ -1131,6 +1346,7 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 				RoleZh:      TranslateRole(role),
 				Flag:        flag,
 				CountryZh:   TranslateCountry(flag),
+				PortraitURL: playerPortraits[strings.ToLower(pid)],
 			})
 		}
 		rosterByTeam[tk] = members
@@ -1138,7 +1354,7 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 
 	standingMap := make(map[string]TeamStanding)
 	for _, rs := range resRows {
-		if !strings.EqualFold(BaseTournamentKey(rs["OverviewPage"]), base) {
+		if !strings.EqualFold(BaseTournamentKey(rs["OverviewPage"]), base) || isShowmatchSubpage(rs["OverviewPage"]) {
 			continue
 		}
 		team := strings.TrimSpace(rs["Team"])
@@ -1154,6 +1370,7 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 		if !exists || (!prev.hasRoot(base) && isRoot) || (pNum > 0 && (prev.PlaceNumber == 0 || pNum < prev.PlaceNumber)) {
 			standingMap[tk] = TeamStanding{
 				Place:       strings.TrimSpace(rs["Place"]),
+				PlaceLabel:  FormatPlacementLabel(pNum, rs["Place"]),
 				PlaceNumber: pNum,
 				Team:        team,
 				TeamZh:      TranslateTeamName(team),
@@ -1177,6 +1394,7 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 			if orig != "" {
 				standingMap[tk] = TeamStanding{
 					Place:       "-",
+					PlaceLabel:  "-",
 					PlaceNumber: 999,
 					Team:        orig,
 					TeamZh:      TranslateTeamName(orig),
@@ -1194,6 +1412,11 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 		}
 	}
 	logos := s.fetchTeamLogos(ctx, mapKeys(teamSet))
+	for k, v := range riot.TeamLogos {
+		if _, ok := logos[k]; !ok {
+			logos[k] = v
+		}
+	}
 
 	standings := make([]TeamStanding, 0, len(standingMap))
 	for tk, st := range standingMap {
@@ -1229,21 +1452,36 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 		}
 		t1 := strings.TrimSpace(mr["Team1"])
 		t2 := strings.TrimSpace(mr["Team2"])
+		t1Display := TranslateTeamName(t1)
+		t2Display := TranslateTeamName(t2)
+		vodHi := strings.TrimSpace(mr["VodHighlights"])
+		vodInt := strings.TrimSpace(mr["VodInterview"])
+		ytDirect := firstNonEmpty(vodHi, vodInt)
+		if ytDirect == "" {
+			ytDirect = BuildYouTubeVideoSearchURL(summary.Code, summary.EventType, t1Display, "vs", t2Display)
+		}
+		biliURL := BuildBilibiliVideoSearchURL(summary.Code, t1Display, "vs", t2Display)
 		matches = append(matches, MatchEntry{
-			MatchID:     strings.TrimSpace(mr["MatchId"]),
-			Tab:         strings.TrimSpace(mr["Tab"]),
-			Round:       strings.TrimSpace(mr["Round"]),
-			BestOf:      strings.TrimSpace(mr["BestOf"]),
-			Team1:       t1,
-			Team1Zh:     TranslateTeamName(t1),
-			Team1Logo:   logos[strings.ToLower(t1)],
-			Team2:       t2,
-			Team2Zh:     TranslateTeamName(t2),
-			Team2Logo:   logos[strings.ToLower(t2)],
-			Score1:      strings.TrimSpace(mr["Team1Score"]),
-			Score2:      strings.TrimSpace(mr["Team2Score"]),
-			Winner:      strings.TrimSpace(mr["Winner"]),
-			DateTimeUTC: pickDateTime(mr),
+			MatchID:         strings.TrimSpace(mr["MatchId"]),
+			Tab:             strings.TrimSpace(mr["Tab"]),
+			Round:           strings.TrimSpace(mr["Round"]),
+			NMatchInTab:     atoiZero(pickFirstField(mr, "N MatchInTab", "N_MatchInTab")),
+			NTabInPage:      atoiZero(pickFirstField(mr, "N TabInPage", "N_TabInPage")),
+			BestOf:          strings.TrimSpace(mr["BestOf"]),
+			Team1:           t1,
+			Team1Zh:         t1Display,
+			Team1Logo:       logos[strings.ToLower(t1)],
+			Team2:           t2,
+			Team2Zh:         t2Display,
+			Team2Logo:       logos[strings.ToLower(t2)],
+			Score1:          strings.TrimSpace(mr["Team1Score"]),
+			Score2:          strings.TrimSpace(mr["Team2Score"]),
+			Winner:          strings.TrimSpace(mr["Winner"]),
+			DateTimeUTC:     pickDateTime(mr),
+			VodHighlightURL: vodHi,
+			VodInterviewURL: vodInt,
+			BilibiliURL:     biliURL,
+			YouTubeURL:      ytDirect,
 		})
 	}
 
@@ -1294,10 +1532,31 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 			return refs
 		}
 
+		gid := strings.TrimSpace(gr["GameId"])
+		vr := vodByGameID[gid]
+		gTeam1 := TranslateTeamName(gr["Team1"])
+		gTeam2 := TranslateTeamName(gr["Team2"])
+		gNum := atoiZero(pickFirstField(vr, "N GameInMatch", "N_GameInMatch"))
+		vodURL := firstNonEmpty(vr["VodGameStart"], vr["VodPB"], vr["Vod"], vr["VodHighlights"], vr["VodPostgame"])
+		ytURL := vodURL
+		if ytURL == "" {
+			if gNum > 0 {
+				ytURL = BuildYouTubeVideoSearchURL(summary.Code, gTeam1, "vs", gTeam2, fmt.Sprintf("Game %d", gNum))
+			} else {
+				ytURL = BuildYouTubeVideoSearchURL(summary.Code, gTeam1, "vs", gTeam2)
+			}
+		}
+		biliGameURL := BuildBilibiliVideoSearchURL(summary.Code, gTeam1, "vs", gTeam2)
+		if gNum > 0 {
+			biliGameURL = BuildBilibiliVideoSearchURL(summary.Code, gTeam1, "vs", gTeam2, fmt.Sprintf("G%d", gNum))
+		}
+
 		games = append(games, GameEntry{
-			GameID:      strings.TrimSpace(gr["GameId"]),
-			Team1:       strings.TrimSpace(gr["Team1"]),
-			Team2:       strings.TrimSpace(gr["Team2"]),
+			GameID:      gid,
+			MatchID:     strings.TrimSpace(vr["MatchId"]),
+			GameInMatch: gNum,
+			Team1:       gTeam1,
+			Team2:       gTeam2,
 			Winner:      winnerSide,
 			Gamelength:  strings.TrimSpace(gr["Gamelength"]),
 			Patch:       strings.TrimSpace(gr["Patch"]),
@@ -1306,6 +1565,9 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 			Team2Bans:   toRefs(t2BansRaw, true, false),
 			Team1Picks:  toRefs(t1PicksRaw, false, winnerSide == "1"),
 			Team2Picks:  toRefs(t2PicksRaw, false, winnerSide == "2"),
+			VodURL:      vodURL,
+			BilibiliURL: biliGameURL,
+			YouTubeURL:  ytURL,
 		})
 	}
 
@@ -1346,8 +1608,21 @@ func (s *Service) GetTournamentDetail(ctx context.Context, basePage string) (*To
 		ChampionStats: champStats,
 		TotalGames:    totalGames,
 	}
-	_ = s.writeDiskJSON(cacheKey, detail)
+	if !((matchErr != nil || gameErr != nil) && len(matches) == 0 && len(games) == 0) {
+		_ = s.writeDiskJSON(cacheKey, detail)
+	}
 	return detail, nil
+}
+
+func isShowmatchSubpage(ov string) bool {
+	low := strings.ToLower(strings.TrimSpace(ov))
+	return strings.Contains(low, "showmatch") ||
+		strings.Contains(low, "show match") ||
+		strings.Contains(low, "show_match") ||
+		strings.Contains(low, "all-star") ||
+		strings.Contains(low, "exhibition") ||
+		strings.Contains(low, "charity") ||
+		strings.Contains(low, "/1v1")
 }
 
 func (ts TeamStanding) hasRoot(base string) bool {
@@ -1362,7 +1637,7 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 	}
 	cacheKey := "players/" + hashKey(strings.ToLower(pid)) + ".json"
 	var cached PlayerDetailResponse
-	if s.readDiskJSON(cacheKey, 12*time.Hour, &cached) && cached.Summary.ID != "" {
+	if s.readDiskJSON(cacheKey, playerDetailTTL, &cached) && cached.Summary.ID != "" {
 		return &cached, nil
 	}
 
@@ -1371,6 +1646,7 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 		return nil, err
 	}
 	champs := s.ensureChampions(ctx)
+	riot := s.fetchRiotEsportsAssets(ctx)
 
 	var baseSummary PlayerSummary
 	found := false
@@ -1435,7 +1711,7 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 				detail.Summary.TeamLogoURL = logo
 			}
 		}
-		if img := strings.TrimSpace(pr["Image"]); img != "" {
+		if img := strings.TrimSpace(pr["Image"]); img != "" && detail.Summary.PortraitURL == "" {
 			detail.Summary.PortraitURL = BuildFileProxyURL(img)
 		}
 		detail.Birthdate = strings.TrimSpace(pr["Birthdate"])
@@ -1450,14 +1726,18 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 		}
 	}
 
-	// 2. Historical Portrait Gallery (PlayerImages).
+	// 2. Historical Portrait Gallery (PlayerImages), sorted by real extracted year + split + Headshot type so newest portraits always win.
 	imgRows, _ := s.cargoQuery(ctx, cargoQueryParams{
-		Tables:  "PlayerImages",
-		Fields:  "FileName,Link,Team,Tournament,ImageType,Caption,SortDate",
-		Where:   fmt.Sprintf("Link='%s'", escPID),
-		OrderBy: "SortDate DESC",
-		Limit:   80,
+		Tables: "PlayerImages",
+		Fields: "FileName,Link,Team,Tournament,ImageType,Caption,SortDate,IsProfileImage",
+		Where:  fmt.Sprintf("Link='%s'", escPID),
+		Limit:  100,
 	})
+	type scoredImg struct {
+		item  PlayerImageItem
+		score int
+	}
+	var scoredImgs []scoredImg
 	seenImg := make(map[string]bool)
 	for _, ir := range imgRows {
 		fn := strings.TrimSpace(ir["FileName"])
@@ -1474,10 +1754,21 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 			Caption:    CleanWikitext(ir["Caption"]),
 			SortDate:   strings.TrimSpace(ir["SortDate"]),
 		}
-		detail.Images = append(detail.Images, item)
-		if detail.Summary.PortraitURL == "" {
-			detail.Summary.PortraitURL = item.ImageURL
+		scoredImgs = append(scoredImgs, scoredImg{item: item, score: scorePlayerImageRow(ir)})
+	}
+	sort.Slice(scoredImgs, func(i, j int) bool {
+		if scoredImgs[i].score != scoredImgs[j].score {
+			return scoredImgs[i].score > scoredImgs[j].score
 		}
+		return scoredImgs[i].item.FileName > scoredImgs[j].item.FileName
+	})
+	for _, si := range scoredImgs {
+		detail.Images = append(detail.Images, si.item)
+	}
+	if riotURL := riot.PlayerPortraits[strings.ToLower(pid)]; riotURL != "" {
+		detail.Summary.PortraitURL = riotURL
+	} else if len(detail.Images) > 0 {
+		detail.Summary.PortraitURL = detail.Images[0].ImageURL
 	}
 
 	// 3. Worlds & MSI Appearances from rosters & standings map.
@@ -1624,13 +1915,14 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 		yr := ExtractYear("", "", base)
 		tNameZh := TranslateTournamentName(evType, yr, base, base)
 
-		team := strings.TrimSpace(sr["Team"])
+		team := TranslateTeamName(strings.TrimSpace(sr["Team"]))
 		t1 := strings.TrimSpace(sr["Team1"])
 		t2 := strings.TrimSpace(sr["Team2"])
-		opp := t1
-		if strings.EqualFold(team, t1) {
-			opp = t2
+		oppRaw := t1
+		if strings.EqualFold(strings.TrimSpace(sr["Team"]), t1) {
+			oppRaw = t2
 		}
+		opp := TranslateTeamName(oppRaw)
 
 		win := strings.EqualFold(strings.TrimSpace(sr["PlayerWin"]), "Yes")
 		k := atoiZero(sr["Kills"])
@@ -1694,6 +1986,8 @@ func (s *Service) GetPlayerDetail(ctx context.Context, playerID string) (*Player
 			Gold:           gold,
 			Damage:         dmg,
 			Gamelength:     strings.TrimSpace(sr["Gamelength"]),
+			BilibiliURL:    BuildBilibiliVideoSearchURL(edCodeOrYear(yr, evType), team, "vs", opp, pid),
+			YouTubeURL:     BuildYouTubeVideoSearchURL(edCodeOrYear(yr, evType), team, "vs", opp, pid),
 		})
 	}
 
@@ -1794,6 +2088,9 @@ func (s *Service) isAllowedImageURL(raw string) bool {
 		"vignette.wikia.nocookie.net",
 		"lol.fandom.com",
 		"ddragon.leagueoflegends.com",
+		"static.lolesports.com",
+		"am-a.akamaihd.net",
+		"lolstatic-a.akamaihd.net",
 	}
 	for _, sfx := range allowedSuffixes {
 		if h == sfx || strings.HasSuffix(h, "."+sfx) {
@@ -1809,6 +2106,9 @@ func normalizeExternalImageURL(raw string) string {
 		return raw
 	}
 	h := strings.ToLower(u.Hostname())
+	if strings.Contains(h, "lolesports.com") || strings.Contains(h, "akamaihd.net") {
+		u.Scheme = "https"
+	}
 	if strings.Contains(h, "nocookie.net") || strings.Contains(h, "fandom.com") {
 		q := u.Query()
 		if q.Get("format") == "" {
@@ -1871,8 +2171,7 @@ func (s *Service) resolveFandomFileURL(ctx context.Context, fileName string) (st
 	return res.(string), nil
 }
 
-func (s *Service) streamCachedImage(w http.ResponseWriter, r *http.Request, targetURL string) {
-	fetchURL := normalizeExternalImageURL(targetURL)
+func (s *Service) fetchAndCacheImageBytes(ctx context.Context, fetchURL string) ([]byte, string, error) {
 	key := hashKey(fetchURL)
 	var dataPath, metaPath string
 	if s.cfg.CacheDir != "" {
@@ -1883,17 +2182,13 @@ func (s *Service) streamCachedImage(w http.ResponseWriter, r *http.Request, targ
 			if ctb, err := os.ReadFile(metaPath); err == nil && len(ctb) > 0 {
 				ct = strings.TrimSpace(string(ctb))
 			}
-			w.Header().Set("Content-Type", ct)
-			w.Header().Set("Cache-Control", "public, max-age=86400")
-			_, _ = w.Write(b)
-			return
+			return b, ct, nil
 		}
 	}
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, fetchURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fetchURL, nil)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
+		return nil, "", err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 	req.Header.Set("Accept", "image/png,image/jpeg,image/*;q=0.9,*/*;q=0.8")
@@ -1906,18 +2201,15 @@ func (s *Service) streamCachedImage(w http.ResponseWriter, r *http.Request, targ
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		http.Error(w, "fetch image failed", http.StatusBadGateway)
-		return
+		return nil, "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		http.Error(w, fmt.Sprintf("upstream %d", resp.StatusCode), http.StatusBadGateway)
-		return
+		return nil, "", fmt.Errorf("upstream %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil || len(body) == 0 {
-		http.Error(w, "empty image", http.StatusBadGateway)
-		return
+		return nil, "", errors.New("empty image")
 	}
 	ct := resp.Header.Get("Content-Type")
 	if !strings.HasPrefix(ct, "image/") {
@@ -1927,12 +2219,33 @@ func (s *Service) streamCachedImage(w http.ResponseWriter, r *http.Request, targ
 		_ = os.WriteFile(dataPath, body, 0o644)
 		_ = os.WriteFile(metaPath, []byte(ct), 0o644)
 	}
+	return body, ct, nil
+}
+
+func (s *Service) streamCachedImage(w http.ResponseWriter, r *http.Request, targetURL string) {
+	fetchURL := normalizeExternalImageURL(targetURL)
+	body, ct, err := s.fetchAndCacheImageBytes(r.Context(), fetchURL)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	_, _ = w.Write(body)
 }
 
-func (s *Service) enrichPlayerSummaries(ctx context.Context, slice []PlayerSummary, existingLogos map[string]string) {
+func (s *Service) enrichPlayerSummaries(ctx context.Context, slice []PlayerSummary, existingLogos map[string]string, riotPortraits map[string]string) {
+	// Pre-populate from official Riot LoL Esports studio portraits first (latest 2025/2026 cutouts, zero Cloudflare challenge).
+	if len(riotPortraits) > 0 {
+		for i := range slice {
+			if slice[i].PortraitURL == "" {
+				if u := riotPortraits[strings.ToLower(slice[i].ID)]; u != "" {
+					slice[i].PortraitURL = u
+				}
+			}
+		}
+	}
+
 	var need []int
 	for i := range slice {
 		if slice[i].PortraitURL == "" || slice[i].NativeName == "" || slice[i].Age == "" {
@@ -1942,9 +2255,9 @@ func (s *Service) enrichPlayerSummaries(ctx context.Context, slice []PlayerSumma
 	if len(need) == 0 {
 		return
 	}
-	// Batch query Players table in chunks of 35.
-	for start := 0; start < len(need); start += 35 {
-		end := start + 35
+	// Batch query Players table in chunks of 45.
+	for start := 0; start < len(need); start += 45 {
+		end := start + 45
 		if end > len(need) {
 			end = len(need)
 		}
@@ -1957,93 +2270,94 @@ func (s *Service) enrichPlayerSummaries(ctx context.Context, slice []PlayerSumma
 			Tables: "Players",
 			Fields: "ID,OverviewPage,NativeName,NameFull,Country,Age,Role,Team,IsRetired,Image",
 			Where:  "OverviewPage IN (" + strings.Join(quoted, ",") + ")",
-			Limit:  50,
+			Limit:  55,
 		})
-		if err != nil || len(rows) == 0 {
-			continue
-		}
-		byID := make(map[string]map[string]string, len(rows))
-		var newTeams []string
-		for _, r := range rows {
-			id := strings.ToLower(strings.TrimSpace(r["OverviewPage"]))
-			if id == "" {
-				id = strings.ToLower(strings.TrimSpace(r["ID"]))
+		if err == nil && len(rows) > 0 {
+			byID := make(map[string]map[string]string, len(rows))
+			var newTeams []string
+			for _, r := range rows {
+				id := strings.ToLower(strings.TrimSpace(r["OverviewPage"]))
+				if id == "" {
+					id = strings.ToLower(strings.TrimSpace(r["ID"]))
+				}
+				byID[id] = r
+				if t := strings.TrimSpace(r["Team"]); t != "" && existingLogos == nil {
+					newTeams = append(newTeams, t)
+				}
 			}
-			byID[id] = r
-			if t := strings.TrimSpace(r["Team"]); t != "" && existingLogos == nil {
-				newTeams = append(newTeams, t)
+			logos := existingLogos
+			if logos == nil && len(newTeams) > 0 {
+				logos = s.fetchTeamLogos(ctx, newTeams)
 			}
-		}
-		logos := existingLogos
-		if logos == nil && len(newTeams) > 0 {
-			logos = s.fetchTeamLogos(ctx, newTeams)
+
+			for _, idx := range chunk {
+				row, ok := byID[strings.ToLower(slice[idx].ID)]
+				if !ok {
+					continue
+				}
+				native := strings.TrimSpace(row["NativeName"])
+				full := strings.TrimSpace(row["NameFull"])
+				if native != "" {
+					slice[idx].NativeName = native
+				}
+				if full != "" {
+					slice[idx].NameFull = full
+				}
+				slice[idx].NameZh = TranslatePlayerName(slice[idx].ID, native, full)
+				if c := strings.TrimSpace(row["Country"]); c != "" {
+					slice[idx].Country = c
+					slice[idx].CountryZh = TranslateCountry(c)
+				}
+				if a := strings.TrimSpace(row["Age"]); a != "" {
+					slice[idx].Age = a
+				}
+				slice[idx].IsRetired = strings.EqualFold(strings.TrimSpace(row["IsRetired"]), "Yes") || strings.TrimSpace(row["IsRetired"]) == "1"
+				if t := strings.TrimSpace(row["Team"]); t != "" && slice[idx].Team == "" {
+					slice[idx].Team = t
+					slice[idx].TeamZh = TranslateTeamName(t)
+				}
+				if slice[idx].TeamLogoURL == "" && logos != nil {
+					slice[idx].TeamLogoURL = logos[strings.ToLower(slice[idx].Team)]
+				}
+				if img := strings.TrimSpace(row["Image"]); img != "" && slice[idx].PortraitURL == "" {
+					slice[idx].PortraitURL = BuildFileProxyURL(img)
+				}
+			}
 		}
 
+		// Always query PlayerImages scored by latest year + split + Headshot type so older Players.Image gets upgraded to newest portrait when Riot CDN lacks it.
+		var checkImgIDs []string
 		for _, idx := range chunk {
-			row, ok := byID[strings.ToLower(slice[idx].ID)]
-			if !ok {
-				continue
-			}
-			native := strings.TrimSpace(row["NativeName"])
-			full := strings.TrimSpace(row["NameFull"])
-			if native != "" {
-				slice[idx].NativeName = native
-			}
-			if full != "" {
-				slice[idx].NameFull = full
-			}
-			slice[idx].NameZh = TranslatePlayerName(slice[idx].ID, native, full)
-			if c := strings.TrimSpace(row["Country"]); c != "" {
-				slice[idx].Country = c
-				slice[idx].CountryZh = TranslateCountry(c)
-			}
-			if a := strings.TrimSpace(row["Age"]); a != "" {
-				slice[idx].Age = a
-			}
-			slice[idx].IsRetired = strings.EqualFold(strings.TrimSpace(row["IsRetired"]), "Yes") || strings.TrimSpace(row["IsRetired"]) == "1"
-			if t := strings.TrimSpace(row["Team"]); t != "" && slice[idx].Team == "" {
-				slice[idx].Team = t
-				slice[idx].TeamZh = TranslateTeamName(t)
-			}
-			if slice[idx].TeamLogoURL == "" && logos != nil {
-				slice[idx].TeamLogoURL = logos[strings.ToLower(slice[idx].Team)]
-			}
-			if img := strings.TrimSpace(row["Image"]); img != "" {
-				slice[idx].PortraitURL = BuildFileProxyURL(img)
+			if _, hasRiot := riotPortraits[strings.ToLower(slice[idx].ID)]; !hasRiot {
+				checkImgIDs = append(checkImgIDs, "'"+escapeCargoStr(slice[idx].ID)+"'")
 			}
 		}
-
-		// Leaguepedia typically stores portraits in PlayerImages rather than Players.Image; backfill from PlayerImages!
-		var missingImgIDs []string
-		for _, idx := range chunk {
-			if slice[idx].PortraitURL == "" {
-				missingImgIDs = append(missingImgIDs, "'"+escapeCargoStr(slice[idx].ID)+"'")
-			}
-		}
-		if len(missingImgIDs) > 0 {
+		if len(checkImgIDs) > 0 {
 			imgRows, imgErr := s.cargoQuery(ctx, cargoQueryParams{
-				Tables:  "PlayerImages",
-				Fields:  "FileName,Link,SortDate",
-				Where:   "Link IN (" + strings.Join(missingImgIDs, ",") + ")",
-				OrderBy: "SortDate DESC",
-				Limit:   120,
+				Tables: "PlayerImages",
+				Fields: "FileName,Link,Team,Tournament,ImageType,Caption,SortDate,IsProfileImage",
+				Where:  "Link IN (" + strings.Join(checkImgIDs, ",") + ")",
+				Limit:  450,
 			})
 			if imgErr == nil && len(imgRows) > 0 {
-				latestByLink := make(map[string]string, len(imgRows))
+				bestURL := make(map[string]string, len(chunk))
+				bestScore := make(map[string]int, len(chunk))
 				for _, ir := range imgRows {
 					lk := strings.ToLower(strings.TrimSpace(ir["Link"]))
 					fn := strings.TrimSpace(ir["FileName"])
-					if lk != "" && fn != "" {
-						if _, exists := latestByLink[lk]; !exists {
-							latestByLink[lk] = BuildFileProxyURL(fn)
-						}
+					if lk == "" || fn == "" {
+						continue
+					}
+					sc := scorePlayerImageRow(ir)
+					if cur, ok := bestScore[lk]; !ok || sc > cur {
+						bestScore[lk] = sc
+						bestURL[lk] = BuildFileProxyURL(fn)
 					}
 				}
 				for _, idx := range chunk {
-					if slice[idx].PortraitURL == "" {
-						if url, ok := latestByLink[strings.ToLower(slice[idx].ID)]; ok {
-							slice[idx].PortraitURL = url
-						}
+					lk := strings.ToLower(slice[idx].ID)
+					if u, ok := bestURL[lk]; ok && u != "" {
+						slice[idx].PortraitURL = u
 					}
 				}
 			}
@@ -2234,6 +2548,32 @@ func (s *Service) cargoQueryAll(ctx context.Context, p cargoQueryParams) ([]map[
 	return all, nil
 }
 
+type cargoRetryKind int
+
+const (
+	cargoRetryNone cargoRetryKind = iota
+	cargoRetryRateLimit
+	cargoRetryReauth
+)
+
+func (s *Service) throttleCargoLocked(ctx context.Context) error {
+	if strings.Contains(s.cfg.LeaguepediaAPIURL, "127.0.0.1") || strings.Contains(s.cfg.LeaguepediaAPIURL, "localhost") {
+		return nil
+	}
+	const minGap = 180 * time.Millisecond
+	if !s.lastCargoAt.IsZero() {
+		if wait := minGap - time.Since(s.lastCargoAt); wait > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
+		}
+	}
+	s.lastCargoAt = time.Now()
+	return nil
+}
+
 func (s *Service) cargoQuery(ctx context.Context, p cargoQueryParams) ([]map[string]string, error) {
 	s.cargoMu.Lock()
 	defer s.cargoMu.Unlock()
@@ -2241,17 +2581,44 @@ func (s *Service) cargoQuery(ctx context.Context, p cargoQueryParams) ([]map[str
 	if err := s.ensureBotLoginLocked(ctx); err != nil {
 		return nil, err
 	}
-	rows, retryAuth, err := s.execCargoOnceLocked(ctx, p)
-	if retryAuth && s.cfg.Username != "" && s.cfg.Password != "" {
-		s.loggedIn = false
-		if errLogin := s.ensureBotLoginLocked(ctx); errLogin == nil {
-			rows, _, err = s.execCargoOnceLocked(ctx, p)
+
+	var rows []map[string]string
+	var err error
+	for attempt := 0; attempt < 4; attempt++ {
+		if tErr := s.throttleCargoLocked(ctx); tErr != nil {
+			return nil, tErr
 		}
+		var retryKind cargoRetryKind
+		rows, retryKind, err = s.execCargoOnceLocked(ctx, p)
+		switch retryKind {
+		case cargoRetryRateLimit:
+			backoff := time.Duration(attempt+1) * 2 * time.Second
+			if strings.Contains(s.cfg.LeaguepediaAPIURL, "127.0.0.1") || strings.Contains(s.cfg.LeaguepediaAPIURL, "localhost") {
+				backoff = 20 * time.Millisecond
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(backoff):
+			}
+			continue
+		case cargoRetryReauth:
+			if s.cfg.Username != "" && s.cfg.Password != "" {
+				s.loggedIn = false
+				if jar, jErr := cookiejar.New(nil); jErr == nil {
+					s.httpClient.Jar = jar
+				}
+				if errLogin := s.ensureBotLoginLocked(ctx); errLogin == nil {
+					continue
+				}
+			}
+		}
+		return rows, err
 	}
 	return rows, err
 }
 
-func (s *Service) execCargoOnceLocked(ctx context.Context, p cargoQueryParams) ([]map[string]string, bool, error) {
+func (s *Service) execCargoOnceLocked(ctx context.Context, p cargoQueryParams) ([]map[string]string, cargoRetryKind, error) {
 	lim := p.Limit
 	if lim <= 0 {
 		lim = 500
@@ -2275,7 +2642,7 @@ func (s *Service) execCargoOnceLocked(ctx context.Context, p cargoQueryParams) (
 
 	body, err := s.leaguepediaGET(ctx, vals)
 	if err != nil {
-		return nil, false, err
+		return nil, cargoRetryNone, err
 	}
 	var resp struct {
 		Error *struct {
@@ -2287,12 +2654,17 @@ func (s *Service) execCargoOnceLocked(ctx context.Context, p cargoQueryParams) (
 		} `json:"cargoquery"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, false, fmt.Errorf("decode cargojson: %w", err)
+		return nil, cargoRetryNone, fmt.Errorf("decode cargojson: %w", err)
 	}
 	if resp.Error != nil {
-		needRetry := strings.Contains(strings.ToLower(resp.Error.Code), "ratelimit") ||
-			strings.Contains(strings.ToLower(resp.Error.Code), "permission")
-		return nil, needRetry, fmt.Errorf("cargo error %s: %s", resp.Error.Code, resp.Error.Info)
+		codeLow := strings.ToLower(resp.Error.Code)
+		kind := cargoRetryNone
+		if strings.Contains(codeLow, "ratelimit") || strings.Contains(codeLow, "maxlag") {
+			kind = cargoRetryRateLimit
+		} else if strings.Contains(codeLow, "permission") || strings.Contains(codeLow, "readapidenied") {
+			kind = cargoRetryReauth
+		}
+		return nil, kind, fmt.Errorf("cargo error %s: %s", resp.Error.Code, resp.Error.Info)
 	}
 	out := make([]map[string]string, 0, len(resp.CargoQuery))
 	for _, item := range resp.CargoQuery {
@@ -2301,7 +2673,7 @@ func (s *Service) execCargoOnceLocked(ctx context.Context, p cargoQueryParams) (
 		}
 		out = append(out, item.Title)
 	}
-	return out, false, nil
+	return out, cargoRetryNone, nil
 }
 
 func (s *Service) ensureBotLoginLocked(ctx context.Context) error {
@@ -2358,6 +2730,12 @@ func (s *Service) ensureBotLoginLocked(ctx context.Context) error {
 		return fmt.Errorf("decode login response: %w", err)
 	}
 	if loginRes.Login.Result != "Success" {
+		if strings.EqualFold(loginRes.Login.Result, "Aborted") &&
+			(strings.Contains(loginRes.Login.Reason, "BotPasswordSessionProvider") ||
+				strings.Contains(strings.ToLower(loginRes.Login.Reason), "already")) {
+			s.loggedIn = true
+			return nil
+		}
 		return fmt.Errorf("leaguepedia login failed: %s (%s)", loginRes.Login.Result, loginRes.Login.Reason)
 	}
 	s.loggedIn = true
@@ -2537,6 +2915,244 @@ func mapKeys(m map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+var fourDigitYearRe = regexp.MustCompile(`\b(20[1-3][0-9])\b`)
+var riotTimestampRe = regexp.MustCompile(`/([0-9]{12,14})_`)
+
+func (s *Service) fetchRiotEsportsAssets(ctx context.Context) *riotAssetsCache {
+	fallback := &riotAssetsCache{
+		WorldsLogoURL:   BuildImgProxyURL(defaultWorldsLogoHTTPS),
+		MsiLogoURL:      BuildImgProxyURL(defaultMsiLogoHTTPS),
+		PlayerPortraits: map[string]string{},
+		TeamLogos:       map[string]string{},
+	}
+	if strings.Contains(s.cfg.LeaguepediaAPIURL, "127.0.0.1") || strings.Contains(s.cfg.LeaguepediaAPIURL, "localhost") {
+		return fallback
+	}
+
+	s.memMu.RLock()
+	if s.riotCache != nil && time.Since(s.riotAt) < overviewSnapshotTTL {
+		out := s.riotCache
+		s.memMu.RUnlock()
+		return out
+	}
+	s.memMu.RUnlock()
+
+	var disk riotAssetsCache
+	if s.readDiskJSON("riot_assets.json", overviewSnapshotTTL, &disk) && disk.WorldsLogoURL != "" {
+		s.memMu.Lock()
+		s.riotCache = &disk
+		s.riotAt = time.Now()
+		s.memMu.Unlock()
+		return &disk
+	}
+
+	out := &riotAssetsCache{
+		WorldsLogoURL:   fallback.WorldsLogoURL,
+		MsiLogoURL:      fallback.MsiLogoURL,
+		PlayerPortraits: make(map[string]string),
+		TeamLogos:       make(map[string]string),
+	}
+
+	doRiotGET := func(endpoint string) ([]byte, error) {
+		rCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(rCtx, http.MethodGet, "https://esports-api.lolesports.com/persisted/gw/"+endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("x-api-key", riotOfficialAPIKey)
+		req.Header.Set("User-Agent", "RuneterraVault/1.0.0 (LoL Esports Explorer)")
+		client := s.cdnClient
+		if client == nil {
+			client = s.httpClient
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("riot esports api status %d", resp.StatusCode)
+		}
+		return io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	}
+
+	if b, err := doRiotGET("getLeagues?hl=en-US"); err == nil {
+		var payload struct {
+			Data struct {
+				Leagues []struct {
+					Slug  string `json:"slug"`
+					Image string `json:"image"`
+				} `json:"leagues"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(b, &payload) == nil {
+			for _, l := range payload.Data.Leagues {
+				if l.Image == "" {
+					continue
+				}
+				u := BuildImgProxyURL(normalizeExternalImageURL(l.Image))
+				switch strings.ToLower(l.Slug) {
+				case "worlds":
+					out.WorldsLogoURL = u
+				case "msi":
+					out.MsiLogoURL = u
+				}
+			}
+		}
+	}
+
+	if b, err := doRiotGET("getTeams?hl=en-US"); err == nil {
+		var payload struct {
+			Data struct {
+				Teams []struct {
+					Name    string `json:"name"`
+					Code    string `json:"code"`
+					Image   string `json:"image"`
+					Players []struct {
+						SummonerName string `json:"summonerName"`
+						Image        string `json:"image"`
+					} `json:"players"`
+				} `json:"teams"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(b, &payload) == nil {
+			bestByPlayer := make(map[string]riotPortraitEntry)
+			for _, t := range payload.Data.Teams {
+				tl := strings.ToLower(t.Name)
+				isAcademy := strings.Contains(tl, "academy") || strings.Contains(tl, "challengers") || strings.Contains(tl, "rookies") || strings.Contains(tl, "youth")
+				if t.Image != "" && !strings.Contains(strings.ToLower(t.Image), "placeholder") && !isAcademy {
+					logoProxy := BuildImgProxyURL(normalizeExternalImageURL(t.Image))
+					if t.Name != "" {
+						out.TeamLogos[strings.ToLower(t.Name)] = logoProxy
+					}
+					if t.Code != "" {
+						if _, exists := out.TeamLogos[strings.ToLower(t.Code)]; !exists {
+							out.TeamLogos[strings.ToLower(t.Code)] = logoProxy
+						}
+					}
+				}
+				for _, p := range t.Players {
+					ign := strings.TrimSpace(p.SummonerName)
+					img := strings.TrimSpace(p.Image)
+					if ign == "" || img == "" {
+						continue
+					}
+					imgLower := strings.ToLower(img)
+					if strings.Contains(imgLower, "silhouette") || strings.Contains(imgLower, "default-headshot") || strings.HasSuffix(imgLower, "/download.png") {
+						continue
+					}
+					var ts int64
+					if m := riotTimestampRe.FindStringSubmatch(img); len(m) == 2 {
+						ts, _ = strconv.ParseInt(m[1], 10, 64)
+					}
+					lk := strings.ToLower(ign)
+					cur, exists := bestByPlayer[lk]
+					// Prefer non-academy main team & highest numeric timestamp in official CDN filename.
+					better := !exists ||
+						(cur.IsAcademy && !isAcademy) ||
+						(cur.IsAcademy == isAcademy && ts > cur.Timestamp)
+					if better {
+						bestByPlayer[lk] = riotPortraitEntry{
+							URL:       BuildImgProxyURL(normalizeExternalImageURL(img)),
+							Timestamp: ts,
+							IsAcademy: isAcademy,
+						}
+					}
+				}
+			}
+			for lk, ent := range bestByPlayer {
+				out.PlayerPortraits[lk] = ent.URL
+			}
+		}
+	}
+
+	if len(out.PlayerPortraits) > 0 {
+		s.memMu.Lock()
+		s.riotCache = out
+		s.riotAt = time.Now()
+		s.memMu.Unlock()
+		_ = s.writeDiskJSON("riot_assets.json", out)
+	}
+	return out
+}
+
+func scorePlayerImageRow(ir map[string]string) int {
+	fn := strings.TrimSpace(ir["FileName"])
+	tour := strings.TrimSpace(ir["Tournament"])
+	capStr := strings.TrimSpace(ir["Caption"])
+	sd := strings.TrimSpace(ir["SortDate"])
+	imgType := strings.ToLower(strings.TrimSpace(ir["ImageType"]))
+	isProf := strings.TrimSpace(ir["IsProfileImage"])
+
+	year := 0
+	for _, src := range []string{sd, tour, capStr, fn} {
+		if m := fourDigitYearRe.FindStringSubmatch(src); len(m) == 2 {
+			y := atoiZero(m[1])
+			if y > year {
+				year = y
+			}
+		}
+	}
+	if year == 0 {
+		year = 2012
+	}
+
+	combo := strings.ToLower(tour + " " + fn + " " + capStr)
+	split := 0
+	switch {
+	case strings.Contains(combo, "world") || strings.Contains(combo, " wc"):
+		split = 80
+	case strings.Contains(combo, "summer") || strings.Contains(combo, "split 2") || strings.Contains(combo, "split 3"):
+		split = 60
+	case strings.Contains(combo, "msi"):
+		split = 50
+	case strings.Contains(combo, "spring") || strings.Contains(combo, "split 1"):
+		split = 40
+	case strings.Contains(combo, "cup"):
+		split = 30
+	case strings.Contains(combo, "winter"):
+		split = 20
+	}
+
+	typeBonus := 0
+	if imgType == "headshot" || imgType == "" {
+		typeBonus = 2000
+	} else if imgType == "jersey" {
+		typeBonus = 1500
+	}
+	profileBonus := 0
+	if isProf == "1" {
+		profileBonus = 500
+	}
+	return year*10000 + split*10 + typeBonus + profileBonus
+}
+
+func pickFirstField(row map[string]string, keys ...string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(row[k]); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func edCodeOrYear(yr int, evType string) string {
+	if yr > 0 {
+		return fmt.Sprintf("%d %s", yr, evType)
+	}
+	return evType
 }
 
 func appendUniqueStr(dst []string, v string) []string {

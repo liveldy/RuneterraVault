@@ -4,6 +4,35 @@ using RuneterraVault.Core.Services;
 
 namespace RuneterraVault.Modules.Esports.ViewModels;
 
+public static class EsportsPlacementFormatter
+{
+    public static string FormatTier(int placeNumber, string? rawPlace, string? explicitLabel = null)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitLabel) && !explicitLabel.StartsWith('#'))
+            return explicitLabel.Trim();
+
+        var raw = (rawPlace ?? "").Trim().Replace('–', '-');
+        var lower = raw.ToLowerInvariant();
+        switch (placeNumber)
+        {
+            case 1: return "冠军";
+            case 2: return "亚军";
+            case 3:
+            case 4: return "四强";
+            case 5:
+            case 6:
+            case 7:
+            case 8: return "八强";
+        }
+        if (lower.Contains("3-4", StringComparison.Ordinal) || lower is "3rd-4th" or "3" or "4") return "四强";
+        if (lower.Contains("5-8", StringComparison.Ordinal) || lower.Contains("5-6", StringComparison.Ordinal) || lower.Contains("7-8", StringComparison.Ordinal)) return "八强";
+        if ((placeNumber >= 9 && placeNumber <= 16) || lower.Contains("9-16", StringComparison.Ordinal) || lower.Contains("9-12", StringComparison.Ordinal) || lower.Contains("13-16", StringComparison.Ordinal)) return "十六强";
+        if (placeNumber is >= 17 and <= 24) return "入围/小组";
+        if (placeNumber > 24) return $"第 {placeNumber} 名";
+        return string.IsNullOrWhiteSpace(raw) ? "-" : raw;
+    }
+}
+
 public sealed partial class TournamentCardVm : ObservableObject
 {
     public EsportsTournamentSummary Model { get; }
@@ -13,6 +42,7 @@ public sealed partial class TournamentCardVm : ObservableObject
     public string OverviewPage => Model.OverviewPage;
     public string EventType => Model.EventType;
     public string Code => Model.Code;
+    public string ShortYearLabel => IsWorlds ? Model.Code : (Model.Year > 0 ? Model.Year.ToString() : "MSI");
     public string NameZh => Model.NameZh;
     public string NameEn => Model.Name;
     public int Year => Model.Year;
@@ -30,11 +60,14 @@ public sealed partial class TournamentCardVm : ObservableObject
     public bool HasMvp => !string.IsNullOrWhiteSpace(Model.FinalsMvp);
     public bool IsWorlds => string.Equals(Model.EventType, "Worlds", StringComparison.OrdinalIgnoreCase);
 
+    [ObservableProperty] private BitmapSource? _leagueLogo;
     [ObservableProperty] private BitmapSource? _championLogo;
     [ObservableProperty] private BitmapSource? _runnerUpLogo;
 
     public async Task LoadLogosAsync(EsportsImageCache cache)
     {
+        if (LeagueLogo is null && !string.IsNullOrWhiteSpace(Model.LeagueLogoUrl))
+            LeagueLogo = await cache.GetBitmapAsync(Model.LeagueLogoUrl, 72);
         if (ChampionLogo is null && !string.IsNullOrWhiteSpace(Model.ChampionLogoUrl))
             ChampionLogo = await cache.GetBitmapAsync(Model.ChampionLogoUrl, 48);
         if (RunnerUpLogo is null && !string.IsNullOrWhiteSpace(Model.RunnerUpLogoUrl))
@@ -58,9 +91,9 @@ public sealed partial class PlayerCardVm : ObservableObject
     public string BestHonorLabel => Model.BestHonorLabel;
     public bool HasChampionship => Model.WorldsChampionships > 0 || Model.MsiChampionships > 0;
     public string Initials => Model.Id.Length >= 2 ? Model.Id[..2].ToUpperInvariant() : Model.Id.ToUpperInvariant();
-    public string AppearanceStats => $"S赛 ×{Model.WorldsAppearances} · MSI ×{Model.MsiAppearances}";
+    public string AppearanceStats => $"Worlds ×{Model.WorldsAppearances} · MSI ×{Model.MsiAppearances}";
     public string ChampBadges => Model.WorldsChampionships > 0 || Model.MsiChampionships > 0
-        ? $"S冠×{Model.WorldsChampionships} · MSI冠×{Model.MsiChampionships}"
+        ? $"Worlds冠×{Model.WorldsChampionships} · MSI冠×{Model.MsiChampionships}"
         : AppearanceStats;
 
     [ObservableProperty] private BitmapSource? _portraitImage;
@@ -69,19 +102,45 @@ public sealed partial class PlayerCardVm : ObservableObject
     public async Task LoadMediaAsync(EsportsImageCache cache)
     {
         if (PortraitImage is null && !string.IsNullOrWhiteSpace(Model.PortraitUrl))
-            PortraitImage = await cache.GetBitmapAsync(Model.PortraitUrl, 110);
+            PortraitImage = await cache.GetPortraitBitmapAsync(Model.PortraitUrl, 96, 96);
         if (TeamLogo is null && !string.IsNullOrWhiteSpace(Model.TeamLogoUrl))
             TeamLogo = await cache.GetBitmapAsync(Model.TeamLogoUrl, 40);
+    }
+}
+
+public sealed partial class RosterMemberVm : ObservableObject
+{
+    public EsportsRosterMember Model { get; }
+    public RosterMemberVm(EsportsRosterMember model) => Model = model;
+
+    public string PlayerId => Model.PlayerId;
+    public string DisplayName => Model.DisplayName;
+    public string RoleZh => Model.RoleZh;
+    public bool IsCoach => RoleZh.Contains("教练", StringComparison.OrdinalIgnoreCase);
+    public string Initials => DisplayName.Length >= 2 ? DisplayName[..2].ToUpperInvariant() : DisplayName.ToUpperInvariant();
+
+    [ObservableProperty] private BitmapSource? _portrait;
+
+    public async Task LoadAvatarAsync(EsportsImageCache cache)
+    {
+        if (Portrait is null && !string.IsNullOrWhiteSpace(Model.PortraitUrl))
+            Portrait = await cache.GetPortraitBitmapAsync(Model.PortraitUrl, 72, 72);
     }
 }
 
 public sealed partial class StandingRowVm : ObservableObject
 {
     public EsportsTeamStanding Model { get; }
-    public StandingRowVm(EsportsTeamStanding model) => Model = model;
+    public List<RosterMemberVm> RosterMembers { get; }
 
-    public string PlaceLabel => Model.PlaceNumber > 0 ? $"#{Model.PlaceNumber}" : (string.IsNullOrWhiteSpace(Model.Place) ? "-" : Model.Place);
-    public string TeamZh => Model.TeamZh;
+    public StandingRowVm(EsportsTeamStanding model)
+    {
+        Model = model;
+        RosterMembers = model.Roster.Select(r => new RosterMemberVm(r)).ToList();
+    }
+
+    public string PlaceLabel => EsportsPlacementFormatter.FormatTier(Model.PlaceNumber, Model.Place, Model.PlaceLabel);
+    public string TeamZh => string.IsNullOrWhiteSpace(Model.TeamZh) ? Model.Team : Model.TeamZh;
     public string TeamEn => Model.Team;
     public string RegionZh => Model.RegionZh;
     public string PrizeDisplay => !string.IsNullOrWhiteSpace(Model.PrizeUsd)
@@ -94,9 +153,15 @@ public sealed partial class StandingRowVm : ObservableObject
 
     public async Task LoadLogoAsync(EsportsImageCache cache)
     {
+        var tasks = new List<Task>();
         if (TeamLogo is null && !string.IsNullOrWhiteSpace(Model.TeamLogoUrl))
-            TeamLogo = await cache.GetBitmapAsync(Model.TeamLogoUrl, 56);
+            tasks.Add(LoadTeamAsync(cache));
+        tasks.AddRange(RosterMembers.Select(rm => rm.LoadAvatarAsync(cache)));
+        await Task.WhenAll(tasks);
     }
+
+    private async Task LoadTeamAsync(EsportsImageCache cache) =>
+        TeamLogo = await cache.GetBitmapAsync(Model.TeamLogoUrl, 56);
 }
 
 public sealed partial class MatchRowVm : ObservableObject
@@ -106,12 +171,22 @@ public sealed partial class MatchRowVm : ObservableObject
 
     public string RoundLabel => string.IsNullOrWhiteSpace(Model.Round) ? Model.Tab : $"{Model.Tab} · {Model.Round}";
     public string BestOfLabel => string.IsNullOrWhiteSpace(Model.BestOf) ? "" : $"BO{Model.BestOf}";
-    public string Team1Zh => Model.Team1Zh;
-    public string Team2Zh => Model.Team2Zh;
+    public string Team1Zh => string.IsNullOrWhiteSpace(Model.Team1Zh) ? Model.Team1 : Model.Team1Zh;
+    public string Team2Zh => string.IsNullOrWhiteSpace(Model.Team2Zh) ? Model.Team2 : Model.Team2Zh;
+    public bool IsTeam1Winner => Model.Winner == "1";
+    public bool IsTeam2Winner => Model.Winner == "2";
     public string ScoreDisplay => string.IsNullOrWhiteSpace(Model.Score1) && string.IsNullOrWhiteSpace(Model.Score2)
         ? "VS"
         : $"{Model.Score1} : {Model.Score2}";
     public string DateDisplay => Model.DateTimeUtc.Length >= 16 ? Model.DateTimeUtc[..16] : Model.DateTimeUtc;
+    public string BilibiliUrl => !string.IsNullOrWhiteSpace(Model.BilibiliUrl)
+        ? Model.BilibiliUrl
+        : $"https://search.bilibili.com/all?keyword={Uri.EscapeDataString($"{Team1Zh} vs {Team2Zh} LoL")}";
+    public string YouTubeUrl => !string.IsNullOrWhiteSpace(Model.VodHighlightUrl)
+        ? Model.VodHighlightUrl
+        : (!string.IsNullOrWhiteSpace(Model.YouTubeUrl)
+            ? Model.YouTubeUrl
+            : $"https://www.youtube.com/results?search_query={Uri.EscapeDataString($"{Team1Zh} vs {Team2Zh} LoL")}");
 
     [ObservableProperty] private BitmapSource? _team1Logo;
     [ObservableProperty] private BitmapSource? _team2Logo;
@@ -183,17 +258,24 @@ public sealed partial class GameRowVm : ObservableObject
         Team2Bans = model.Team2Bans.Select(c => new ChampionBadgeVm(c)).ToList();
     }
 
+    public string GameBadge => Model.GameInMatch > 0 ? $"第 {Model.GameInMatch} 局" : "单局";
     public string Matchup => $"{Model.Team1} vs {Model.Team2}";
     public string WinnerTeam => Model.Winner == "1" ? Model.Team1 : Model.Winner == "2" ? Model.Team2 : "-";
     public string Patch => Model.Patch;
     public string Gamelength => Model.Gamelength;
     public string DateDisplay => Model.DateTimeUtc.Length >= 16 ? Model.DateTimeUtc[..16] : Model.DateTimeUtc;
+    public string BilibiliUrl => !string.IsNullOrWhiteSpace(Model.BilibiliUrl)
+        ? Model.BilibiliUrl
+        : $"https://search.bilibili.com/all?keyword={Uri.EscapeDataString($"{Model.Team1} vs {Model.Team2} G{Math.Max(1, Model.GameInMatch)} LoL")}";
+    public string YouTubeUrl => !string.IsNullOrWhiteSpace(Model.VodUrl)
+        ? Model.VodUrl
+        : (!string.IsNullOrWhiteSpace(Model.YouTubeUrl)
+            ? Model.YouTubeUrl
+            : $"https://www.youtube.com/results?search_query={Uri.EscapeDataString($"{Model.Team1} vs {Model.Team2} Game {Math.Max(1, Model.GameInMatch)} LoL")}");
+    public string YouTubeLabel => !string.IsNullOrWhiteSpace(Model.VodUrl) ? "YouTube 直达" : "YouTube 录像";
 
-    public async Task LoadIconsAsync(EsportsImageCache cache)
-    {
-        foreach (var c in Team1Picks.Concat(Team2Picks).Concat(Team1Bans).Concat(Team2Bans))
-            await c.LoadIconAsync(cache);
-    }
+    public Task LoadIconsAsync(EsportsImageCache cache) =>
+        Task.WhenAll(Team1Picks.Concat(Team2Picks).Concat(Team1Bans).Concat(Team2Bans).Select(c => c.LoadIconAsync(cache)));
 }
 
 public sealed partial class PlayerHonorCardVm : ObservableObject
@@ -203,7 +285,7 @@ public sealed partial class PlayerHonorCardVm : ObservableObject
 
     public string Title => Model.Title;
     public string SubText => $"{Model.Year} · {(string.IsNullOrWhiteSpace(Model.TeamZh) ? Model.Team : Model.TeamZh)}";
-    public string EventBadge => Model.IsMvp ? "FMVP" : (Model.EventType == "MSI" ? "MSI" : "S赛");
+    public string EventBadge => Model.IsMvp ? "FMVP" : (Model.EventType == "MSI" ? "MSI" : "Worlds");
     public bool IsChampion => Model.IsChampion;
 
     [ObservableProperty] private BitmapSource? _teamLogo;
@@ -227,7 +309,7 @@ public sealed partial class PlayerAppearanceRowVm : ObservableObject
     public int Year => Model.Year;
     public string TeamZh => string.IsNullOrWhiteSpace(Model.TeamZh) ? Model.Team : Model.TeamZh;
     public string RoleZh => Model.RoleZh;
-    public string PlaceLabel => Model.PlaceNumber > 0 ? $"第 {Model.PlaceNumber} 名" : (string.IsNullOrWhiteSpace(Model.Place) ? "-" : Model.Place);
+    public string PlaceLabel => EsportsPlacementFormatter.FormatTier(Model.PlaceNumber, Model.Place);
     public string PrizeDisplay => string.IsNullOrWhiteSpace(Model.PrizeUsd) ? "-" : $"${Model.PrizeUsd}";
 
     [ObservableProperty] private BitmapSource? _teamLogo;
@@ -278,6 +360,12 @@ public sealed partial class PlayerMatchRowVm : ObservableObject
     public int Damage => Model.Damage;
     public string Gamelength => Model.Gamelength;
     public string DateDisplay => Model.DateTimeUtc.Length >= 10 ? Model.DateTimeUtc[..10] : Model.DateTimeUtc;
+    public string BilibiliUrl => !string.IsNullOrWhiteSpace(Model.BilibiliUrl)
+        ? Model.BilibiliUrl
+        : $"https://search.bilibili.com/all?keyword={Uri.EscapeDataString($"{Model.Team} vs {Model.Opponent} LoL")}";
+    public string YouTubeUrl => !string.IsNullOrWhiteSpace(Model.YouTubeUrl)
+        ? Model.YouTubeUrl
+        : $"https://www.youtube.com/results?search_query={Uri.EscapeDataString($"{Model.Team} vs {Model.Opponent} LoL")}";
 
     [ObservableProperty] private BitmapSource? _icon;
 
@@ -303,6 +391,6 @@ public sealed partial class PlayerPhotoVm : ObservableObject
     public async Task LoadPhotoAsync(EsportsImageCache cache)
     {
         if (Photo is null && !string.IsNullOrWhiteSpace(Model.ImageUrl))
-            Photo = await cache.GetBitmapAsync(Model.ImageUrl, 220);
+            Photo = await cache.GetPortraitBitmapAsync(Model.ImageUrl, 220, 220);
     }
 }
