@@ -26,6 +26,7 @@ public sealed class SubmeshDebugRow : INotifyPropertyChanged
         string name,
         bool isVisible,
         bool isInitiallyHidden,
+        bool isVfxHidden,
         int vertexCount,
         int triangleCount,
         string selectedTexturePath,
@@ -34,15 +35,17 @@ public sealed class SubmeshDebugRow : INotifyPropertyChanged
         Name = name;
         _isVisible = isVisible;
         IsInitiallyHidden = isInitiallyHidden;
+        IsVfxHidden = isVfxHidden;
         StatsText = isInitiallyHidden
             ? $"{vertexCount}V · {triangleCount}F · 默认隐藏"
-            : $"{vertexCount}V · {triangleCount}F";
+            : (isVfxHidden ? $"{vertexCount}V · {triangleCount}F · VFX辅助" : $"{vertexCount}V · {triangleCount}F");
         _selectedTexturePath = selectedTexturePath;
         AvailableTextures = availableTextures;
     }
 
     public string Name { get; }
     public bool IsInitiallyHidden { get; }
+    public bool IsVfxHidden { get; }
     public string StatsText { get; }
     public IReadOnlyList<TextureChoice> AvailableTextures { get; }
 
@@ -80,6 +83,7 @@ public partial class Model3DViewport : UserControl
     private Dictionary<string, DecodedTexture> _submeshTextures = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _submeshTexturePaths = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _initialHidden = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _vfxHidden = new(StringComparer.OrdinalIgnoreCase);
     private RigSkeleton? _rig;
     private Func<string, DecodedTexture?>? _textureLoader;
     private Func<string, IAnimationEvaluator?>? _animationLoader;
@@ -138,7 +142,8 @@ public partial class Model3DViewport : UserControl
         IReadOnlyList<TextureChoice>? availableTextures = null,
         Func<string, DecodedTexture?>? textureLoader = null,
         IReadOnlyList<AnimationChoice>? animationChoices = null,
-        Func<string, IAnimationEvaluator?>? animationLoader = null)
+        Func<string, IAnimationEvaluator?>? animationLoader = null,
+        IReadOnlySet<string>? vfxHiddenSubmeshes = null)
     {
         StopAnimation();
         _currentModel = model;
@@ -151,6 +156,9 @@ public partial class Model3DViewport : UserControl
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         _initialHidden = initialHiddenSubmeshes is not null
             ? new HashSet<string>(initialHiddenSubmeshes, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _vfxHidden = vfxHiddenSubmeshes is not null
+            ? new HashSet<string>(vfxHiddenSubmeshes, StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         _rig = rig;
         _textureLoader = textureLoader;
@@ -171,17 +179,26 @@ public partial class Model3DViewport : UserControl
             if (model is not null)
             {
                 bool showHiddenByDefault = ChkShowHiddenSubmeshes.IsChecked == true;
+                bool showVfxByDefault = ChkShowVfxSubmeshes.IsChecked == true;
                 foreach (var part in model.Parts)
                 {
                     bool hidden = _initialHidden.Contains(part.Name);
+                    bool vfxHidden = !hidden && _vfxHidden.Contains(part.Name);
                     _submeshTexturePaths.TryGetValue(part.Name, out var assignedTex);
                     if (!string.IsNullOrEmpty(assignedTex) && !texOptions.Any(x => string.Equals(x.FullPath, assignedTex, StringComparison.OrdinalIgnoreCase)))
-                        texOptions.Add(new TextureChoice(System.IO.Path.GetFileName(assignedTex), assignedTex));
+                    {
+                        var disp = assignedTex.StartsWith("wadhash://", StringComparison.OrdinalIgnoreCase)
+                            ? assignedTex
+                            : System.IO.Path.GetFileName(assignedTex);
+                        texOptions.Add(new TextureChoice(disp, assignedTex));
+                    }
 
+                    bool vis = (!hidden || showHiddenByDefault) && (!vfxHidden || showVfxByDefault);
                     _submeshRows.Add(new SubmeshDebugRow(
                         part.Name,
-                        isVisible: showHiddenByDefault || !hidden,
+                        isVisible: vis,
                         isInitiallyHidden: hidden,
+                        isVfxHidden: vfxHidden,
                         part.VertexCount,
                         part.TriangleCount,
                         assignedTex ?? "",
@@ -253,21 +270,33 @@ public partial class Model3DViewport : UserControl
         if (showMesh && shadingMode != "Wireframe")
         {
             var group = new Model3DGroup();
+            var opaqueGeos = new List<GeometryModel3D>();
+            var transparentGeos = new List<GeometryModel3D>();
+
             foreach (var part in _currentPose.Parts)
             {
                 if (!visibleSet.Contains(part.Name) || part.VertexCount == 0 || part.Indices.Length == 0)
                     continue;
 
-                var mesh = BuildMeshGeometry(part, flipV, invertNormals);
+                var mat = ResolveSubmeshMaterial(part.Name, shadingMode, forceOpaque, out bool isAlphaOverlay);
+                double bias = isAlphaOverlay && (part.Name.StartsWith("Eye", StringComparison.OrdinalIgnoreCase) ||
+                                                 part.Name.StartsWith("Mouth", StringComparison.OrdinalIgnoreCase))
+                    ? 0.18
+                    : 0.0;
+                var mesh = BuildMeshGeometry(part, flipV, invertNormals, bias);
                 _activeMeshes[part.Name] = mesh;
 
-                var mat = ResolveSubmeshMaterial(part.Name, shadingMode, forceOpaque);
                 var geo = new GeometryModel3D(mesh, mat)
                 {
-                    BackMaterial = doubleSided ? mat : null
+                    BackMaterial = (doubleSided && !isAlphaOverlay) ? mat : null
                 };
-                group.Children.Add(geo);
+                if (isAlphaOverlay)
+                    transparentGeos.Add(geo);
+                else
+                    opaqueGeos.Add(geo);
             }
+            foreach (var geo in opaqueGeos) group.Children.Add(geo);
+            foreach (var geo in transparentGeos) group.Children.Add(geo);
             ModelRoot.Content = group;
         }
 
@@ -287,14 +316,33 @@ public partial class Model3DViewport : UserControl
             ApplyCameraPreset(CameraPreset.ThreeQuarter);
     }
 
-    private static MeshGeometry3D BuildMeshGeometry(ModelMeshPart part, bool flipV, bool invertNormals)
+    private static MeshGeometry3D BuildMeshGeometry(ModelMeshPart part, bool flipV, bool invertNormals, double normalBias = 0.0)
     {
         var mesh = new MeshGeometry3D();
         int vc = part.VertexCount;
+        bool hasNorms = part.Normals.Length == part.Positions.Length;
 
         var positions = new Point3DCollection(vc);
         for (int i = 0; i < vc; i++)
-            positions.Add(new Point3D(part.Positions[i * 3], part.Positions[i * 3 + 1], part.Positions[i * 3 + 2]));
+        {
+            double px = part.Positions[i * 3];
+            double py = part.Positions[i * 3 + 1];
+            double pz = part.Positions[i * 3 + 2];
+            if (normalBias != 0.0 && hasNorms)
+            {
+                double nx = part.Normals[i * 3];
+                double ny = part.Normals[i * 3 + 1];
+                double nz = part.Normals[i * 3 + 2];
+                double nLen = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                if (nLen > 1e-4)
+                {
+                    px += nx / nLen * normalBias;
+                    py += ny / nLen * normalBias;
+                    pz += nz / nLen * normalBias;
+                }
+            }
+            positions.Add(new Point3D(px, py, pz));
+        }
         mesh.Positions = positions;
 
         var texCoords = new PointCollection(vc);
@@ -367,8 +415,9 @@ public partial class Model3DViewport : UserControl
             UpdateSkeletonVisual(_currentPose);
     }
 
-    private Material ResolveSubmeshMaterial(string submeshName, string shadingMode, bool forceOpaque)
+    private Material ResolveSubmeshMaterial(string submeshName, string shadingMode, bool forceOpaque, out bool isAlphaOverlay)
     {
+        isAlphaOverlay = false;
         if (shadingMode == "Clay")
         {
             return new MaterialGroup
@@ -389,12 +438,19 @@ public partial class Model3DViewport : UserControl
         if (tex is null)
             return new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(148, 163, 184)));
 
-        var cacheKey = $"{submeshName}|{shadingMode}|{forceOpaque}|{tex.Width}x{tex.Height}|{tex.Rgba.Length}";
+        _submeshTexturePaths.TryGetValue(submeshName, out var texPath);
+        // Preserve alpha on genuine facial decals (Eye_Base/Mouth_Base/eyelashes) and stencil cutouts,
+        // while forcing opaque on emissive-alpha armor textures (e.g. Kayle).
+        bool preserveCutout = ShouldPreserveAlphaCutout(submeshName, texPath, tex);
+        isAlphaOverlay = preserveCutout;
+        bool effectiveOpaque = forceOpaque && !preserveCutout;
+
+        var cacheKey = $"{submeshName}|{shadingMode}|{effectiveOpaque}|{tex.Width}x{tex.Height}|{tex.Rgba.Length}";
         if (_materialCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        var pixels = ConvertTextureBytes(tex.Rgba, forceOpaque);
-        var fmt = forceOpaque ? PixelFormats.Bgra32 : PixelFormats.Pbgra32;
+        var pixels = ConvertTextureBytes(tex.Rgba, effectiveOpaque);
+        var fmt = effectiveOpaque ? PixelFormats.Bgra32 : PixelFormats.Pbgra32;
         var bmp = BitmapSource.Create(tex.Width, tex.Height, 96, 96, fmt, null, pixels, tex.Stride);
         bmp.Freeze();
 
@@ -415,6 +471,52 @@ public partial class Model3DViewport : UserControl
         mat.Freeze();
         _materialCache[cacheKey] = mat;
         return mat;
+    }
+
+    private static bool ShouldPreserveAlphaCutout(string submeshName, string? texPath, DecodedTexture tex)
+    {
+        if (IsTinyBlankTexture(tex)) return true;
+
+        var sm = submeshName.ToLowerInvariant();
+        if (sm.StartsWith("eye", StringComparison.Ordinal) ||
+            sm.StartsWith("mouth", StringComparison.Ordinal) ||
+            sm.Contains("lash", StringComparison.Ordinal) ||
+            sm.Contains("brow", StringComparison.Ordinal) ||
+            sm.Contains("blush", StringComparison.Ordinal) ||
+            sm.Contains("smear", StringComparison.Ordinal) ||
+            sm.Contains("shadowplane", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrEmpty(texPath))
+        {
+            var tp = texPath.ToLowerInvariant();
+            if (tp.Contains("_face_", StringComparison.Ordinal) ||
+                tp.Contains("eyelash", StringComparison.Ordinal) ||
+                tp.Contains("smear", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        // Sample texture alpha vs underlying RGB: genuine cutout stencils leave RGB near black under Alpha==0,
+        // whereas Riot's emissive/gloss alpha channel keeps full colored diffuse pixels under Alpha==0.
+        int pixelCount = tex.Width * tex.Height;
+        int step = Math.Max(1, pixelCount / 4096);
+        int zeroAlpha = 0, zeroBlack = 0;
+        for (int p = 0; p < pixelCount; p += step)
+        {
+            int idx = p * 4;
+            if (idx + 3 >= tex.Rgba.Length) break;
+            if (tex.Rgba[idx + 3] < 16)
+            {
+                zeroAlpha++;
+                if (tex.Rgba[idx] < 24 && tex.Rgba[idx + 1] < 24 && tex.Rgba[idx + 2] < 24)
+                    zeroBlack++;
+            }
+        }
+        return zeroAlpha >= 16 && (zeroBlack * 1.0 / zeroAlpha) >= 0.58;
     }
 
     private void UpdateWireframeVisual(SkinnedPoseResult pose, IReadOnlySet<string> visibleSet)
@@ -514,8 +616,8 @@ public partial class Model3DViewport : UserControl
             cam.Position = target + offset;
             cam.LookDirection = -offset;
             cam.UpDirection = new Vector3D(0, 1, 0);
-            cam.NearPlaneDistance = Math.Max(0.5, radius * 0.01);
-            cam.FarPlaneDistance = Math.Max(8000, radius * 40);
+            cam.NearPlaneDistance = Math.Max(4.0, dist * 0.14);
+            cam.FarPlaneDistance = Math.Max(800, dist * 5.0);
         }
     }
 
@@ -645,13 +747,24 @@ public partial class Model3DViewport : UserControl
         RebuildScene(refitCamera: false);
     }
 
+    private static bool IsTinyBlankTexture(DecodedTexture tex)
+    {
+        if (tex.Width > 8 || tex.Height > 8) return false;
+        for (int i = 3; i < tex.Rgba.Length; i += 4)
+            if (tex.Rgba[i] != 0) return false;
+        return true;
+    }
+
     private void ShowHiddenSubmeshes_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded) return;
-        bool show = ChkShowHiddenSubmeshes.IsChecked == true;
+        bool showInit = ChkShowHiddenSubmeshes.IsChecked == true;
+        bool showVfx = ChkShowVfxSubmeshes.IsChecked == true;
         foreach (var r in _submeshRows)
         {
-            if (r.IsInitiallyHidden) r.IsVisible = show;
+            if (r.IsInitiallyHidden && r.IsVfxHidden) r.IsVisible = showInit && showVfx;
+            else if (r.IsInitiallyHidden) r.IsVisible = showInit;
+            else if (r.IsVfxHidden) r.IsVisible = showVfx;
         }
         RebuildScene(refitCamera: false);
     }

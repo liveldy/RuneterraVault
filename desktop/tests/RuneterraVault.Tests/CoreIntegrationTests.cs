@@ -302,4 +302,95 @@ public class CoreIntegrationTests
             if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
         }
     }
+
+    [Fact]
+    public void Wing_Material_And_TftStub_Fixes_Work_Correctly()
+    {
+        var settings = new AppSettingsStore();
+        var names = new HashTableService(settings, new VaultApiClient(settings)).LoadBestAvailable();
+        var champs = ChampionCatalogService.DiscoverChampions(TestDataRoot);
+
+        // TFTChampion stub must be ignored
+        Assert.DoesNotContain(champs, c => c.Alias.StartsWith("TFT", StringComparison.OrdinalIgnoreCase));
+
+        // Kayle base texture & wing submeshes
+        var kayle = champs.First(c => c.Alias.Equals("Kayle", StringComparison.OrdinalIgnoreCase));
+        var kayleSkins = ChampionCatalogService.LoadChampionSkins(kayle, names);
+        var kayle0 = kayleSkins.First(s => s.SkinIndex == 0);
+        Assert.False(string.IsNullOrEmpty(kayle0.SimpleSkinPath));
+        Assert.NotEmpty(kayle0.TexturePaths);
+        _out.WriteLine($"Kayle Skin0 defaultTex={kayle0.DefaultTexturePath}, submeshes={kayle0.SubmeshTextures?.Count ?? 0}");
+
+        // Gwen Skin 48 must resolve real body diffuse rather than scrolltex/mask
+        var gwen = champs.FirstOrDefault(c => c.Alias.Equals("Gwen", StringComparison.OrdinalIgnoreCase));
+        if (gwen is not null)
+        {
+            var gwen48 = ChampionCatalogService.LoadChampionSkins(gwen, names).FirstOrDefault(s => s.SkinIndex == 48);
+            if (gwen48 is not null)
+            {
+                Assert.DoesNotContain("scrolltex", gwen48.DefaultTexturePath ?? "", StringComparison.OrdinalIgnoreCase);
+                _out.WriteLine($"Gwen Skin48 defaultTex={gwen48.DefaultTexturePath}, submeshes={string.Join(", ", (gwen48.SubmeshTextures ?? new Dictionary<string, string>()).Select(kv => $"{kv.Key}={Path.GetFileName(kv.Value)}"))}");
+            }
+        }
+
+        // Aatrox Skin 33 must prioritize DefaultMaterialHash / body diffuse over stale/VFX texture
+        var aatrox = champs.FirstOrDefault(c => c.Alias.Equals("Aatrox", StringComparison.OrdinalIgnoreCase));
+        if (aatrox is not null)
+        {
+            var a33 = ChampionCatalogService.LoadChampionSkins(aatrox, names).FirstOrDefault(s => s.SkinIndex == 33);
+            if (a33 is not null)
+            {
+                Assert.NotNull(a33.SubmeshTextures);
+                Assert.NotEmpty(a33.SubmeshTextures!);
+                _out.WriteLine($"Aatrox Skin33 defaultTex={a33.DefaultTexturePath}, submeshes={string.Join(", ", a33.SubmeshTextures!.Select(kv => $"{kv.Key}={Path.GetFileName(kv.Value)}"))}");
+            }
+        }
+    }
+
+    [Fact]
+    public void LittleLegends_TftChampions_RichChampion_And_BgmCatalog_Work()
+    {
+        var settings = new AppSettingsStore();
+        var names = new HashTableService(settings, new VaultApiClient(settings)).LoadBestAvailable();
+        var (_, pluginsDir) = WadScanner.ResolveInstallDirectories(@"D:\RuneterraVault_TestCache\lol-testdata\LeagueClient\Plugins");
+        using var lcu = new LeagueClientDataService(pluginsDir!);
+
+        // Check category labels
+        Assert.Contains(LeagueClientDataService.EncyclopediaCategories, c => c.Label == "守卫皮肤");
+        Assert.DoesNotContain(LeagueClientDataService.EncyclopediaCategories, c => c.Label.Contains("眼皮") || c.Label.Contains("档案"));
+        Assert.Contains(LeagueClientDataService.EncyclopediaCategories, c => c.Label == "英雄");
+        Assert.Contains(LeagueClientDataService.EncyclopediaCategories, c => c.Key == "bgm" && c.Label == "背景音乐");
+
+        // TFT Champions must load cleanly (previously crashed on character_record nesting)
+        var tftChamps = lcu.LoadCategory("tft-champions");
+        Assert.True(tftChamps.Count > 500, $"Expected > 500 tft champions, got {tftChamps.Count}");
+        _out.WriteLine($"TFT Champions loaded cleanly: {tftChamps.Count}");
+
+        // Rich Champion Profile: Ahri (103) vertical skin portraits + chromas
+        var ahriRich = lcu.LoadRichChampionProfile(103);
+        Assert.NotNull(ahriRich);
+        Assert.NotNull(ahriRich!.Passive);
+        Assert.Equal(4, ahriRich.Spells.Count);
+        Assert.True(ahriRich.Skins.Count > 10);
+        Assert.All(ahriRich.Skins, sk => Assert.False(string.IsNullOrWhiteSpace(sk.LoadScreenPath)));
+        Assert.Contains(ahriRich.Skins, sk => sk.Chromas.Count > 0);
+        _out.WriteLine($"Ahri Rich Profile: {ahriRich.Name}, spells={ahriRich.Spells.Count}, skins={ahriRich.Skins.Count}, chromas={ahriRich.Skins.Sum(s => s.Chromas.Count)}");
+
+        // Little Legends discovery + variant 3D models
+        var compMeta = lcu.LoadCompanionsByItemId();
+        Assert.True(compMeta.Count > 500);
+        var companions = LittleLegendsCatalogService.DiscoverLittleLegends(@"D:\RuneterraVault_TestCache\lol-testdata", compMeta, names);
+        Assert.True(companions.Count > 100, $"Expected > 100 little legends, got {companions.Count}");
+        var sampleComp = companions.FirstOrDefault(c => c.SpeciesKey.Contains("gwen", StringComparison.OrdinalIgnoreCase)) ?? companions[0];
+        var variants = LittleLegendsCatalogService.LoadVariants(sampleComp, compMeta, names);
+        Assert.NotEmpty(variants);
+        Assert.Contains(variants, v => !string.IsNullOrEmpty(v.SimpleSkinPath) && v.TexturePaths.Count > 0);
+        _out.WriteLine($"Little Legends: {companions.Count} species, {sampleComp.DisplayTitle} has {variants.Count} variants");
+
+        // BGM catalog with Chinese usage descriptions
+        var bgms = LeagueClientDataService.LoadBgmCatalog(@"D:\RuneterraVault_TestCache\lol-testdata", names);
+        Assert.True(bgms.Count > 5, $"Expected BGM tracks, got {bgms.Count}");
+        Assert.All(bgms, b => Assert.False(string.IsNullOrWhiteSpace(b.UsageScenario)));
+        _out.WriteLine($"BGM catalog loaded {bgms.Count} tracks; sample: [{bgms[0].CategoryTag}] {bgms[0].Title} -> {bgms[0].UsageScenario}");
+    }
 }

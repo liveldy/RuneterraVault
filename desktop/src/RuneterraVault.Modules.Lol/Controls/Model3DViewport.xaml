@@ -147,9 +147,11 @@
                                   Foreground="{DynamicResource TextPrimaryBrush}" Click="DebugOption_Changed" />
                         <CheckBox x:Name="ChkShowHiddenSubmeshes" Content="显示默认隐藏子网格 (initialSubmeshToHide)" IsChecked="False" Margin="0,3"
                                   Foreground="{DynamicResource TextPrimaryBrush}" Click="ShowHiddenSubmeshes_Changed" />
+                        <CheckBox x:Name="ChkShowVfxSubmeshes" Content="显示纯 VFX / 遮罩辅助网格" IsChecked="False" Margin="0,3"
+                                  Foreground="{DynamicResource TextPrimaryBrush}" Click="ShowHiddenSubmeshes_Changed" />
                         <CheckBox x:Name="ChkDoubleSided" Content="双面渲染 (BackMaterial)" IsChecked="True" Margin="0,3"
                                   Foreground="{DynamicResource TextPrimaryBrush}" Click="DebugOption_Changed" />
-                        <CheckBox x:Name="ChkForceOpaqueAlpha" Content="强制不透明 (Alpha = 255)" IsChecked="False" Margin="0,3"
+                        <CheckBox x:Name="ChkForceOpaqueAlpha" Content="强制不透明 (Alpha = 255)" IsChecked="True" Margin="0,3"
                                   Foreground="{DynamicResource TextPrimaryBrush}" Click="DebugOption_Changed" />
                         <CheckBox x:Name="ChkFlipV" Content="翻转贴图 V 轴 (1 - V)" IsChecked="False" Margin="0,3"
                                   Foreground="{DynamicResource TextPrimaryBrush}" Click="DebugOption_Changed" />

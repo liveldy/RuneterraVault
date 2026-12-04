@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using RuneterraVault.Modules.Lol.ViewModels;
 
@@ -12,7 +13,12 @@ public partial class LolWorkbenchView : UserControl
 
         viewModel.SkinSceneUpdated += payload =>
         {
-            var target = payload.IsWadPreview ? WadModelViewport : CatalogModelViewport;
+            var target = payload.Target switch
+            {
+                SceneTarget.WadExplorer => WadModelViewport,
+                SceneTarget.LittleLegend => CompanionModelViewport,
+                _ => CatalogModelViewport
+            };
             target.SetSkinScene(
                 payload.Model,
                 payload.DefaultTexture,
@@ -23,7 +29,14 @@ public partial class LolWorkbenchView : UserControl
                 payload.AvailableTextures,
                 payload.TextureLoader,
                 payload.AnimationChoices,
-                payload.AnimationLoader);
+                payload.AnimationLoader,
+                payload.VfxHiddenSubmeshes);
         };
+    }
+
+    private void EncyclopediaTile_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is LolWorkbenchViewModel vm && sender is FrameworkElement { DataContext: EncyclopediaRowVm row })
+            vm.RequestEncyclopediaThumb(row);
     }
 }

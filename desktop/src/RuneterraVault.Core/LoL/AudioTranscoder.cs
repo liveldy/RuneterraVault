@@ -69,20 +69,24 @@ public static class AudioTranscoder
         return FindVgmstream(settings) ?? throw new FileNotFoundException("未找到 vgmstream-cli.exe");
     }
 
-    public static void DecodeWemToWav(string vgmstreamExe, byte[] wemBytes, string wavOutputPath, CancellationToken ct = default)
+    public static void DecodeWemToWav(string vgmstreamExe, byte[] wemBytes, string wavOutputPath, CancellationToken ct = default) =>
+        DecodeAudioToWav(vgmstreamExe, wemBytes, ".wem", wavOutputPath, ct);
+
+    public static void DecodeAudioToWav(string vgmstreamExe, byte[] audioBytes, string extension, string wavOutputPath, CancellationToken ct = default)
     {
         var dir = Path.GetDirectoryName(Path.GetFullPath(wavOutputPath));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-        var tempWem = Path.Combine(Path.GetTempPath(), $"rv-{Guid.NewGuid():N}.wem");
-        File.WriteAllBytes(tempWem, wemBytes);
+        var ext = string.IsNullOrWhiteSpace(extension) ? ".wem" : (extension.StartsWith('.') ? extension : "." + extension);
+        var tempAudio = Path.Combine(Path.GetTempPath(), $"rv-{Guid.NewGuid():N}{ext}");
+        File.WriteAllBytes(tempAudio, audioBytes);
         try
         {
-            DecodeWemFileToWav(vgmstreamExe, tempWem, wavOutputPath, ct);
+            DecodeWemFileToWav(vgmstreamExe, tempAudio, wavOutputPath, ct);
         }
         finally
         {
-            try { if (File.Exists(tempWem)) File.Delete(tempWem); } catch { }
+            try { if (File.Exists(tempAudio)) File.Delete(tempAudio); } catch { }
         }
     }
 

@@ -61,6 +61,7 @@ public sealed class ReadOnlyWadArchive : IDisposable
 {
     private readonly FileStream _stream;
     private readonly Wad _wad;
+    private readonly object _readLock = new();
     private bool _disposed;
 
     private ReadOnlyWadArchive(string filePath, FileStream stream, Wad wad)
@@ -92,35 +93,53 @@ public sealed class ReadOnlyWadArchive : IDisposable
     public IEnumerable<WadEntryItem> ReadEntries(NameTable? names = null)
     {
         names ??= NameTable.Empty;
-        foreach (var (hash, entry) in _wad.Entries)
+        var items = new List<WadEntryItem>(_wad.Entries.Count);
+        lock (_readLock)
         {
-            var path = names.GetWadPath(hash);
-            yield return new WadEntryItem(
-                hash,
-                path,
-                entry.UncompressedSize,
-                entry.CompressedSize,
-                entry.Type.ToString(),
-                entry.Type == WadEntryType.FileRedirection);
+            foreach (var (hash, entry) in _wad.Entries)
+            {
+                var path = names.GetWadPath(hash);
+                items.Add(new WadEntryItem(
+                    hash,
+                    path,
+                    entry.UncompressedSize,
+                    entry.CompressedSize,
+                    entry.Type.ToString(),
+                    entry.Type == WadEntryType.FileRedirection));
+            }
         }
+        return items;
     }
 
     public bool TryGetBytes(ulong hash, out byte[] data)
     {
-        if (!_wad.Entries.TryGetValue(hash, out var entry))
+        lock (_readLock)
         {
-            data = Array.Empty<byte>();
-            return false;
+            if (!_wad.Entries.TryGetValue(hash, out var entry))
+            {
+                data = Array.Empty<byte>();
+                return false;
+            }
+            using var stream = entry.GetDataHandle().GetDecompressedStream();
+            using var ms = new MemoryStream((int)Math.Clamp(entry.UncompressedSize, 0, int.MaxValue));
+            stream.CopyTo(ms);
+            data = ms.ToArray();
+            return true;
         }
-        using var stream = entry.GetDataHandle().GetDecompressedStream();
-        using var ms = new MemoryStream((int)Math.Clamp(entry.UncompressedSize, 0, int.MaxValue));
-        stream.CopyTo(ms);
-        data = ms.ToArray();
-        return true;
     }
 
     public bool TryGetBytesByPath(string logicalPath, out byte[] data) =>
         TryGetBytes(PathHashing.HashWadPath(logicalPath), out data);
+
+    public bool TryGetBytesByPathOrHash(string pathOrHash, out byte[] data)
+    {
+        if (pathOrHash.StartsWith("wadhash://", StringComparison.OrdinalIgnoreCase) &&
+            PathHashing.TryParseHex(pathOrHash["wadhash://".Length..], out ulong hash))
+        {
+            return TryGetBytes(hash, out data);
+        }
+        return TryGetBytesByPath(pathOrHash, out data);
+    }
 
     public byte[] ReadBytes(ulong hash)
     {

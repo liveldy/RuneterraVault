@@ -12,7 +12,18 @@ public sealed record ChampionSkinNode(
     string? DefaultTexturePath = null,
     IReadOnlyDictionary<string, string>? SubmeshTextures = null,
     IReadOnlySet<string>? InitialHiddenSubmeshes = null,
-    IReadOnlyList<string>? AnimationPaths = null);
+    IReadOnlyList<string>? AnimationPaths = null,
+    string? RawLabel = null,
+    string? IconAssetPath = null,
+    bool IsChroma = false,
+    bool IsMythicChroma = false,
+    string? ChromaColors = null,
+    IReadOnlySet<string>? VfxHiddenSubmeshes = null,
+    string? IconWadPath = null)
+{
+    public string GetDisplayLabel(bool showChinese) =>
+        showChinese ? Label : (!string.IsNullOrWhiteSpace(RawLabel) ? RawLabel! : $"Skin {SkinIndex}");
+}
 
 public sealed record ChampionCatalogItem(
     string Alias,
@@ -22,20 +33,23 @@ public sealed record ChampionCatalogItem(
     IReadOnlyList<string> AvailableLocales,
     IReadOnlyList<ChampionSkinNode> Skins,
     string? ChineseName = null,
-    string? ChineseTitle = null)
+    string? ChineseTitle = null,
+    int ChampionId = 0,
+    string? SquarePortraitAssetPath = null)
 {
     public string DisplayTitle =>
         !string.IsNullOrWhiteSpace(ChineseName) && !string.Equals(ChineseName, Alias, StringComparison.OrdinalIgnoreCase)
             ? $"{ChineseName} · {ChineseTitle ?? Alias} ({Alias})"
             : Alias;
 
+    public string GetDisplayName(bool showChinese) => showChinese ? DisplayTitle : Alias;
     public string LocaleBadge => AvailableLocales.Count > 0 ? string.Join(" / ", AvailableLocales) : "Base";
     public int SkinCount => Skins.Count;
 }
 
 /// <summary>
 /// Discovers champions from Game\DATA\FINAL\Champions WADs and optionally enriches
-/// Chinese names/titles/skin labels from LeagueClient\Plugins\rcp-be-lol-game-data.
+/// Chinese names/titles/skin labels/avatars/chromas from LeagueClient\Plugins\rcp-be-lol-game-data.
 /// </summary>
 public static class ChampionCatalogService
 {
@@ -64,6 +78,11 @@ public static class ChampionCatalogService
         {
             var name = Path.GetFileName(file);
             var alias = ExtractChampionAlias(name);
+            // Ignore dummy/TFT placeholders (e.g. TFTChampion)
+            if (alias.StartsWith("TFT", StringComparison.OrdinalIgnoreCase) ||
+                alias.Equals("ChampionSplashes", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             if (!grouped.TryGetValue(alias, out var list))
             {
                 list = new List<string>();
@@ -77,6 +96,15 @@ public static class ChampionCatalogService
         {
             var baseWad = files.FirstOrDefault(f => Path.GetFileName(f).Equals($"{alias}.wad.client", StringComparison.OrdinalIgnoreCase))
                           ?? files[0];
+            try
+            {
+                if (new FileInfo(baseWad).Length < 4096) continue;
+            }
+            catch
+            {
+                continue;
+            }
+
             var zhWad = files.FirstOrDefault(f => f.EndsWith(".zh_CN.wad.client", StringComparison.OrdinalIgnoreCase));
             var enWad = files.FirstOrDefault(f => f.EndsWith(".en_US.wad.client", StringComparison.OrdinalIgnoreCase));
             var locales = new List<string>();
@@ -92,7 +120,17 @@ public static class ChampionCatalogService
 
             ClientChampionLocalization? locInfo = null;
             localization?.TryGetValue(alias, out locInfo);
-            items.Add(new ChampionCatalogItem(alias, baseWad, zhWad, enWad, locales, Array.Empty<ChampionSkinNode>(), locInfo?.Name, locInfo?.Title));
+            items.Add(new ChampionCatalogItem(
+                alias,
+                baseWad,
+                zhWad,
+                enWad,
+                locales,
+                Array.Empty<ChampionSkinNode>(),
+                locInfo?.Name,
+                locInfo?.Title,
+                locInfo?.ChampionId ?? 0,
+                locInfo?.SquarePortraitPath));
         }
         return items;
     }
@@ -100,12 +138,17 @@ public static class ChampionCatalogService
     public static IReadOnlyList<ChampionSkinNode> LoadChampionSkins(
         ChampionCatalogItem champ,
         NameTable? names = null,
-        IReadOnlyDictionary<int, string>? localizedSkinNames = null)
+        IReadOnlyDictionary<int, string>? localizedSkinNames = null) =>
+        LoadChampionSkins(champ, names, localizedSkinNames, richSkins: null);
+
+    public static IReadOnlyList<ChampionSkinNode> LoadChampionSkins(
+        ChampionCatalogItem champ,
+        NameTable? names,
+        IReadOnlyDictionary<int, string>? localizedSkinNames,
+        IReadOnlyList<ClientSkinMeta>? richSkins)
     {
-        var skins = new List<ChampionSkinNode>();
         using var wad = ReadOnlyWadArchive.Open(champ.BaseWadPath);
         var aliasLower = champ.Alias.ToLowerInvariant();
-
         var allNamedEntries = wad.ReadEntries(names).Where(e => e.Path is not null).ToList();
         var allAnms = allNamedEntries
             .Where(e => e.Extension == "anm" && e.Path!.Contains($"/{aliasLower}/", StringComparison.OrdinalIgnoreCase))
@@ -114,7 +157,7 @@ public static class ChampionCatalogService
             .ToList();
 
         var probedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i <= 99; i++)
+        for (int i = 0; i <= 119; i++)
             probedPaths.Add($"data/characters/{aliasLower}/skins/skin{i}.bin");
 
         foreach (var entry in allNamedEntries)
@@ -127,113 +170,61 @@ public static class ChampionCatalogService
             }
         }
 
-        // Cache dependency StaticMaterials + Animation lists per WAD so skinMaterial overrides resolve cleanly
-        var depCache = new Dictionary<string, SkinMetadataSummary>(StringComparer.OrdinalIgnoreCase);
-        SkinMetadataSummary? LoadDepMeta(string depPath)
+        // Build lookup for skin icon & chroma/mythic-chroma badges from Client JSON metadata
+        var skinMetaByIdx = new Dictionary<int, (string Name, string? TilePath, bool IsChroma, bool IsMythicChroma, string? Colors)>();
+        if (richSkins is not null)
         {
-            var norm = depPath.Replace('\\', '/').Trim().ToLowerInvariant();
-            if (depCache.TryGetValue(norm, out var cached)) return cached;
-            if (!wad.TryGetBytesByPath(norm, out var depBytes)) return null;
-            try
+            foreach (var sk in richSkins)
             {
-                var d = PropertyBinDocument.Parse(depBytes).ExtractSkinMetadata(names);
-                depCache[norm] = d;
-                return d;
-            }
-            catch
-            {
-                return null;
+                var tile = !string.IsNullOrWhiteSpace(sk.TilePath) ? sk.TilePath : sk.LoadScreenPath;
+                skinMetaByIdx[sk.SkinIndex] = (sk.Name, tile, false, sk.IsMythicOrSpecial, null);
+                foreach (var ch in sk.Chromas)
+                {
+                    skinMetaByIdx[ch.SkinIndex] = (
+                        ch.Name,
+                        tile, // Inherit parent skin tile portrait for chromas per design spec
+                        true,
+                        ch.IsMythicChroma,
+                        ch.Colors.Count > 0 ? string.Join(",", ch.Colors) : null);
+                }
+                foreach (var tier in sk.QuestTiers)
+                {
+                    var tTile = !string.IsNullOrWhiteSpace(tier.TilePath) ? tier.TilePath : tile;
+                    skinMetaByIdx.TryAdd(tier.SkinIndex, (tier.Name, tTile, false, true, null));
+                }
             }
         }
+
+        var skins = new List<ChampionSkinNode>();
+        var depCache = new Dictionary<string, (PropertyBinDocument Doc, SkinMetadataSummary Meta)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var binPath in probedPaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
             if (!wad.TryGetBytesByPath(binPath, out var bytes)) continue;
             try
             {
-                var doc = PropertyBinDocument.Parse(bytes);
-                var meta = doc.ExtractSkinMetadata(names);
                 int idx = ParseSkinIndex(binPath);
+                skinMetaByIdx.TryGetValue(idx, out var extra);
 
-                string? customName = null;
-                localizedSkinNames?.TryGetValue(idx, out customName);
-                string label = !string.IsNullOrWhiteSpace(customName)
-                    ? $"Skin {idx} · {customName}"
-                    : (idx == 0 ? "Skin 0 · 基础外观" : $"Skin {idx}");
+                string? customName = extra.Name;
+                if (string.IsNullOrWhiteSpace(customName) && localizedSkinNames is not null)
+                    localizedSkinNames.TryGetValue(idx, out customName);
 
-                // Merge external StaticMaterialDef & animation paths from dependencies (especially Animations/SkinX.bin & Multi_Skins)
-                var mergedMaterials = new Dictionary<uint, StaticMaterialInfo>(meta.StaticMaterials);
-                var animSet = new HashSet<string>(meta.AnimationPaths, StringComparer.OrdinalIgnoreCase);
-
-                foreach (var dep in doc.Dependencies)
-                {
-                    var isAnimDep = dep.Contains("/animations/", StringComparison.OrdinalIgnoreCase);
-                    if (!isAnimDep && meta.SubmeshMaterialHashes.Count == 0 && meta.DefaultMaterialHash is null)
-                        continue;
-
-                    var depMeta = LoadDepMeta(dep);
-                    if (depMeta is null) continue;
-                    foreach (var kv in depMeta.StaticMaterials)
-                        mergedMaterials.TryAdd(kv.Key, kv.Value);
-                    foreach (var ap in depMeta.AnimationPaths)
-                        animSet.Add(ap);
-                }
-
-                // Fallback animation scan by folder when Animations/SkinX.bin doesn't enumerate strings directly
-                if (animSet.Count == 0)
-                {
-                    var folderToken = idx == 0 ? "/base/" : $"/skin{idx:D2}/";
-                    var folderTokenShort = $"/skin{idx}/";
-                    foreach (var a in allAnms)
-                    {
-                        if (a.Contains(folderToken, StringComparison.OrdinalIgnoreCase) ||
-                            a.Contains(folderTokenShort, StringComparison.OrdinalIgnoreCase))
-                            animSet.Add(a);
-                    }
-                    if (animSet.Count == 0 && idx != 0)
-                    {
-                        foreach (var a in allAnms.Where(x => x.Contains("/base/", StringComparison.OrdinalIgnoreCase)))
-                            animSet.Add(a);
-                    }
-                }
-
-                foreach (var th in meta.TextureHashes)
-                {
-                    var resolved = names?.GetWadPath(th);
-                    if (!string.IsNullOrEmpty(resolved) &&
-                        (resolved.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) || resolved.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) &&
-                        !meta.TexturePaths.Contains(resolved, StringComparer.OrdinalIgnoreCase))
-                    {
-                        meta.TexturePaths.Add(resolved);
-                    }
-                }
-
-                var submeshTextures = meta.ResolveSubmeshTextures(mergedMaterials, names);
-                foreach (var st in submeshTextures.Values)
-                {
-                    if (!meta.TexturePaths.Contains(st, StringComparer.OrdinalIgnoreCase))
-                        meta.TexturePaths.Add(st);
-                }
-                if (!string.IsNullOrWhiteSpace(meta.DefaultTexturePath) &&
-                    !meta.TexturePaths.Contains(meta.DefaultTexturePath, StringComparer.OrdinalIgnoreCase))
-                {
-                    meta.TexturePaths.Insert(0, meta.DefaultTexturePath);
-                }
-
-                int eventCount = meta.BankUnits.Sum(b => b.Events.Count);
-                skins.Add(new ChampionSkinNode(
-                    idx,
-                    label,
+                var node = BuildSkinNodeFromBin(
                     binPath,
-                    meta.SimpleSkinPath,
-                    meta.SkeletonPath,
-                    meta.TexturePaths,
-                    meta.BankUnits.Count,
-                    eventCount,
-                    meta.DefaultTexturePath,
-                    submeshTextures,
-                    meta.InitialHiddenSubmeshes,
-                    animSet.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList()));
+                    bytes,
+                    idx,
+                    customName,
+                    wad,
+                    names,
+                    allAnms,
+                    depCache,
+                    extra.TilePath,
+                    extra.IsChroma,
+                    extra.IsMythicChroma,
+                    extra.Colors);
+                if (node is not null)
+                    skins.Add(node);
             }
             catch
             {
@@ -242,6 +233,152 @@ public static class ChampionCatalogService
         }
 
         return skins.OrderBy(s => s.SkinIndex).ToList();
+    }
+
+    /// <summary>
+    /// Shared BIN -> 3D skin scene node resolver reused across Champions and Little Legends.
+    /// Supports 2-hop recursive StaticMaterialDef dependency resolution and WAD hash textures.
+    /// </summary>
+    public static ChampionSkinNode? BuildSkinNodeFromBin(
+        string binPath,
+        byte[] binBytes,
+        int skinIndex,
+        string? localizedName,
+        ReadOnlyWadArchive wad,
+        NameTable? names,
+        IReadOnlyList<string> allAnms,
+        Dictionary<string, (PropertyBinDocument Doc, SkinMetadataSummary Meta)> depCache,
+        string? iconAssetPath = null,
+        bool isChroma = false,
+        bool isMythicChroma = false,
+        string? chromaColors = null,
+        string? defaultBaseLabel = null)
+    {
+        var doc = PropertyBinDocument.Parse(binBytes);
+        var meta = doc.ExtractSkinMetadata(names);
+
+        (PropertyBinDocument Doc, SkinMetadataSummary Meta)? LoadDep(string depPath)
+        {
+            var norm = depPath.Replace('\\', '/').Trim().ToLowerInvariant();
+            if (depCache.TryGetValue(norm, out var cached)) return cached;
+            if (!wad.TryGetBytesByPath(norm, out var depBytes)) return null;
+            try
+            {
+                var d = PropertyBinDocument.Parse(depBytes);
+                var m = d.ExtractSkinMetadata(names);
+                var tuple = (d, m);
+                depCache[norm] = tuple;
+                return tuple;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        var mergedMaterials = new Dictionary<uint, StaticMaterialInfo>(meta.StaticMaterials);
+        var animSet = new HashSet<string>(meta.AnimationPaths, StringComparer.OrdinalIgnoreCase);
+
+        void CollectDeps(PropertyBinDocument curDoc, int depth)
+        {
+            if (depth > 2) return;
+            foreach (var dep in curDoc.Dependencies)
+            {
+                var loaded = LoadDep(dep);
+                if (loaded is null) continue;
+                foreach (var kv in loaded.Value.Meta.StaticMaterials)
+                    mergedMaterials.TryAdd(kv.Key, kv.Value);
+                if (depth == 0 || dep.Contains("/animations/", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var ap in loaded.Value.Meta.AnimationPaths)
+                        animSet.Add(ap);
+                }
+
+                // Follow depth-2 dependency if materials or animation graph still have unresolved links
+                bool needsSecondHop = depth == 0 && (
+                    (meta.DefaultMaterialHash is uint dm && !mergedMaterials.ContainsKey(dm)) ||
+                    meta.SubmeshMaterialHashes.Values.Any(h => !mergedMaterials.ContainsKey(h)));
+                if (needsSecondHop && !dep.Contains("/animations/", StringComparison.OrdinalIgnoreCase))
+                    CollectDeps(loaded.Value.Doc, depth + 1);
+            }
+        }
+
+        CollectDeps(doc, 0);
+
+        if (animSet.Count == 0 && allAnms.Count > 0)
+        {
+            var folderToken = skinIndex == 0 ? "/base/" : $"/skin{skinIndex:D2}/";
+            var folderTokenShort = $"/skin{skinIndex}/";
+            foreach (var a in allAnms)
+            {
+                if (a.Contains(folderToken, StringComparison.OrdinalIgnoreCase) ||
+                    a.Contains(folderTokenShort, StringComparison.OrdinalIgnoreCase))
+                    animSet.Add(a);
+            }
+            if (animSet.Count == 0 && skinIndex != 0)
+            {
+                foreach (var a in allAnms.Where(x => x.Contains("/base/", StringComparison.OrdinalIgnoreCase)))
+                    animSet.Add(a);
+            }
+        }
+
+        foreach (var th in meta.TextureHashes)
+        {
+            var resolved = names?.GetWadPath(th) ?? (wad.TryGetBytes(th, out _) ? $"wadhash://{th:x16}" : null);
+            if (!string.IsNullOrEmpty(resolved) &&
+                (resolved.StartsWith("wadhash://", StringComparison.Ordinal) ||
+                 resolved.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) ||
+                 resolved.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) &&
+                !PropertyBinDocument.IsUiPortraitTexture(resolved) &&
+                !meta.TexturePaths.Contains(resolved, StringComparer.OrdinalIgnoreCase))
+            {
+                meta.TexturePaths.Add(resolved);
+            }
+        }
+
+        var submeshTextures = meta.ResolveSubmeshTextures(mergedMaterials, names);
+        foreach (var st in submeshTextures.Values)
+        {
+            if (!meta.TexturePaths.Contains(st, StringComparer.OrdinalIgnoreCase))
+                meta.TexturePaths.Add(st);
+        }
+        if (!string.IsNullOrWhiteSpace(meta.DefaultTexturePath) &&
+            !meta.TexturePaths.Contains(meta.DefaultTexturePath, StringComparer.OrdinalIgnoreCase))
+        {
+            meta.TexturePaths.Insert(0, meta.DefaultTexturePath);
+        }
+
+        string label = !string.IsNullOrWhiteSpace(localizedName)
+            ? $"Skin {skinIndex} · {localizedName}"
+            : (!string.IsNullOrWhiteSpace(defaultBaseLabel)
+                ? defaultBaseLabel!
+                : (skinIndex == 0 ? "Skin 0 · 基础外观" : $"Skin {skinIndex}"));
+
+        string rawLabel = !string.IsNullOrWhiteSpace(meta.ChampionSkinName)
+            ? $"Skin {skinIndex} · {meta.ChampionSkinName}"
+            : (skinIndex == 0 ? "Skin 0 · Base" : $"Skin {skinIndex}");
+
+        int eventCount = meta.BankUnits.Sum(b => b.Events.Count);
+        return new ChampionSkinNode(
+            skinIndex,
+            label,
+            binPath,
+            meta.SimpleSkinPath,
+            meta.SkeletonPath,
+            meta.TexturePaths,
+            meta.BankUnits.Count,
+            eventCount,
+            meta.DefaultTexturePath,
+            submeshTextures,
+            meta.InitialHiddenSubmeshes,
+            animSet.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList(),
+            rawLabel,
+            iconAssetPath,
+            isChroma,
+            isMythicChroma,
+            chromaColors,
+            meta.VfxAutoHideSubmeshes,
+            meta.IconCirclePath ?? meta.LoadscreenPath);
     }
 
     public static VoiceMappingReport MapChampionVoice(

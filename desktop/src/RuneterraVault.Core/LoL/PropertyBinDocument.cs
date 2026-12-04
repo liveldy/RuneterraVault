@@ -63,39 +63,128 @@ public sealed class SkinBankUnitInfo
 public sealed class StaticMaterialInfo
 {
     public uint ObjectHash { get; init; }
+    public bool BlendEnable { get; init; }
+    public bool CullEnable { get; init; } = true;
+    public bool IsAdditive { get; init; }
     public List<(string SamplerName, string? TexPath, ulong TexHash)> Samplers { get; init; } = new();
 
-    public (string? Path, ulong Hash) PickDiffuseTexture(NameTable? names = null)
+    public static bool IsSharedPlaceholderPath(string? path)
     {
-        // Priority order matching Riot League shader sampler conventions
-        static int Score(string name, string? path)
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var p = path.Replace('\\', '/').ToLowerInvariant();
+        return p.Contains("assets/shared/materials/black.", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/white.", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/blank.", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/gray.", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/grey.", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/stepsmask", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/bc_testtexture", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/default_gradient", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/matcap", StringComparison.Ordinal) ||
+               p.Contains("assets/shared/materials/gradient", StringComparison.Ordinal);
+    }
+
+    public static bool IsUtilityOrMaskPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        if (IsSharedPlaceholderPath(path)) return true;
+        var file = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+        return file.Contains("scroll", StringComparison.Ordinal) ||
+               file.Contains("_mask", StringComparison.Ordinal) ||
+               file.Contains("mask_", StringComparison.Ordinal) ||
+               file.EndsWith("mask", StringComparison.Ordinal) ||
+               file.Contains("matcap", StringComparison.Ordinal) ||
+               file.Contains("gradient", StringComparison.Ordinal) ||
+               file.Contains("_lut", StringComparison.Ordinal) ||
+               file.Contains("lut_", StringComparison.Ordinal) ||
+               file.Contains("fresnel", StringComparison.Ordinal) ||
+               file.Contains("distortion", StringComparison.Ordinal) ||
+               file.Contains("flowmap", StringComparison.Ordinal) ||
+               file.Contains("erode", StringComparison.Ordinal) ||
+               file.Contains("noise", StringComparison.Ordinal) ||
+               file.Contains("iridescen", StringComparison.Ordinal) ||
+               file.Contains("color-bellcurve", StringComparison.Ordinal) ||
+               file.Contains("screenspace", StringComparison.Ordinal);
+    }
+
+    public (string? Path, ulong Hash, int BestScore) PickDiffuseTexture(NameTable? names = null)
+    {
+        static int Score(string samplerName, string? path, bool isRawHash)
         {
-            var n = name.ToLowerInvariant();
-            if (n == "diffuse_texture" || n == "diffuse" || n == "diffusetexture" || n == "basecolor" || n == "base_color" || n == "albedo") return 100;
-            if (n.Contains("diffuse") && !n.Contains("_2") && !n.Contains("emissive")) return 90;
-            if (n.Contains("basecolor") || n.Contains("albedo") || n == "color") return 80;
-            if (path is not null && path.Contains("_tx_cm", StringComparison.OrdinalIgnoreCase)) return 75;
-            if (n.Contains("mask") || n.Contains("scroll") || n.Contains("noise") || n.Contains("gradient") || n.Contains("ramp") || n.Contains("cubemap")) return 5;
-            if (path is not null && (path.Contains("black.tex", StringComparison.OrdinalIgnoreCase) || path.Contains("white.tex", StringComparison.OrdinalIgnoreCase))) return 2;
-            return 40;
+            var n = samplerName.Trim().ToLowerInvariant();
+            if (IsSharedPlaceholderPath(path))
+                return path!.Contains("blank.", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+
+            bool isUtilPath = IsUtilityOrMaskPath(path);
+            if (isUtilPath)
+            {
+                // Repurposed Diffuse_Texture mask/scroll paths must never outrank real Main_Texture/Diffuse_Color
+                if (n is "diffuse_texture" or "diffuse" or "diffusetexture" or "alt_diffuse_texture")
+                    return 8;
+                return 4;
+            }
+
+            if (isRawHash)
+            {
+                if (n is "main_texture" or "maintexture" or "diffuse_color" or "diffusecolor") return 118;
+                if (n is "diffuse_texture" or "diffuse" or "diffusetexture" or "basecolor" or "base_color" or "albedo") return 108;
+                if (n == "flipbook") return 85;
+                if (n.Contains("mask", StringComparison.Ordinal) || n.Contains("scroll", StringComparison.Ordinal) ||
+                    n.Contains("matcap", StringComparison.Ordinal) || n.Contains("lut", StringComparison.Ordinal) ||
+                    n.Contains("fresnel", StringComparison.Ordinal) || n.Contains("distortion", StringComparison.Ordinal) ||
+                    n.Contains("gradient", StringComparison.Ordinal) || n.Contains("noise", StringComparison.Ordinal) ||
+                    n.Contains("flow", StringComparison.Ordinal) || n.Contains("outline", StringComparison.Ordinal) ||
+                    n.Contains("bloom", StringComparison.Ordinal) || n.Contains("cubemap", StringComparison.Ordinal) ||
+                    n.Contains("rma", StringComparison.Ordinal) || n.Contains("screenspace", StringComparison.Ordinal))
+                    return 6;
+                return 55;
+            }
+
+            if (n is "main_texture" or "maintexture") return 130;
+            if (n is "diffuse_color" or "diffusecolor") return 125;
+            if (n is "basecolor" or "base_color" or "albedo" or "color") return 120;
+            if (n is "diffuse_texture" or "diffuse" or "diffusetexture") return 115;
+            if (n == "alt_diffuse_texture") return 102;
+            if (n == "flipbook") return 92;
+            if (n.Contains("diffuse", StringComparison.Ordinal) && !n.Contains("_2", StringComparison.Ordinal) && !n.Contains("emissive", StringComparison.Ordinal)) return 95;
+            if (n.Contains("mask", StringComparison.Ordinal) || n.Contains("scroll", StringComparison.Ordinal) ||
+                n.Contains("noise", StringComparison.Ordinal) || n.Contains("gradient", StringComparison.Ordinal) ||
+                n.Contains("ramp", StringComparison.Ordinal) || n.Contains("cubemap", StringComparison.Ordinal) ||
+                n.Contains("matcap", StringComparison.Ordinal) || n.Contains("lut", StringComparison.Ordinal) ||
+                n.Contains("fresnel", StringComparison.Ordinal) || n.Contains("distortion", StringComparison.Ordinal) ||
+                n.Contains("flow", StringComparison.Ordinal) || n.Contains("outline", StringComparison.Ordinal) ||
+                n.Contains("bloom", StringComparison.Ordinal) || n.Contains("rma", StringComparison.Ordinal) ||
+                n.Contains("screenspace", StringComparison.Ordinal) || n.Contains("emission", StringComparison.Ordinal) ||
+                n.Contains("pattern", StringComparison.Ordinal) || n.Contains("holographic", StringComparison.Ordinal) ||
+                n.Contains("bottom_texture", StringComparison.Ordinal) || n.Contains("top_texture", StringComparison.Ordinal))
+                return 6;
+            if (path is not null && path.Contains("_tx_cm", StringComparison.OrdinalIgnoreCase)) return 88;
+            return 45;
         }
 
         (string? Path, ulong Hash, int BestScore) best = (null, 0, -1);
         foreach (var (sName, sPath, sHash) in Samplers)
         {
-            var resolved = !string.IsNullOrWhiteSpace(sPath) ? sPath : (sHash != 0 ? names?.GetWadPath(sHash) : null);
-            int sc = Score(sName, resolved);
-            if (resolved is null && sHash == 0) continue;
+            if (string.IsNullOrWhiteSpace(sPath) && sHash == 0) continue;
+            var named = !string.IsNullOrWhiteSpace(sPath) ? sPath : names?.GetWadPath(sHash);
+            bool isRawHash = string.IsNullOrWhiteSpace(named) && sHash != 0;
+            var resolved = named ?? $"wadhash://{sHash:x16}";
+            if (PropertyBinDocument.IsUiPortraitTexture(resolved)) continue;
+
+            int sc = Score(sName, resolved, isRawHash);
             if (sc > best.BestScore)
                 best = (resolved, sHash, sc);
         }
-        return (best.Path, best.Hash);
+        return best;
     }
 }
 
 public sealed class SkinMetadataSummary
 {
-    public string? ChampionName { get; set; }
+    public int? ChampionSkinId { get; set; }
+    public string? ChampionSkinName { get; set; }
+    public string? IconCirclePath { get; set; }
+    public string? LoadscreenPath { get; set; }
     public string? SkeletonPath { get; set; }
     public string? SimpleSkinPath { get; set; }
     public string? DefaultTexturePath { get; set; }
@@ -106,6 +195,7 @@ public sealed class SkinMetadataSummary
     public List<ulong> TextureHashes { get; } = new();
     public List<string> AnimationPaths { get; } = new();
     public HashSet<string> InitialHiddenSubmeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> VfxAutoHideSubmeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> SubmeshTextureOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, ulong> SubmeshTextureHashOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, uint> SubmeshMaterialHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -119,62 +209,104 @@ public sealed class SkinMetadataSummary
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        void TryAssign(string submesh, string? path, ulong hash)
+        static string? ResolvePathOrHash(string? path, ulong hash, NameTable? n) =>
+            !string.IsNullOrWhiteSpace(path)
+                ? path
+                : (hash != 0 ? (n?.GetWadPath(hash) ?? $"wadhash://{hash:x16}") : null);
+
+        static bool LooksLikeVfxOverlaySubmesh(string sub)
         {
-            var resolved = !string.IsNullOrWhiteSpace(path) ? path : (hash != 0 ? names?.GetWadPath(hash) : null);
-            if (!string.IsNullOrWhiteSpace(resolved) && !IsNonModelTexture(resolved))
-                map[submesh] = resolved;
+            var s = sub.ToLowerInvariant();
+            return s.EndsWith("_vfx", StringComparison.Ordinal) ||
+                   s.EndsWith("vfx", StringComparison.Ordinal) ||
+                   s.EndsWith("fx", StringComparison.Ordinal) ||
+                   s.Contains("smear", StringComparison.Ordinal) ||
+                   s.Contains("bodymask", StringComparison.Ordinal) ||
+                   s.EndsWith("color", StringComparison.Ordinal) ||
+                   s.Contains("screensheath", StringComparison.Ordinal);
         }
 
-        foreach (var (sub, tex) in SubmeshTextureOverrides)
-            TryAssign(sub, tex, 0);
-
-        foreach (var (sub, h) in SubmeshTextureHashOverrides)
-            if (!map.ContainsKey(sub)) TryAssign(sub, null, h);
-
-        foreach (var (sub, inlineMat) in InlineSubmeshMaterials)
+        void TryAssignMaterial(string submesh, StaticMaterialInfo mat)
         {
-            if (map.ContainsKey(sub)) continue;
-            var (p, h) = inlineMat.PickDiffuseTexture(names);
-            TryAssign(sub, p, h);
+            var (p, _, score) = mat.PickDiffuseTexture(names);
+            if (string.IsNullOrWhiteSpace(p) || PropertyBinDocument.IsUiPortraitTexture(p))
+                return;
+
+            // If a StaticMaterialDef ONLY references black/white/blank/mask/scroll placeholders:
+            if (score <= 10)
+            {
+                if (p.Contains("blank.", StringComparison.OrdinalIgnoreCase) ||
+                    LooksLikeVfxOverlaySubmesh(submesh) ||
+                    mat.IsAdditive)
+                {
+                    VfxAutoHideSubmeshes.Add(submesh);
+                    map[submesh] = p;
+                }
+                // Otherwise let non-VFX geometry (e.g., Banner / cape with only cape_mask) fall back to DefaultTexturePath!
+                return;
+            }
+
+            map[submesh] = p;
         }
 
+        // First resolve DefaultMaterialHash over legacy DefaultTexturePath whenever DefaultMaterialDef yields a real albedo
+        if (string.IsNullOrWhiteSpace(DefaultTexturePath) && DefaultTextureHash != 0)
+            DefaultTexturePath = ResolvePathOrHash(null, DefaultTextureHash, names);
+
+        if (DefaultMaterialHash is uint dmHash)
+        {
+            if (StaticMaterials.TryGetValue(dmHash, out var dm) ||
+                (extraMaterials is not null && extraMaterials.TryGetValue(dmHash, out dm)))
+            {
+                var (dmPath, _, dmScore) = dm.PickDiffuseTexture(names);
+                if (!string.IsNullOrWhiteSpace(dmPath) && dmScore >= 40 && !PropertyBinDocument.IsUiPortraitTexture(dmPath))
+                    DefaultTexturePath = dmPath;
+            }
+        }
+
+        // Resolve Material / MaterialOverride references before explicit texture links if MaterialOverride defined BOTH (e.g. legacy link + modern Material),
+        // EXCEPT when Material resolves only to black/blank utility while explicit texture link gave the real diffuse (e.g. Yasuo Skin97 Sword).
         foreach (var (sub, matHash) in SubmeshMaterialHashes)
         {
-            if (map.ContainsKey(sub)) continue;
             StaticMaterialInfo? mat = null;
             if (!StaticMaterials.TryGetValue(matHash, out mat))
                 extraMaterials?.TryGetValue(matHash, out mat);
             if (mat is not null)
+                TryAssignMaterial(sub, mat);
+        }
+
+        foreach (var (sub, inlineMat) in InlineSubmeshMaterials)
+        {
+            if (!map.ContainsKey(sub) || VfxAutoHideSubmeshes.Contains(sub))
+                TryAssignMaterial(sub, inlineMat);
+        }
+
+        foreach (var (sub, tex) in SubmeshTextureOverrides)
+        {
+            if (!string.IsNullOrWhiteSpace(tex) && !PropertyBinDocument.IsUiPortraitTexture(tex))
             {
-                var (p, h) = mat.PickDiffuseTexture(names);
-                TryAssign(sub, p, h);
+                if (tex.Contains("blank.", StringComparison.OrdinalIgnoreCase))
+                {
+                    VfxAutoHideSubmeshes.Add(sub);
+                    map.TryAdd(sub, tex);
+                }
+                else if (!map.ContainsKey(sub) || VfxAutoHideSubmeshes.Remove(sub) || StaticMaterialInfo.IsUtilityOrMaskPath(map[sub]))
+                {
+                    map[sub] = tex;
+                }
             }
         }
 
-        // Also resolve top-level skinMeshProperties default material if DefaultTexturePath wasn't explicit
-        if (string.IsNullOrWhiteSpace(DefaultTexturePath) && DefaultTextureHash != 0)
-            DefaultTexturePath = names?.GetWadPath(DefaultTextureHash);
-        if (string.IsNullOrWhiteSpace(DefaultTexturePath) && DefaultMaterialHash is uint dmHash)
+        foreach (var (sub, h) in SubmeshTextureHashOverrides)
         {
-            StaticMaterialInfo? mat = null;
-            if (!StaticMaterials.TryGetValue(dmHash, out mat))
-                extraMaterials?.TryGetValue(dmHash, out mat);
-            if (mat is not null)
-            {
-                var (p, h) = mat.PickDiffuseTexture(names);
-                DefaultTexturePath ??= !string.IsNullOrWhiteSpace(p) ? p : (h != 0 ? names?.GetWadPath(h) : null);
-            }
+            if (map.ContainsKey(sub)) continue;
+            var r = ResolvePathOrHash(null, h, names);
+            if (!string.IsNullOrWhiteSpace(r) && !PropertyBinDocument.IsUiPortraitTexture(r))
+                map[sub] = r;
         }
 
         return map;
     }
-
-    private static bool IsNonModelTexture(string p) =>
-        p.Contains("loadscreen", StringComparison.OrdinalIgnoreCase) ||
-        p.Contains("circle", StringComparison.OrdinalIgnoreCase) ||
-        p.Contains("square", StringComparison.OrdinalIgnoreCase) ||
-        p.Contains("/particles/", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -185,6 +317,7 @@ public sealed class SkinMetadataSummary
 public sealed class PropertyBinDocument
 {
     // Known hash constants from Riot .bin schemas & Virace/league-tools
+    public const uint HashSkinCharacterDataProperties = 0x9B67E9F6u;
     public const uint HashStaticMaterialDef = 0xFF9D3409u;
     public const uint HashSkinMeshDataProperties = 0x6111D8A4u;
     public const uint HashName = 0x8D39BDE6u;
@@ -205,10 +338,28 @@ public sealed class PropertyBinDocument
     public const uint HashSamplerValues = 0x0A6F0EB5u;
     public const uint HashTextureName = 0xB311D4EFu;
     public const uint HashTexturePath = 0xF0A363E3u;
+    public const uint HashTechniques = 0x844F384Eu;
+    public const uint HashPasses = 0x623CD25Cu;
+    public const uint HashShader = 0x355D5568u;
+    public const uint HashBlendEnable = 0x23B75597u;
+    public const uint HashCullEnable = 0x4B0F55CEu;
+    public const uint HashDstColorBlendFactor = 0xBE0ABBF5u;
+    public const uint HashChampionSkinId = 0xA977F4AEu;
+    public const uint HashChampionSkinName = 0x2D78C328u;
+    public const uint HashIconCircle = 0xE67284F4u;
+    public const uint HashLoadscreen = 0x97F7188Du;
+    public const uint HashImage = 0xB35135FAu;
     public const uint HashAnimationGraphData = 0xF5FB07C7u;
     public const uint HashMAnimationFilePath = 0x0329F1D7u;
     public const uint HashThemeMusic = 0x53AD3C01u;
     public const uint HashTagEventList = 0xD65BAC4Du;
+
+    public static bool IsUiPortraitTexture(string p) =>
+        p.Contains("loadscreen", StringComparison.OrdinalIgnoreCase) ||
+        p.Contains("_circle", StringComparison.OrdinalIgnoreCase) ||
+        p.Contains("icon_circle", StringComparison.OrdinalIgnoreCase) ||
+        p.Contains("square", StringComparison.OrdinalIgnoreCase) ||
+        p.Contains("chromapreview", StringComparison.OrdinalIgnoreCase);
 
     public bool IsOverride { get; private set; }
     public uint Version { get; private set; }
@@ -438,6 +589,7 @@ public sealed class PropertyBinDocument
     public SkinMetadataSummary ExtractSkinMetadata(NameTable? names = null)
     {
         var summary = new SkinMetadataSummary();
+        bool hasPrimarySkinObj = Objects.Any(o => o.ClassHash == HashSkinCharacterDataProperties);
         foreach (var obj in Objects)
         {
             if (obj.ClassHash == HashStaticMaterialDef)
@@ -445,7 +597,8 @@ public sealed class PropertyBinDocument
                 var mat = ParseStaticMaterial(obj.PathHash, obj.Properties);
                 summary.StaticMaterials[obj.PathHash] = mat;
             }
-            CollectFromProps(obj.Properties, summary, names);
+            bool allowMeshOverride = !hasPrimarySkinObj || obj.ClassHash == HashSkinCharacterDataProperties;
+            CollectFromProps(obj.Properties, summary, names, allowMeshOverride);
         }
         return summary;
     }
@@ -453,28 +606,70 @@ public sealed class PropertyBinDocument
     private static StaticMaterialInfo ParseStaticMaterial(uint objHash, IEnumerable<BinPropertyNode> props)
     {
         var samplers = new List<(string SamplerName, string? TexPath, ulong TexHash)>();
+        bool blendEnable = false;
+        bool cullEnable = true;
+        bool isAdditive = false;
+
         foreach (var p in props)
         {
-            if (p.NameHash != HashSamplerValues) continue;
-            foreach (var samplerNode in p.Children)
+            if (p.NameHash == HashSamplerValues)
             {
-                string sName = "";
-                string? sPath = null;
-                ulong sHash = 0;
-                foreach (var sf in samplerNode.Children)
+                foreach (var samplerNode in p.Children)
                 {
-                    if (sf.NameHash == HashTextureName && sf.Value is string tn)
-                        sName = tn;
-                    else if ((sf.NameHash == HashTexturePath || sf.NameHash == HashTexture) && sf.Value is string tp)
-                        sPath = tp;
-                    else if ((sf.NameHash == HashTexturePath || sf.NameHash == HashTexture) && sf.Kind == BinPropKind.WadChunkLink && sf.Value is ulong th)
-                        sHash = th;
+                    string sName = "";
+                    string? sPath = null;
+                    ulong sHash = 0;
+                    foreach (var sf in samplerNode.Children)
+                    {
+                        if (sf.NameHash == HashTextureName && sf.Value is string tn)
+                            sName = tn;
+                        else if ((sf.NameHash == HashTexturePath || sf.NameHash == HashTexture) && sf.Value is string tp)
+                            sPath = tp;
+                        else if ((sf.NameHash == HashTexturePath || sf.NameHash == HashTexture) && sf.Kind == BinPropKind.WadChunkLink && sf.Value is ulong th)
+                            sHash = th;
+                    }
+                    if (!string.IsNullOrEmpty(sPath) || sHash != 0)
+                        samplers.Add((sName, sPath, sHash));
                 }
-                if (!string.IsNullOrEmpty(sPath) || sHash != 0)
-                    samplers.Add((sName, sPath, sHash));
+            }
+            else if (p.NameHash == HashTechniques)
+            {
+                foreach (var tech in p.Children)
+                {
+                    foreach (var tf in tech.Children)
+                    {
+                        if (tf.NameHash != HashPasses) continue;
+                        foreach (var pass in tf.Children)
+                        {
+                            bool? passBlend = null;
+                            uint dstFactor = 0;
+                            foreach (var pf in pass.Children)
+                            {
+                                if (pf.NameHash == HashBlendEnable && pf.Value is bool be)
+                                    passBlend = be;
+                                else if (pf.NameHash == HashCullEnable && pf.Value is bool ce)
+                                    cullEnable = ce;
+                                else if (pf.NameHash == HashDstColorBlendFactor && pf.Value is uint df)
+                                    dstFactor = df;
+                            }
+                            if (passBlend == true)
+                            {
+                                blendEnable = true;
+                                if (dstFactor == 2) isAdditive = true;
+                            }
+                        }
+                    }
+                }
             }
         }
-        return new StaticMaterialInfo { ObjectHash = objHash, Samplers = samplers };
+        return new StaticMaterialInfo
+        {
+            ObjectHash = objHash,
+            BlendEnable = blendEnable,
+            CullEnable = cullEnable,
+            IsAdditive = isAdditive,
+            Samplers = samplers
+        };
     }
 
     private static void ParseSkinMeshProps(IEnumerable<BinPropertyNode> meshProps, SkinMetadataSummary summary, NameTable? names)
@@ -492,7 +687,7 @@ public sealed class PropertyBinDocument
                 else if (f.Kind == BinPropKind.WadChunkLink && f.Value is ulong th && th != 0)
                 {
                     if (summary.DefaultTextureHash == 0) summary.DefaultTextureHash = th;
-                    summary.DefaultTexturePath ??= names?.GetWadPath(th);
+                    summary.DefaultTexturePath ??= names?.GetWadPath(th) ?? $"wadhash://{th:x16}";
                 }
             }
             else if (f.NameHash == HashMaterial && f.Kind == BinPropKind.ObjectLink && f.Value is uint matObjHash && matObjHash != 0)
@@ -547,11 +742,28 @@ public sealed class PropertyBinDocument
         }
     }
 
-    private static void CollectFromProps(IEnumerable<BinPropertyNode> props, SkinMetadataSummary summary, NameTable? names)
+    private static void CollectFromProps(IEnumerable<BinPropertyNode> props, SkinMetadataSummary summary, NameTable? names, bool allowMeshOverride)
     {
         foreach (var p in props)
         {
-            if (p.NameHash == HashSkinAudioProperties)
+            if (allowMeshOverride && p.NameHash == HashChampionSkinId)
+            {
+                if (p.Value is int id32) summary.ChampionSkinId ??= id32;
+                else if (p.Value is uint u32) summary.ChampionSkinId ??= unchecked((int)u32);
+            }
+            else if (allowMeshOverride && p.NameHash == HashChampionSkinName && p.Value is string csn && !string.IsNullOrWhiteSpace(csn))
+            {
+                summary.ChampionSkinName ??= csn;
+            }
+            else if (allowMeshOverride && p.NameHash == HashIconCircle)
+            {
+                summary.IconCirclePath ??= ExtractImageLink(p, names);
+            }
+            else if (allowMeshOverride && p.NameHash == HashLoadscreen)
+            {
+                summary.LoadscreenPath ??= ExtractImageLink(p, names);
+            }
+            else if (p.NameHash == HashSkinAudioProperties)
             {
                 foreach (var child in p.Children)
                 {
@@ -575,7 +787,7 @@ public sealed class PropertyBinDocument
                         summary.BankUnits.Add(unit);
                 }
             }
-            else if (p.NameHash == HashSkinMeshProperties || p.ClassHash == HashSkinMeshDataProperties)
+            else if (allowMeshOverride && (p.NameHash == HashSkinMeshProperties || p.ClassHash == HashSkinMeshDataProperties))
             {
                 ParseSkinMeshProps(p.Children, summary, names);
             }
@@ -583,11 +795,11 @@ public sealed class PropertyBinDocument
             {
                 summary.AnimationGraphObjectHash ??= animHash;
             }
-            else if (p.NameHash == HashSkeleton && p.Value is string skl)
+            else if (allowMeshOverride && p.NameHash == HashSkeleton && p.Value is string skl)
             {
                 summary.SkeletonPath ??= skl;
             }
-            else if (p.NameHash == HashSimpleSkin && p.Value is string skn)
+            else if (allowMeshOverride && p.NameHash == HashSimpleSkin && p.Value is string skn)
             {
                 summary.SimpleSkinPath ??= skn;
             }
@@ -621,17 +833,31 @@ public sealed class PropertyBinDocument
             }
 
             if (p.Children.Count > 0 && p.NameHash != HashSkinAudioProperties && p.NameHash != HashBankUnits)
-                CollectFromProps(p.Children, summary, names);
+                CollectFromProps(p.Children, summary, names, allowMeshOverride);
 
             if (p.MapItems.Count > 0)
             {
                 foreach (var (_, valNode) in p.MapItems)
                 {
                     if (valNode.Children.Count > 0)
-                        CollectFromProps(valNode.Children, summary, names);
+                        CollectFromProps(valNode.Children, summary, names, allowMeshOverride);
                 }
             }
         }
+    }
+
+    private static string? ExtractImageLink(BinPropertyNode node, NameTable? names)
+    {
+        if (node.Kind == BinPropKind.WadChunkLink && node.Value is ulong h && h != 0)
+            return names?.GetWadPath(h) ?? $"wadhash://{h:x16}";
+        if (node.Value is string s && !string.IsNullOrWhiteSpace(s))
+            return s;
+        foreach (var ch in node.Children)
+        {
+            if (ExtractImageLink(ch, names) is { } nested)
+                return nested;
+        }
+        return null;
     }
 
     private static SkinBankUnitInfo ParseBankUnit(BinPropertyNode unitNode)

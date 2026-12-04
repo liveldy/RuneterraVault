@@ -53,6 +53,37 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style TargetType="ListBoxItem" x:Key="IconTileListItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="{DynamicResource AppBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Width="68" Height="68"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" ClipToBounds="True" Padding="2">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="DataGridRow">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -126,11 +157,11 @@
             </Grid>
         </Border>
 
-        <!-- 主体五栏工作区 -->
+        <!-- 主体六栏工作区 -->
         <TabControl Grid.Row="1" SelectedIndex="{Binding ActiveTabIndex}"
                     Style="{StaticResource VaultTabControl}">
 
-            <!-- 1. 英雄目录与3D模型/骨骼/动画预览（分栏可拖动） -->
+            <!-- 0. 英雄与 3D 预览（分栏可拖动） -->
             <TabItem Header="英雄与 3D 预览" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -149,7 +180,12 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="英雄列表" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
+                            <DockPanel Grid.Row="0" Margin="2,0,0,8">
+                                <CheckBox DockPanel.Dock="Right" Content="中文名" IsChecked="{Binding ShowChineseNames}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="英雄列表" Style="{DynamicResource SectionTitleText}" VerticalAlignment="Center" />
+                            </DockPanel>
                             <TextBox Grid.Row="1" Text="{Binding ChampionSearch, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
                                      hc:InfoElement.Placeholder="搜索中文名 / Alias..." />
@@ -160,15 +196,21 @@
                                      VirtualizingPanel.IsVirtualizing="True">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="2,2">
+                                        <Grid Margin="2,3">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding DisplayTitle}" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,8,0"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="1" Text="{Binding LocaleBadge}" FontSize="11"
+                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6"
+                                                    Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" Margin="6,0,6,0"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SecondaryBadge}" FontSize="10.5"
                                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
@@ -187,21 +229,72 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="皮肤与节点" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
+                            <TextBlock Grid.Row="0" Text="皮肤与炫彩" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
                             <ListBox Grid.Row="1" ItemsSource="{Binding SelectedChampionSkins}"
                                      SelectedItem="{Binding SelectedSkin}"
                                      ItemContainerStyle="{DynamicResource VaultListItem}"
                                      Background="Transparent" BorderThickness="0">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="2,4">
-                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}">
-                                                <Run Text="贴图 " /><Run Text="{Binding TexturePaths.Count, Mode=OneWay}" />
-                                                <Run Text=" · 语音 " /><Run Text="{Binding EventCount, Mode=OneWay}" />
-                                            </TextBlock>
-                                        </StackPanel>
+                                        <Grid Margin="2,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="38" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6"
+                                                    Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Right" CornerRadius="4" Padding="5,1" Margin="4,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMythicChroma}" Value="True">
+                                                                        <Setter Property="Background" Value="#312E81" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsMythicChroma}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <ItemsControl ItemsSource="{Binding ColorBrushes}" VerticalAlignment="Center" Margin="0,0,4,0">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Ellipse Width="7" Height="7" Fill="{Binding}" Margin="0,0,2,0"
+                                                                         Stroke="#33000000" StrokeThickness="0.5" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Text="{Binding SubStatsText}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -239,6 +332,148 @@
                                 </TabItem>
                                 <TabItem Header="BIN 属性脚本 (Ritobin)" Style="{StaticResource VaultTabItem}">
                                     <TextBox Text="{Binding CatalogBinText, Mode=OneWay}" IsReadOnly="True"
+                                             VerticalContentAlignment="Top"
+                                             FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                                             Background="{DynamicResource AppBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                             BorderThickness="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                             AcceptsReturn="True" TextWrapping="NoWrap" Padding="10" />
+                                </TabItem>
+                            </TabControl>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- 1. 小小英雄与 3D 预览（列表分布与英雄预览完全一致） -->
+            <TabItem Header="小小英雄与 3D 预览" Style="{StaticResource VaultTabItem}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" MinWidth="170" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="265" MinWidth="170" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="360" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 小小英雄物种列表 -->
+                    <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="2,0,0,8">
+                                <CheckBox DockPanel.Dock="Right" Content="中文名" IsChecked="{Binding ShowChineseNames}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="小小英雄列表" Style="{DynamicResource SectionTitleText}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBox Grid.Row="1" Text="{Binding CompanionSearch, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
+                                     hc:InfoElement.Placeholder="搜索小小英雄 / Key..." />
+                            <ListBox Grid.Row="2" ItemsSource="{Binding FilteredLittleLegends}"
+                                     SelectedItem="{Binding SelectedCompanion}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}"
+                                     Background="Transparent" BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6"
+                                                    Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" Margin="6,0,6,0"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SecondaryBadge}" FontSize="10.5"
+                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <!-- 星级与形态列表 -->
+                    <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="星级与形态" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
+                            <ListBox Grid.Row="1" ItemsSource="{Binding SelectedCompanionVariants}"
+                                     SelectedItem="{Binding SelectedCompanionVariant}"
+                                     ItemContainerStyle="{DynamicResource VaultListItem}"
+                                     Background="Transparent" BorderThickness="0">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="38" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6"
+                                                    Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                                <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SubStatsText}" FontSize="10.5"
+                                                           Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Button Grid.Row="2" Content="导出形态包 (GLB + PNG + BIN)" Margin="0,8,0,0"
+                                    Style="{DynamicResource VaultPrimaryButton}"
+                                    Command="{Binding ExportCurrentCompanionBundleCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="3" Style="{DynamicResource VaultGridSplitter}" />
+
+                    <!-- 小小英雄 3D 模型 + 贴图 + BIN -->
+                    <Border Grid.Column="4" Style="{DynamicResource VaultCard}" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding CompanionSkinSummary}" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Text="{Binding CompanionBio}" FontSize="11.5"
+                                       Visibility="{Binding CompanionBio.Length, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,0,8"
+                                       TextTrimming="CharacterEllipsis" MaxHeight="34" TextWrapping="Wrap" />
+                            <TabControl Grid.Row="2" Style="{StaticResource VaultTabControl}">
+                                <TabItem Header="3D 模型与骨骼动画" Style="{StaticResource VaultTabItem}">
+                                    <controls:Model3DViewport x:Name="CompanionModelViewport" />
+                                </TabItem>
+                                <TabItem Header="主贴图预览" Style="{StaticResource VaultTabItem}">
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12">
+                                        <Image Source="{Binding CompanionSkinTexture}" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                </TabItem>
+                                <TabItem Header="BIN 属性脚本 (Ritobin)" Style="{StaticResource VaultTabItem}">
+                                    <TextBox Text="{Binding CompanionBinText, Mode=OneWay}" IsReadOnly="True"
+                                             VerticalContentAlignment="Top"
                                              FontFamily="Cascadia Mono, Consolas" FontSize="12"
                                              Background="{DynamicResource AppBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                                              BorderThickness="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
@@ -354,18 +589,18 @@
                 </Grid>
             </TabItem>
 
-            <!-- 3. LeagueClient\Plugins 多源资料百科（分栏可拖动） -->
-            <TabItem Header="多源资料百科 (Plugins)" Style="{StaticResource VaultTabItem}">
+            <!-- 3. 多源资源（纯图标宫格 + 完整详情右侧栏 + 英雄皮肤竖屏/臻彩 + BGM 场景说明与试听） -->
+            <TabItem Header="多源资源" Style="{StaticResource VaultTabItem}">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="200" MinWidth="150" />
+                        <ColumnDefinition Width="175" MinWidth="140" />
                         <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="380" MinWidth="220" />
+                        <ColumnDefinition Width="340" MinWidth="220" />
                         <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="*" MinWidth="300" />
+                        <ColumnDefinition Width="*" MinWidth="360" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- 分类导航 -->
+                    <!-- 资源分类导航 -->
                     <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="10">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -373,7 +608,7 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="Plugins 数据分类" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
+                            <TextBlock Grid.Row="0" Text="资源分类" Style="{DynamicResource SectionTitleText}" Margin="2,0,0,8" />
                             <ListBox Grid.Row="1" ItemsSource="{Binding EncyclopediaCategories}"
                                      SelectedItem="{Binding SelectedEncyclopediaCategory}"
                                      ItemContainerStyle="{DynamicResource VaultListItem}"
@@ -387,7 +622,7 @@
 
                     <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
 
-                    <!-- 词条列表 -->
+                    <!-- 中栏：纯图标宫格列表（悬停显示完整名称/用途） -->
                     <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="10">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -399,27 +634,45 @@
                                        FontSize="11.5" Margin="2,0,0,8" TextTrimming="CharacterEllipsis" />
                             <TextBox Grid.Row="1" Text="{Binding EncyclopediaSearch, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{DynamicResource VaultInputBox}" Margin="0,0,0,8"
-                                     hc:InfoElement.Placeholder="检索 ID / 名称 / 描述..." />
+                                     hc:InfoElement.Placeholder="筛选 ID / 名称 / 场景..." />
                             <ListBox Grid.Row="2" ItemsSource="{Binding FilteredEncyclopediaItems}"
                                      SelectedItem="{Binding SelectedEncyclopediaItem}"
-                                     ItemContainerStyle="{DynamicResource VaultListItem}"
+                                     ItemContainerStyle="{StaticResource IconTileListItem}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      Background="Transparent" BorderThickness="0"
-                                     VirtualizingPanel.IsVirtualizing="True">
+                                     VirtualizingPanel.IsVirtualizing="False">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel IsItemsHost="True" Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="2,3">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding SubTitle}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
+                                        <Grid Loaded="EncyclopediaTile_Loaded" ToolTip="{Binding TooltipText}">
+                                            <!-- 标准图像图标瓦片 -->
+                                            <Image Source="{Binding ThumbImage}" Stretch="UniformToFill"
+                                                   RenderOptions.BitmapScalingMode="HighQuality">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBgm}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
+                                            <!-- 背景音乐音符向量徽标 -->
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                        Visibility="{Binding IsBgm, Converter={StaticResource BoolToVis}}">
+                                                <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                                                      Width="22" Height="22" Stretch="Uniform"
+                                                      Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding BgmBadgeCode}" FontSize="9.5" FontWeight="SemiBold"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Center" Margin="0,4,0,0" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding Id}" FontSize="11"
-                                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -429,44 +682,323 @@
 
                     <GridSplitter Grid.Column="3" Style="{DynamicResource VaultGridSplitter}" />
 
-                    <!-- 图文详情与 JSON -->
+                    <!-- 右栏：完整详情（按类型切换英雄/BGM/常规资源视图） -->
                     <Border Grid.Column="4" Style="{DynamicResource VaultCard}" Padding="14">
                         <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
+                            <!-- A. 英雄完整详情视图（含技能 + 全皮肤竖屏图 + 炫彩/臻彩） -->
+                            <ScrollViewer x:Name="ChampDetailScroller"
+                                          Visibility="{Binding IsChampionDetailMode, Converter={StaticResource BoolToVis}}"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel DataContext="{Binding SelectedChampionRichDetail}" Margin="0,0,6,0">
+                                    <!-- 英雄头部卡片 -->
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Border DockPanel.Dock="Left" Width="76" Height="76" CornerRadius="10"
+                                                Background="{DynamicResource AppBgBrush}" ClipToBounds="True">
+                                            <Image Source="{Binding PortraitImage}" Stretch="UniformToFill"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding HeaderTitle}" FontSize="17" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding RolesText}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding SkinStatsLine}" FontSize="11.5"
+                                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding CombatSummary}" FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DockPanel>
 
-                            <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                                <Button DockPanel.Dock="Right" Content="导出当前项 (PNG + JSON)"
-                                        Style="{DynamicResource VaultSecondaryButton}"
-                                        Command="{Binding ExportSelectedEncyclopediaItemCommand}" />
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Width="68" Height="68" CornerRadius="8" Background="{DynamicResource AppBgBrush}" Padding="4">
-                                        <Image Source="{Binding EncyclopediaPreviewIcon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                                        <TextBlock Text="{Binding ShortBio}" TextWrapping="Wrap" FontSize="12" LineHeight="18"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
                                     </Border>
-                                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding EncyclopediaDetailTitle}" FontSize="16" FontWeight="Bold"
-                                                   Foreground="{DynamicResource TextStrongBrush}" />
-                                        <TextBlock Text="{Binding EncyclopediaDetailSubTitle}" FontSize="12"
-                                                   Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
-                                    </StackPanel>
+
+                                    <!-- 技能（被动 + QWER） -->
+                                    <TextBlock Text="技能信息" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="8" Margin="0,0,0,6"
+                                            DataContext="{Binding Passive}">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6"
+                                                    Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True">
+                                                <Image Source="{Binding IconImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <StackPanel Margin="10,0,0,0">
+                                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" FontSize="12.5">
+                                                    <Run Text="[" /><Run Text="{Binding SlotKey, Mode=OneWay}" /><Run Text="] " /><Run Text="{Binding Name, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="11.5"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding Spells}" Margin="0,0,0,12">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="8" Margin="0,0,0,6">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6"
+                                                                Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True">
+                                                            <Image Source="{Binding IconImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <StackPanel Margin="10,0,0,0">
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding MetaLine}" FontSize="11"
+                                                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" FontSize="12.5">
+                                                                    <Run Text="[" /><Run Text="{Binding SlotKey, Mode=OneWay}" /><Run Text="] " /><Run Text="{Binding Name, Mode=OneWay}" />
+                                                                </TextBlock>
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="11.5"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- 皮肤列表（仅展示竖屏加载图 + 炫彩/臻彩全信息） -->
+                                    <TextBlock Text="皮肤、炫彩与臻彩（竖屏展示）" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding Skins}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="100" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <!-- 竖屏皮肤立绘 (loadScreenPath) -->
+                                                        <Border Grid.Column="0" Width="92" Height="168" CornerRadius="6"
+                                                                Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True" VerticalAlignment="Top">
+                                                            <Image Source="{Binding VerticalPortrait}" Stretch="UniformToFill"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                                                <Border CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSpecial}" Value="True">
+                                                                                    <Setter Property="Background" Value="#312E81" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding RarityLabel}" FontSize="11" FontWeight="SemiBold">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsSpecial}" Value="True">
+                                                                                        <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding ExtraSummary}" FontSize="11.5"
+                                                                       Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"
+                                                                       Visibility="{Binding ExtraSummary.Length, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                                                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="11.5" LineHeight="17"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+
+                                                            <!-- 所属炫彩 / 臻彩 -->
+                                                            <ItemsControl ItemsSource="{Binding Chromas}" Margin="0,8,0,0"
+                                                                          Visibility="{Binding HasChromas, Converter={StaticResource BoolToVis}}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <WrapPanel Orientation="Horizontal" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6"
+                                                                                Padding="6" Margin="0,0,6,6" MinWidth="175"
+                                                                                ToolTip="{Binding Description}">
+                                                                            <StackPanel Orientation="Horizontal">
+                                                                                <Border Width="34" Height="34" CornerRadius="5"
+                                                                                        Background="{DynamicResource AppBgBrush}" ClipToBounds="True">
+                                                                                    <Image Source="{Binding PreviewImage}" Stretch="UniformToFill"
+                                                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                                </Border>
+                                                                                <StackPanel Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                                    <StackPanel Orientation="Horizontal">
+                                                                                        <Border CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
+                                                                                            <Border.Style>
+                                                                                                <Style TargetType="Border">
+                                                                                                    <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                                                                    <Style.Triggers>
+                                                                                                        <DataTrigger Binding="{Binding IsMythic}" Value="True">
+                                                                                                            <Setter Property="Background" Value="#312E81" />
+                                                                                                        </DataTrigger>
+                                                                                                    </Style.Triggers>
+                                                                                                </Style>
+                                                                                            </Border.Style>
+                                                                                            <TextBlock Text="{Binding Badge}" FontSize="9.5" FontWeight="SemiBold">
+                                                                                                <TextBlock.Style>
+                                                                                                    <Style TargetType="TextBlock">
+                                                                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                                                                        <Style.Triggers>
+                                                                                                            <DataTrigger Binding="{Binding IsMythic}" Value="True">
+                                                                                                                <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                                                            </DataTrigger>
+                                                                                                        </Style.Triggers>
+                                                                                                    </Style>
+                                                                                                </TextBlock.Style>
+                                                                                            </TextBlock>
+                                                                                        </Border>
+                                                                                        <ItemsControl ItemsSource="{Binding ColorBrushes}" VerticalAlignment="Center">
+                                                                                            <ItemsControl.ItemsPanel>
+                                                                                                <ItemsPanelTemplate>
+                                                                                                    <StackPanel Orientation="Horizontal" />
+                                                                                                </ItemsPanelTemplate>
+                                                                                            </ItemsControl.ItemsPanel>
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate>
+                                                                                                    <Ellipse Width="7" Height="7" Fill="{Binding}" Margin="0,0,2,0" />
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                    </StackPanel>
+                                                                                    <TextBlock Text="{Binding Name}" FontSize="11"
+                                                                                               Foreground="{DynamicResource TextStrongBrush}"
+                                                                                               MaxWidth="135" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                                                </StackPanel>
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
-                            </DockPanel>
+                            </ScrollViewer>
 
-                            <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
-                                <TextBlock Text="{Binding EncyclopediaDetailDesc}" TextWrapping="Wrap" FontSize="12.5"
-                                           LineHeight="19" Foreground="{DynamicResource TextPrimaryBrush}" MaxHeight="110" />
-                            </Border>
+                            <!-- B. 背景音乐详情与试听面板 -->
+                            <Grid Visibility="{Binding IsBgmDetailMode, Converter={StaticResource BoolToVis}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="2" Text="原始 JSON 元数据" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="2,0,0,6" />
-                            <TextBox Grid.Row="3" Text="{Binding EncyclopediaDetailJson, Mode=OneWay}" IsReadOnly="True"
-                                     FontFamily="Cascadia Mono, Consolas" FontSize="11.5"
-                                     Background="{DynamicResource AppBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-                                     BorderThickness="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                     TextWrapping="NoWrap" Padding="10" />
+                                <DockPanel Grid.Row="0" DataContext="{Binding SelectedBgmTrack}" Margin="0,0,0,12">
+                                    <Border DockPanel.Dock="Left" Width="64" Height="64" CornerRadius="10"
+                                            Background="{DynamicResource AppBgBrush}" Padding="16">
+                                        <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                                              Stretch="Uniform" Fill="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextStrongBrush}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding CategoryTag}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentBrush}" />
+                                            </Border>
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center">
+                                                <Run Text="{Binding Extension, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SizeLabel, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                                        DataContext="{Binding SelectedBgmTrack}">
+                                    <StackPanel>
+                                        <TextBlock Text="使用时机与场景说明" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="0,0,0,6" />
+                                        <TextBlock Text="{Binding UsageScenario}" TextWrapping="Wrap" FontSize="13" LineHeight="20"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Row="2" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                                        DataContext="{Binding SelectedBgmTrack}">
+                                    <StackPanel>
+                                        <TextBlock Text="源位置与音轨元数据" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="0,0,0,8" />
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                            <Run Text="内部路径: " /><Run Text="{Binding InternalPath, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </TextBlock>
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4">
+                                            <Run Text="所属 WAD: " /><Run Text="{Binding SourceWadPath, Mode=OneWay}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </TextBlock>
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap">
+                                            <Run Text="容器 / 流 ID: " /><Run Text="{Binding WpkOrBnkPath, Mode=OneWay}" /> <Run Text="{Binding StreamId, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <DockPanel Grid.Row="3">
+                                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                        <Button Content="试听背景音乐" Style="{DynamicResource VaultPrimaryButton}"
+                                                Command="{Binding PlaySelectedBgmCommand}" />
+                                        <Button Content="停止播放" Style="{DynamicResource VaultSecondaryButton}" Margin="8,0,0,0"
+                                                Command="{Binding StopAudioCommand}" />
+                                        <Button Content="导出音乐" Style="{DynamicResource VaultSecondaryButton}" Margin="8,0,0,0"
+                                                Command="{Binding ExportSelectedBgmCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding BgmPlaybackStatus}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="12,0,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Grid>
+
+                            <!-- C. 常规资源（装备/符文/技能/守卫皮肤/云顶弈子等）详情视图 -->
+                            <Grid Visibility="{Binding IsStandardDetailMode, Converter={StaticResource BoolToVis}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Content="导出当前项 (PNG + JSON)"
+                                            Style="{DynamicResource VaultSecondaryButton}"
+                                            Command="{Binding ExportSelectedEncyclopediaItemCommand}" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="68" Height="68" CornerRadius="8" Background="{DynamicResource AppBgBrush}" Padding="4">
+                                            <Image Source="{Binding EncyclopediaPreviewIcon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding EncyclopediaDetailTitle}" FontSize="16" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" />
+                                            <TextBlock Text="{Binding EncyclopediaDetailSubTitle}" FontSize="12"
+                                                       Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                    <TextBlock Text="{Binding EncyclopediaDetailDesc}" TextWrapping="Wrap" FontSize="12.5"
+                                               LineHeight="19" Foreground="{DynamicResource TextPrimaryBrush}" MaxHeight="110" />
+                                </Border>
+
+                                <TextBlock Grid.Row="2" Text="原始 JSON 元数据" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="2,0,0,6" />
+                                <TextBox Grid.Row="3" Text="{Binding EncyclopediaDetailJson, Mode=OneWay}" IsReadOnly="True"
+                                         VerticalContentAlignment="Top"
+                                         FontFamily="Cascadia Mono, Consolas" FontSize="11.5"
+                                         Background="{DynamicResource AppBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                         BorderThickness="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                         TextWrapping="NoWrap" Padding="10" />
+                            </Grid>
                         </Grid>
                     </Border>
                 </Grid>
@@ -554,6 +1086,7 @@
                                     <controls:Model3DViewport x:Name="WadModelViewport"
                                                               Visibility="{Binding ShowWadModelPreview, Converter={StaticResource BoolToVis}}" />
                                     <TextBox Text="{Binding WadPreviewText, Mode=OneWay}" IsReadOnly="True"
+                                             VerticalContentAlignment="Top"
                                              Visibility="{Binding ShowWadTextPreview, Converter={StaticResource BoolToVis}}"
                                              FontFamily="Cascadia Mono, Consolas" FontSize="11.5"
                                              Background="Transparent" Foreground="{DynamicResource TextPrimaryBrush}"

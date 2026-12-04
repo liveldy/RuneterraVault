@@ -60,13 +60,17 @@ public sealed class NameTable
         {
             "SkinCharacterDataProperties", "SkinMeshDataProperties", "SkinMeshDataProperties_MaterialOverride",
             "StaticMaterialDef", "StaticMaterialShaderSamplerDef", "StaticMaterialShaderParamDef",
-            "StaticMaterialSwitchDef", "AnimationGraphData", "AtomicClipData", "AnimationResourceData",
+            "StaticMaterialSwitchDef", "StaticMaterialTechniqueDef", "StaticMaterialPassDef",
+            "StaticMaterialChildTechniqueDef", "DynamicMaterialDef", "DynamicMaterialTextureSwapDef",
             "skinMeshProperties", "skeleton", "simpleSkin", "texture", "material", "materialOverride",
             "submesh", "initialSubmeshToHide", "submeshesToHide", "submeshShadows",
             "samplerValues", "textureName", "texturePath", "paramValues", "shaderMacros", "name", "value",
+            "techniques", "passes", "shader", "blendEnable", "cullEnable",
+            "srcColorBlendFactor", "dstColorBlendFactor", "srcAlphaBlendFactor", "dstAlphaBlendFactor",
+            "dynamicMaterial", "addressU", "addressV", "addressW",
             "animationGraphData", "mClipDataMap", "mAnimationResourceData", "mAnimationFilePath",
             "skinAudioProperties", "bankUnits", "category", "bankPath", "events", "voiceOver",
-            "loadscreen", "championBanner", "iconCircle", "iconSquare", "championSkinName"
+            "loadscreen", "image", "championBanner", "iconCircle", "iconSquare", "championSkinName", "championSkinId"
         })
         {
             var h = PathHashing.HashBinFnv1a(sym);

@@ -58,28 +58,43 @@ public static class UiVerifyRunner
                         sklChk.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     }
                     if (viewport.FindName("AnimSelector") is ComboBox animCb && animCb.Items.Count > 1)
-                    {
                         animCb.SelectedIndex = 1;
-                    }
                     await Task.Delay(700);
                     CaptureWindow(win, Path.Combine(outDir, "02_hero_3d_skeleton_anim_debug.png"));
 
-                    // Also inspect Viego Skin 4 (multi-material + Recall/Wraith hidden check)
+                    // Inspect Viego Skin 4 (multi-material + Recall/Wraith hidden check)
                     if (lolVm is not null)
                     {
-                        var viego = lolVm.Champions.FirstOrDefault(c => c.Alias.Equals("Viego", StringComparison.OrdinalIgnoreCase));
-                        if (viego is not null)
+                        async Task CaptureHeroSkinAsync(string alias, int? skinIdx, string shotName)
                         {
-                            lolVm.SelectedChampion = viego;
-                            await Task.Delay(900);
-                            var skin4 = lolVm.SelectedChampionSkins.FirstOrDefault(s => s.SkinIndex == 4)
-                                        ?? lolVm.SelectedChampionSkins.LastOrDefault();
-                            if (skin4 is not null)
-                                lolVm.SelectedSkin = skin4;
-                            await Task.Delay(1200);
-                            CaptureWindow(win, Path.Combine(outDir, "03_viego_3d_debug.png"));
+                            var row = lolVm.Champions.FirstOrDefault(c => c.Champion?.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase) == true);
+                            if (row is null) return;
+                            lolVm.SelectedChampion = row;
+                            await Task.Delay(1100);
+                            if (skinIdx is int si)
+                            {
+                                var targetSkin = lolVm.SelectedChampionSkins.FirstOrDefault(s => s.Node.SkinIndex == si)
+                                                 ?? lolVm.SelectedChampionSkins.LastOrDefault();
+                                if (targetSkin is not null)
+                                    lolVm.SelectedSkin = targetSkin;
+                                await Task.Delay(1200);
+                            }
+                            CaptureWindow(win, Path.Combine(outDir, shotName));
                         }
-                        var ahri = lolVm.Champions.FirstOrDefault(c => c.Alias.Equals("Ahri", StringComparison.OrdinalIgnoreCase));
+
+                        await CaptureHeroSkinAsync("Viego", 4, "03_viego_3d_debug.png");
+                        await CaptureHeroSkinAsync("Kayle", 0, "03b_kayle_wings_debug.png");
+                        await CaptureHeroSkinAsync("Aatrox", 33, "03c_aatrox_wings_debug.png");
+                        await CaptureHeroSkinAsync("Gwen", 48, "03d_gwen_dress_debug.png");
+
+                        // Verify English toggle
+                        lolVm.ShowChineseNames = false;
+                        await Task.Delay(400);
+                        CaptureWindow(win, Path.Combine(outDir, "03e_english_names.png"));
+                        lolVm.ShowChineseNames = true;
+
+                        // Restore Ahri for voice preview below
+                        var ahri = lolVm.Champions.FirstOrDefault(c => c.Champion?.Alias.Equals("Ahri", StringComparison.OrdinalIgnoreCase) == true);
                         if (ahri is not null)
                         {
                             lolVm.SelectedChampion = ahri;
@@ -88,10 +103,23 @@ public static class UiVerifyRunner
                     }
                 }
 
-                // Tab 1: 语音与转文字 + Editable Note test
+                // Tab 1: 小小英雄与 3D 预览
                 if (lolVm is not null)
                 {
                     lolVm.ActiveTabIndex = 1;
+                    await Task.Delay(1100);
+                    var chibiGwen = lolVm.LittleLegends.FirstOrDefault(c =>
+                        c.LittleLegend?.SpeciesKey.Contains("gwen", StringComparison.OrdinalIgnoreCase) == true)
+                        ?? lolVm.LittleLegends.FirstOrDefault();
+                    if (chibiGwen is not null)
+                    {
+                        lolVm.SelectedCompanion = chibiGwen;
+                        await Task.Delay(1400);
+                    }
+                    CaptureWindow(win, Path.Combine(outDir, "04_little_legends_3d.png"));
+
+                    // Tab 2: 语音与转文字 + Editable Note test
+                    lolVm.ActiveTabIndex = 2;
                     await Task.Delay(1200);
                     var firstRow = lolVm.FilteredVoiceLines.FirstOrDefault();
                     if (firstRow is not null && string.IsNullOrEmpty(firstRow.Note))
@@ -100,21 +128,55 @@ public static class UiVerifyRunner
                         lolVm.SelectedVoiceLine = firstRow;
                     }
                     await Task.Delay(400);
-                    CaptureWindow(win, Path.Combine(outDir, "04_voice_notes.png"));
+                    CaptureWindow(win, Path.Combine(outDir, "05_voice_notes.png"));
 
-                    // Tab 2: 多源资料百科 (Plugins)
-                    lolVm.ActiveTabIndex = 2;
-                    await Task.Delay(500);
-                    var itemsCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "items");
-                    if (itemsCat is not null)
-                        lolVm.SelectedEncyclopediaCategory = itemsCat;
-                    await Task.Delay(1200);
-                    CaptureWindow(win, Path.Combine(outDir, "05_plugins_encyclopedia.png"));
-
-                    // Tab 3: WAD Explorer showing [Plugins] WADs + GridSplitters
+                    // Tab 3: 多源资源 (纯图标宫格 + 英雄竖屏/臻彩详情)
                     lolVm.ActiveTabIndex = 3;
                     await Task.Delay(900);
-                    CaptureWindow(win, Path.Combine(outDir, "06_wad_explorer.png"));
+                    var champCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "champions");
+                    if (champCat is not null)
+                    {
+                        lolVm.SelectedEncyclopediaCategory = champCat;
+                        await Task.Delay(1600);
+                        var ahriRow = lolVm.FilteredEncyclopediaItems.FirstOrDefault(r => r.Id == "103")
+                                      ?? lolVm.FilteredEncyclopediaItems.FirstOrDefault();
+                        if (ahriRow is not null)
+                        {
+                            lolVm.SelectedEncyclopediaItem = ahriRow;
+                            await Task.Delay(1600);
+                        }
+                        CaptureWindow(win, Path.Combine(outDir, "06_resources_champions.png"));
+
+                        // Scroll champion detail down to showcase vertical skin portraits & chromas
+                        var sv = FindDescendant<ScrollViewer>(win, s => s.Name == "ChampDetailScroller");
+                        if (sv is not null)
+                        {
+                            sv.ScrollToVerticalOffset(Math.Min(sv.ScrollableHeight, 760));
+                            await Task.Delay(500);
+                            CaptureWindow(win, Path.Combine(outDir, "06b_resources_ahri_skins.png"));
+                        }
+                    }
+
+                    var tftCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "tft-champions");
+                    if (tftCat is not null)
+                    {
+                        lolVm.SelectedEncyclopediaCategory = tftCat;
+                        await Task.Delay(1800);
+                        CaptureWindow(win, Path.Combine(outDir, "07_resources_tft_champions.png"));
+                    }
+
+                    var bgmCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "bgm");
+                    if (bgmCat is not null)
+                    {
+                        lolVm.SelectedEncyclopediaCategory = bgmCat;
+                        await Task.Delay(1800);
+                        CaptureWindow(win, Path.Combine(outDir, "08_resources_bgm.png"));
+                    }
+
+                    // Tab 4: WAD Explorer showing [Plugins] WADs + GridSplitters
+                    lolVm.ActiveTabIndex = 4;
+                    await Task.Delay(900);
+                    CaptureWindow(win, Path.Combine(outDir, "09_wad_explorer.png"));
 
                     // Back to Hero 3D in Porcelain Light theme
                     lolVm.ActiveTabIndex = 0;
@@ -129,14 +191,14 @@ public static class UiVerifyRunner
                 };
                 profileWinDark.Show();
                 await Task.Delay(500);
-                CaptureWindow(profileWinDark, Path.Combine(outDir, "08_profile_popup_dark.png"));
+                CaptureWindow(profileWinDark, Path.Combine(outDir, "11_profile_popup_dark.png"));
                 profileWinDark.Close();
 
                 // Test Porcelain Light theme toggle
                 if (shell.IsDarkTheme)
                     shell.ToggleThemeCommand.Execute(null);
                 await Task.Delay(700);
-                CaptureWindow(win, Path.Combine(outDir, "07_light_theme.png"));
+                CaptureWindow(win, Path.Combine(outDir, "10_light_theme.png"));
             }
             finally
             {
@@ -167,14 +229,17 @@ public static class UiVerifyRunner
         enc.Save(fs);
     }
 
-    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
+    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject =>
+        FindDescendant<T>(root, _ => true);
+
+    private static T? FindDescendant<T>(DependencyObject root, Func<T, bool> predicate) where T : DependencyObject
     {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match) return match;
-            var nested = FindChild<T>(child);
+            if (child is T match && predicate(match)) return match;
+            var nested = FindDescendant(child, predicate);
             if (nested is not null) return nested;
         }
         return null;
