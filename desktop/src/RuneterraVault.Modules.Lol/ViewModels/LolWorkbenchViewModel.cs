@@ -193,8 +193,14 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
     public ObservableCollection<string> ExportLogs { get; } = new();
     public ObservableCollection<RemotePresetRecord> CloudPresets { get; } = new();
 
+    private bool _initialized;
+    public bool IsInitialized => _initialized;
+
     public async Task InitializeAsync()
     {
+        if (_initialized) return;
+        _initialized = true;
+
         await Task.Run(() =>
         {
             _names = _hashService.LoadBestAvailable(AppendLog);
@@ -205,6 +211,50 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
 
         if (Directory.Exists(GameDataPath))
             await ScanGameDataAsync();
+    }
+
+    private CatalogEntityRowVm? FindChampionRow(string clean) =>
+        Champions.FirstOrDefault(c =>
+            c.Champion?.Alias.Equals(clean, StringComparison.OrdinalIgnoreCase) == true ||
+            string.Equals(c.Champion?.ChineseName, clean, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(c.Champion?.ChineseTitle, clean, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(c.DisplayName, clean, StringComparison.OrdinalIgnoreCase));
+
+    public void SelectChampionByAlias(string alias)
+    {
+        if (string.IsNullOrWhiteSpace(alias)) return;
+        ActiveTabIndex = 0;
+        var clean = alias.Trim();
+        var match = FindChampionRow(clean);
+        if (match is not null)
+        {
+            SelectedChampion = match;
+        }
+        else if (!IsInitialized && !_isInitializingFromNav)
+        {
+            _ = SelectChampionAfterInitAsync(clean);
+        }
+        else
+        {
+            ChampionSearch = clean;
+        }
+    }
+
+    private bool _isInitializingFromNav;
+
+    private async Task SelectChampionAfterInitAsync(string clean)
+    {
+        _isInitializingFromNav = true;
+        try
+        {
+            await InitializeAsync();
+            var match = FindChampionRow(clean);
+            if (match is not null) SelectedChampion = match;
+        }
+        finally
+        {
+            _isInitializingFromNav = false;
+        }
     }
 
     partial void OnShowChineseNamesChanged(bool value)

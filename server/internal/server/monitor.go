@@ -65,6 +65,9 @@ func (s *Server) Monitor(ctx context.Context) {
 	if s.Esports != nil {
 		s.Esports.StartSnapshotDaemon(ctx)
 	}
+	if s.Meta != nil {
+		s.Meta.StartSnapshotDaemon(ctx)
+	}
 	if s.Config.Holos.ClientID == "" || s.Config.Holos.Secret == "" {
 		slog.Info("Holos monitoring waiting for client credentials")
 		return

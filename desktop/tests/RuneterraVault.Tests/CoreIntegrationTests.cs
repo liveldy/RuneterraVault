@@ -1,4 +1,5 @@
 using RuneterraVault.Core.LoL;
+using RuneterraVault.Core.Modular;
 using RuneterraVault.Core.Services;
 using Xunit;
 using Xunit.Abstractions;
@@ -509,5 +510,93 @@ public class CoreIntegrationTests
         {
             if (Directory.Exists(tmpSettingsDir)) Directory.Delete(tmpSettingsDir, true);
         }
+    }
+
+    [Fact]
+    public void MetaStatsScaling_And_SessionPreloadCache_Lifecycle_Work()
+    {
+        // 1. Official LoL Lv.1 -> Lv.18 growth curve math
+        double hp1 = MetaChampionStatsBase.ScaleStat(590.0, 96.0, 1);
+        double hp18 = MetaChampionStatsBase.ScaleStat(590.0, 96.0, 18);
+        Assert.Equal(590.0, hp1, 3);
+        Assert.Equal(2222.0, hp18, 2);
+
+        double as1 = MetaChampionStatsBase.ScaleAttackSpeed(0.668, 2.2, 1);
+        double as18 = MetaChampionStatsBase.ScaleAttackSpeed(0.668, 2.2, 18);
+        Assert.Equal(0.668, as1, 4);
+        Assert.True(as18 > 0.90 && as18 < 0.96, $"Unexpected scaled AS@18: {as18}");
+
+        // 2. SessionPreloadCache prepares clean dir, caches JSON/bytes across instances, and purges on exit
+        var rootDir = Path.Combine(Path.GetTempPath(), $"rv-session-cache-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(rootDir);
+        try
+        {
+            var settingsKeep = Path.Combine(rootDir, "settings.json");
+            File.WriteAllText(settingsKeep, "{\"Theme\":\"Dark\"}");
+
+            var settingsStore = new AppSettingsStore(rootDir);
+            var cache = new SessionPreloadCache(settingsStore);
+            Directory.CreateDirectory(cache.RootDirectory);
+            var staleFile = Path.Combine(cache.RootDirectory, "stale.bin");
+            File.WriteAllBytes(staleFile, new byte[] { 1, 2, 3 });
+
+            cache.PrepareFreshSession();
+            Assert.True(Directory.Exists(cache.RootDirectory));
+            Assert.False(File.Exists(staleFile));
+
+            var payload = new MetaTierListResponse
+            {
+                Region = "kr",
+                Mode = "ranked",
+                Patch = "16.23"
+            };
+            cache.StoreJson("meta:tl:kr:ranked", payload);
+            Assert.True(cache.TryGetJson<MetaTierListResponse>("meta:tl:kr:ranked", out var memHit));
+            Assert.Equal("16.23", memHit!.Patch);
+
+            var imgUrl = "https://example.invalid/ahri.png";
+            var imgBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4 };
+            cache.StoreBytes(imgUrl, imgBytes);
+            Assert.True(cache.TryGetBytes(imgUrl, out var hitImg));
+            Assert.Equal(imgBytes, hitImg);
+
+            // Second instance simulates fast intra-session hit backed by disk cache
+            var cache2 = new SessionPreloadCache(settingsStore);
+            Assert.True(cache2.TryGetJson<MetaTierListResponse>("meta:tl:kr:ranked", out var diskHit));
+            Assert.Equal("kr", diskHit!.Region);
+            Assert.True(cache2.TryGetBytes(imgUrl, out var diskImg));
+            Assert.Equal(imgBytes, diskImg);
+
+            // Exit cleanup must delete session-cache completely while preserving settings.json
+            cache.ClearOnExit();
+            Assert.False(Directory.Exists(cache.RootDirectory));
+            Assert.True(File.Exists(settingsKeep));
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir)) Directory.Delete(rootDir, true);
+        }
+    }
+
+    [Fact]
+    public void VaultModuleRegistry_Preserves_DisplayOrder()
+    {
+        var registry = new VaultModuleRegistry();
+        registry.Register(new StubModule("data-meta", "数据"));
+        registry.Register(new StubModule("lol-extractor", "资源"));
+        registry.Register(new StubModule("esports", "赛事"));
+
+        Assert.Equal(new[] { "数据", "资源", "赛事" }, registry.Modules.Select(m => m.Descriptor.DisplayName).ToArray());
+    }
+
+    private sealed class StubModule : IVaultModule
+    {
+        public StubModule(string id, string displayName) =>
+            Descriptor = new VaultModuleDescriptor(id, displayName, id, "1.0.0", "Cat", "Desc", VaultModuleStatus.Active, "");
+
+        public VaultModuleDescriptor Descriptor { get; }
+        public object CreateView(VaultShellContext context) => new();
+        public void OnActivated() { }
+        public void Dispose() { }
     }
 }

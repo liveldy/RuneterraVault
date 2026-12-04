@@ -45,6 +45,7 @@ public sealed class AppSettingsStore
     public string HashDirectory => Path.Combine(DataDirectory, "hashtable");
     public string ToolsDirectory => Path.Combine(DataDirectory, "tools");
     public string CacheDirectory => Path.Combine(DataDirectory, "cache");
+    public string SessionCacheDirectory => Path.Combine(DataDirectory, "session-cache");
     public string NotesDirectory => Path.Combine(DataDirectory, "notes");
 
     public static string DefaultDataDirectory() =>

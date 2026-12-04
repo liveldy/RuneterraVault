@@ -4,7 +4,7 @@ using RuneterraVault.Modules.Lol.Views;
 
 namespace RuneterraVault.Modules.Lol;
 
-public sealed class LolVaultModule : IVaultModule
+public sealed class LolVaultModule : IVaultModule, INavigableModule
 {
     private LolWorkbenchViewModel? _vm;
 
@@ -26,10 +26,22 @@ public sealed class LolVaultModule : IVaultModule
 
     public void OnActivated()
     {
-        if (_vm is not null && _vm.Champions.Count == 0 && !_vm.IsBusy)
+        if (_vm is not null && !_vm.IsInitialized && !_vm.IsBusy)
         {
             _ = _vm.InitializeAsync();
         }
+    }
+
+    public Task PreloadAsync() => _vm is null ? Task.CompletedTask : _vm.InitializeAsync();
+
+    public void Navigate(object? payload)
+    {
+        if (_vm is null) return;
+        string? alias = payload is LolNavigationRequest req
+            ? req.ChampionAlias
+            : payload as string;
+        if (!string.IsNullOrWhiteSpace(alias))
+            _vm.SelectChampionByAlias(alias);
     }
 
     public void Dispose() => _vm?.Dispose();

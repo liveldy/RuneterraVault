@@ -1,7 +1,7 @@
 <Window x:Class="RuneterraVault.App.Views.ProfileWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="个人中心 · RuneterraVault"
+        Title="个人中心 · 符文藏馆"
         Width="620" Height="340" ResizeMode="CanResizeWithGrip" MinWidth="560" MinHeight="310"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/Assets/RuneterraVault.ico"

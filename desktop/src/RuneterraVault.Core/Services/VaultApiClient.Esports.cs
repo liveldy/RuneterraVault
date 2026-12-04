@@ -309,17 +309,37 @@ public sealed partial class VaultApiClient
     private readonly SemaphoreSlim _imgGate = new(12, 12);
     public string? LastEsportsError { get; private set; }
 
+    public SessionPreloadCache SessionCache
+    {
+        get
+        {
+            _sessionCache ??= new SessionPreloadCache(_settings);
+            return _sessionCache;
+        }
+    }
+    private SessionPreloadCache? _sessionCache;
+
     public async Task<EsportsOverviewResponse?> GetEsportsOverviewAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
         var q = forceRefresh ? "?refresh=1" : "";
-        return await GetEsportsJsonAsync<EsportsOverviewResponse>($"/api/v1/esports/overview{q}", TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        return await GetJsonWithSessionCacheAsync<EsportsOverviewResponse>(
+            $"/api/v1/esports/overview{q}",
+            "esports:overview",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: !forceRefresh,
+            ct).ConfigureAwait(false);
     }
 
     public async Task<EsportsTournamentDetailResponse?> GetEsportsTournamentAsync(string overviewPage, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(overviewPage)) return null;
         var path = $"/api/v1/esports/tournament?page={Uri.EscapeDataString(overviewPage)}";
-        return await GetEsportsJsonAsync<EsportsTournamentDetailResponse>(path, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        return await GetJsonWithSessionCacheAsync<EsportsTournamentDetailResponse>(
+            path,
+            $"esports:tour:{overviewPage}",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: true,
+            ct).ConfigureAwait(false);
     }
 
     public async Task<EsportsPlayersSearchResponse?> SearchEsportsPlayersAsync(
@@ -347,7 +367,18 @@ public sealed partial class VaultApiClient
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
         var path = $"/api/v1/esports/player?id={Uri.EscapeDataString(id)}";
-        return await GetEsportsJsonAsync<EsportsPlayerDetailResponse>(path, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        return await GetJsonWithSessionCacheAsync<EsportsPlayerDetailResponse>(
+            path,
+            $"esports:player:{id}",
+            TimeSpan.FromSeconds(45),
+            useSessionCache: true,
+            ct).ConfigureAwait(false);
+    }
+
+    public void ClearSessionCaches()
+    {
+        _imageByteCache.Clear();
+        _sessionCache?.ClearOnExit();
     }
 
     public async Task<byte[]?> FetchEsportsImageBytesAsync(string relativeOrAbsoluteUrl, CancellationToken ct = default)
@@ -356,19 +387,30 @@ public sealed partial class VaultApiClient
         var resolved = ResolveUrl(relativeOrAbsoluteUrl);
         if (_imageByteCache.TryGetValue(resolved, out var hit))
             return hit;
+        if (SessionCache.TryGetBytes(resolved, out var diskBytes) && diskBytes is not null)
+        {
+            _imageByteCache[resolved] = diskBytes;
+            return diskBytes;
+        }
 
         await _imgGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_imageByteCache.TryGetValue(resolved, out hit))
                 return hit;
+            if (SessionCache.TryGetBytes(resolved, out diskBytes) && diskBytes is not null)
+            {
+                _imageByteCache[resolved] = diskBytes;
+                return diskBytes;
+            }
             using var resp = await _http.GetAsync(resolved, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
             var bytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             if (bytes.Length > 0)
             {
-                if (_imageByteCache.Count > 600) _imageByteCache.Clear();
+                if (_imageByteCache.Count > 1200) _imageByteCache.Clear();
                 _imageByteCache[resolved] = bytes;
+                SessionCache.StoreBytes(resolved, bytes);
                 return bytes;
             }
         }
@@ -381,6 +423,28 @@ public sealed partial class VaultApiClient
             _imgGate.Release();
         }
         return null;
+    }
+
+    private async Task<T?> GetJsonWithSessionCacheAsync<T>(
+        string relativePath,
+        string cacheKey,
+        TimeSpan timeout,
+        bool useSessionCache,
+        CancellationToken ct)
+    {
+        if (useSessionCache && SessionCache.TryGetJson<T>(cacheKey, out var cached) && cached is not null)
+            return cached;
+
+        var fetched = await GetEsportsJsonAsync<T>(relativePath, timeout, ct).ConfigureAwait(false);
+        if (fetched is not null)
+        {
+            SessionCache.StoreJson(cacheKey, fetched);
+        }
+        else if (relativePath.StartsWith("/api/v1/meta", StringComparison.Ordinal))
+        {
+            LastMetaError = LastEsportsError;
+        }
+        return fetched;
     }
 
     private async Task<T?> GetEsportsJsonAsync<T>(string relativePath, TimeSpan timeout, CancellationToken ct)

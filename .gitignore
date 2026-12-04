@@ -13,6 +13,7 @@ publish/
 *.db
 *.db.tmp
 *.env
+load.mp4
 .tools/
 .taste-skill/
 shots-check/

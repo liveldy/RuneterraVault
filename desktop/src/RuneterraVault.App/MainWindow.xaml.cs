@@ -5,10 +5,14 @@ namespace RuneterraVault.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    public MainWindow() : this(new ShellViewModel())
+    {
+    }
+
+    public MainWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
-        ViewModel = new ShellViewModel();
+        ViewModel = viewModel;
         DataContext = ViewModel;
         Loaded += async (_, _) =>
         {

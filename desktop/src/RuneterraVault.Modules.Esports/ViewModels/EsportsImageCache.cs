@@ -189,4 +189,10 @@ public sealed class EsportsImageCache
             return await GetBitmapAsync(url, Math.Max(targetWidth, targetHeight), ct).ConfigureAwait(false);
         }
     }
+
+    public void Clear()
+    {
+        _bitmaps.Clear();
+        _misses.Clear();
+    }
 }

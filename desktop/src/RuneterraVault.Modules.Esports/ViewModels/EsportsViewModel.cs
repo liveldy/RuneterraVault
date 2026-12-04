@@ -167,6 +167,17 @@ public sealed partial class EsportsViewModel : ObservableObject
         return RefreshOverviewAsync(force: false);
     }
 
+    public Task PreloadAsync(CancellationToken ct = default) => EnsureInitializedAsync();
+
+    public void ClearSessionMemory()
+    {
+        _tourCts?.Cancel();
+        _playerCts?.Cancel();
+        _searchCts?.Cancel();
+        _loadMoreCts?.Cancel();
+        _imgCache.Clear();
+    }
+
     [RelayCommand]
     private async Task RefreshAsync() => await RefreshOverviewAsync(force: true);
 
@@ -181,6 +192,13 @@ public sealed partial class EsportsViewModel : ObservableObject
     private void ToggleScheduleMode(string mode)
     {
         ShowScheduleListMode = string.Equals(mode, "list", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private void OpenMetaChampion(string? championKeyOrName)
+    {
+        if (string.IsNullOrWhiteSpace(championKeyOrName)) return;
+        _shell.NavigateToModule?.Invoke("data-meta", new MetaNavigationRequest(ChampionKey: championKeyOrName.Trim()));
     }
 
     [RelayCommand]
@@ -245,8 +263,11 @@ public sealed partial class EsportsViewModel : ObservableObject
                 if (MsiList.Count > 0) SelectedMsi = MsiList[0];
             });
 
-            _ = LoadListLogosAsync(WorldsList);
-            _ = LoadListLogosAsync(MsiList);
+            await Task.WhenAll(
+                LoadListLogosAsync(WorldsList.Take(10)),
+                LoadListLogosAsync(MsiList.Take(8)));
+            _ = LoadListLogosAsync(WorldsList.Skip(10));
+            _ = LoadListLogosAsync(MsiList.Skip(8));
 
             await ExecutePlayerSearchAsync(selectFirst: SelectedPlayer is null);
 

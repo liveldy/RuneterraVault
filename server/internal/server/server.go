@@ -23,6 +23,7 @@ import (
 	"runeterravault/internal/esports"
 	"runeterravault/internal/hashes"
 	"runeterravault/internal/holos"
+	"runeterravault/internal/meta"
 	"runeterravault/internal/storage"
 )
 
@@ -42,6 +43,8 @@ type Config struct {
 	EsportsPass   string
 	EsportsAPIURL string
 	DataDragonURL string
+	OpggAPIBase   string
+	OpggMCPURL    string
 }
 
 type Connection struct {
@@ -83,6 +86,7 @@ type Server struct {
 	Store        *storage.Store
 	Hashes       *hashes.Mirror
 	Esports      *esports.Service
+	Meta         *meta.Service
 	Handler      http.Handler
 	Restart      chan struct{}
 	StartedAt    time.Time
@@ -125,12 +129,23 @@ func New(c Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	metaSvc, err := meta.New(meta.Config{
+		DataDragonBaseURL: c.DataDragonURL,
+		OpggAPIBaseURL:    c.OpggAPIBase,
+		OpggMCPURL:        c.OpggMCPURL,
+		CacheDir:          filepath.Join(c.DataDir, "meta_cache"),
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 
 	s := &Server{
 		Config:    c,
 		Store:     st,
 		Hashes:    mirror,
 		Esports:   esportsSvc,
+		Meta:      metaSvc,
 		Restart:   make(chan struct{}, 1),
 		StartedAt: time.Now(),
 		limits:    map[string]*rateLimit{},
@@ -168,6 +183,15 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/presets", s.auth(s.handleListPresets))
 	mux.HandleFunc("PUT /api/v1/presets/{id}", s.auth(s.handlePutPreset))
 	mux.HandleFunc("DELETE /api/v1/presets/{id}", s.auth(s.handleDeletePreset))
+
+	// League of Legends Meta Analytics (Multi-region win/pick/ban, builds, runes, skills, matchups & summoner lookup)
+	mux.HandleFunc("GET /api/v1/meta/bootstrap", s.handleMetaBootstrap)
+	mux.HandleFunc("GET /api/v1/meta/tierlist", s.handleMetaTierList)
+	mux.HandleFunc("GET /api/v1/meta/champion", s.handleMetaChampion)
+	mux.HandleFunc("GET /api/v1/meta/leaderboard", s.handleMetaLeaderboard)
+	mux.HandleFunc("GET /api/v1/meta/summoner", s.handleMetaSummoner)
+	mux.HandleFunc("GET /api/v1/meta/match", s.handleMetaMatchDetail)
+	mux.HandleFunc("GET /api/v1/meta/img", s.Meta.ServeImageProxy)
 
 	// League of Legends Esports (Worlds, MSI & Hot Pro Players)
 	mux.HandleFunc("GET /api/v1/esports/overview", s.handleEsportsOverview)
@@ -224,7 +248,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		}()
 
 		ip := clientIP(r)
-		if !s.allowIP(ip) {
+		if !s.allowIP(ip, r.URL.Path, r.Method) {
 			w.Header().Set("Retry-After", "60")
 			failJSON(w, http.StatusTooManyRequests, "请求过于频繁，请稍后重试")
 			return
@@ -252,7 +276,23 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-func (s *Server) allowIP(ip string) bool {
+func (s *Server) allowIP(ip, urlPath, method string) bool {
+	bucketPrefix := "write:"
+	maxPerMin := 150
+	if method == http.MethodGet || method == http.MethodHead {
+		if urlPath == "/api/v1/meta/img" ||
+			urlPath == "/api/v1/esports/img" ||
+			strings.HasPrefix(urlPath, "/api/v1/releases/") ||
+			strings.HasPrefix(urlPath, "/portal") {
+			bucketPrefix = "img:"
+			maxPerMin = 4500
+		} else {
+			bucketPrefix = "read:"
+			maxPerMin = 900
+		}
+	}
+	key := bucketPrefix + ip
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -263,13 +303,13 @@ func (s *Server) allowIP(ip string) bool {
 			}
 		}
 	}
-	entry := s.limits[ip]
+	entry := s.limits[key]
 	if entry == nil || now.Sub(entry.window) >= time.Minute {
 		entry = &rateLimit{window: now}
-		s.limits[ip] = entry
+		s.limits[key] = entry
 	}
 	entry.count++
-	return entry.count <= 240
+	return entry.count <= maxPerMin
 }
 
 type authedHandler func(http.ResponseWriter, *http.Request, holos.Identity)
@@ -296,6 +336,14 @@ func (s *Server) auth(next authedHandler) http.HandlerFunc {
 
 func (s *Server) currentModules() []ModuleDescriptor {
 	return []ModuleDescriptor{
+		{
+			ID:          "data-meta",
+			Name:        "数据",
+			EnglishName: "LoL Meta Analytics",
+			Version:     AppVersion,
+			Status:      "active",
+			Description: "全球16大区全模式（单双排位/大乱斗/斗魂竞技场/无限火力）英雄梯度胜率榜、出装符文加点、克制组合、版本/时长曲线、技能背景与召唤师战绩查询",
+		},
 		{
 			ID:          "lol-extractor",
 			Name:        "资源",

@@ -44,9 +44,9 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
 
-    <SolidColorBrush x:Key="IndigoSubtleBrush" Color="#1E1B4B" />
-    <SolidColorBrush x:Key="IndigoBrush" Color="#A5B4FC" />
-    <SolidColorBrush x:Key="IndigoBorderBrush" Color="#4F46E5" />
+    <SolidColorBrush x:Key="IndigoSubtleBrush" Color="#0F263B" />
+    <SolidColorBrush x:Key="IndigoBrush" Color="#38BDF8" />
+    <SolidColorBrush x:Key="IndigoBorderBrush" Color="#195A82" />
 
     <!-- HandyControl overrides -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource AccentColor}" />

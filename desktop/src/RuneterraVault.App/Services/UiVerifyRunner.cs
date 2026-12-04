@@ -9,6 +9,7 @@ using RuneterraVault.App.Views;
 using RuneterraVault.Modules.Esports.ViewModels;
 using RuneterraVault.Modules.Lol.Controls;
 using RuneterraVault.Modules.Lol.ViewModels;
+using RuneterraVault.Modules.Meta.ViewModels;
 
 namespace RuneterraVault.App.Services;
 
@@ -21,11 +22,18 @@ public static class UiVerifyRunner
     public static async Task RunAsync(MainWindow win, string outDir)
     {
         Directory.CreateDirectory(outDir);
+        void Trace(string msg)
+        {
+            try { File.AppendAllText(Path.Combine(outDir, "verify_trace.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\n"); } catch { }
+        }
         try
         {
+            Trace("Start RunAsync");
             var shell = win.ViewModel;
-            var lolModule = shell.Modules.FirstOrDefault()?.Module;
-            var lolVm = shell.ActiveView is FrameworkElement fe ? fe.DataContext as LolWorkbenchViewModel : null;
+            var metaNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "data-meta", StringComparison.OrdinalIgnoreCase));
+            var lolNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "lol-extractor", StringComparison.OrdinalIgnoreCase));
+            var esportsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "esports", StringComparison.OrdinalIgnoreCase));
+            var lolModule = lolNav?.Module;
 
             // Preserve user's initial theme so automated visual verification is non-destructive
             bool initialIsDark = shell.IsDarkTheme;
@@ -37,6 +45,84 @@ public static class UiVerifyRunner
                     await Task.Delay(500);
                 }
 
+                // 1. Verify 数据 (Meta) module first (default startup tab)
+                if (metaNav is not null)
+                {
+                    shell.ActivateModuleCommand.Execute(metaNav);
+                    await Task.Delay(400);
+                    if (shell.ActiveView is FrameworkElement mFe && mFe.DataContext is MetaViewModel metaVm)
+                    {
+                        await metaVm.EnsureInitializedAsync();
+                        for (int i = 0; i < 30 && (metaVm.IsBusy || metaVm.FilteredTierRows.Count == 0); i++)
+                            await Task.Delay(350);
+                        await Task.Delay(800);
+                        CaptureWindow(win, Path.Combine(outDir, "01_meta_tierlist_dark.png"));
+
+                        // Hero Dossier: switch to Ahri for rich skills/runes/builds/curves verification
+                        await metaVm.OpenChampionAsync("Ahri", switchTab: true);
+                        for (int i = 0; i < 30 && metaVm.IsHeroLoading; i++)
+                            await Task.Delay(300);
+                        await Task.Delay(700);
+                        metaVm.HeroDetailTab = 0;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "02_meta_herodossier_builds_dark.png"));
+
+                        metaVm.HeroDetailTab = 1;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "02b_meta_herodossier_matchups_dark.png"));
+
+                        metaVm.HeroDetailTab = 2;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "02c_meta_herodossier_charts_dark.png"));
+
+                        metaVm.HeroDetailTab = 3;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "02d_meta_herodossier_skills_dark.png"));
+
+                        // Arena mode check + Cross-region Compare
+                        metaVm.SelectedSubTab = 2;
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "03_meta_compare_dark.png"));
+
+                        // Summoner Lookup (Hide on bush#KR1)
+                        Trace("Before Summoner lookup");
+                        metaVm.SelectedSubTab = 3;
+                        await Task.WhenAny(metaVm.SearchSummonerCommand.ExecuteAsync(null), Task.Delay(12000));
+                        for (int i = 0; i < 20 && metaVm.IsSummonerLoading; i++)
+                            await Task.Delay(350);
+                        await Task.Delay(700);
+                        Trace("Capturing 04_meta_summoner_dark.png");
+                        CaptureWindow(win, Path.Combine(outDir, "04_meta_summoner_dark.png"));
+
+                        // Arena Tier List in Light Theme
+                        metaVm.SelectedSubTab = 0;
+                        var arenaOpt = metaVm.ModeOptions.FirstOrDefault(m => m.Key == "arena");
+                        if (arenaOpt is not null)
+                        {
+                            metaVm.SelectedMode = arenaOpt;
+                            await Task.Delay(1200);
+                            CaptureWindow(win, Path.Combine(outDir, "05a_meta_arena_dark.png"));
+                            var rankedOpt = metaVm.ModeOptions.FirstOrDefault(m => m.Key == "ranked");
+                            if (rankedOpt is not null) metaVm.SelectedMode = rankedOpt;
+                            await Task.Delay(600);
+                        }
+
+                        if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                        await Task.Delay(500);
+                        CaptureWindow(win, Path.Combine(outDir, "05_meta_tierlist_light.png"));
+                        if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                        await Task.Delay(450);
+                    }
+                }
+
+                // 2. Verify 资源 (LoL Resources + 3D)
+                if (lolNav is not null)
+                {
+                    shell.ActivateModuleCommand.Execute(lolNav);
+                    await Task.Delay(400);
+                }
+                var lolVm = shell.ActiveView is FrameworkElement fe ? fe.DataContext as LolWorkbenchViewModel : null;
+
                 // Wait for initial game data scan & first Ahri skin load
                 for (int i = 0; i < 60; i++)
                 {
@@ -44,181 +130,24 @@ public static class UiVerifyRunner
                     if (lolVm is not null && !lolVm.IsBusy && lolVm.Champions.Count > 0 && lolVm.SelectedSkin is not null && !string.IsNullOrEmpty(lolVm.CatalogSkinSummary))
                         break;
                 }
-                await Task.Delay(1200);
+                await Task.Delay(1000);
                 CaptureWindow(win, Path.Combine(outDir, "01_hero_3d_dark.png"));
 
-                // Open 3D Debug panel, enable skeleton overlay & start an animation clip
-                var viewport = FindChild<Model3DViewport>(win);
-                if (viewport is not null)
-                {
-                    if (viewport.FindName("InspectorToggle") is ToggleButton insp)
-                        insp.IsChecked = true;
-                    if (viewport.FindName("ChkShowSkeleton") is CheckBox sklChk)
-                    {
-                        sklChk.IsChecked = true;
-                        sklChk.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    }
-                    if (viewport.FindName("AnimSelector") is ComboBox animCb && animCb.Items.Count > 1)
-                        animCb.SelectedIndex = 1;
-                    await Task.Delay(700);
-                    CaptureWindow(win, Path.Combine(outDir, "02_hero_3d_skeleton_anim_debug.png"));
-
-                    // Inspect Viego Skin 4 (multi-material + Recall/Wraith hidden check)
-                    if (lolVm is not null)
-                    {
-                        async Task CaptureHeroSkinAsync(string alias, int? skinIdx, string shotName)
-                        {
-                            var row = lolVm.Champions.FirstOrDefault(c => c.Champion?.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase) == true);
-                            if (row is null) return;
-                            lolVm.SelectedChampion = row;
-                            await Task.Delay(1100);
-                            if (skinIdx is int si)
-                            {
-                                var targetSkin = lolVm.SelectedChampionSkins.FirstOrDefault(s => s.Node.SkinIndex == si)
-                                                 ?? lolVm.SelectedChampionSkins.LastOrDefault();
-                                if (targetSkin is not null)
-                                    lolVm.SelectedSkin = targetSkin;
-                                await Task.Delay(1200);
-                            }
-                            CaptureWindow(win, Path.Combine(outDir, shotName));
-                        }
-
-                        await CaptureHeroSkinAsync("Viego", 4, "03_viego_3d_debug.png");
-                        await CaptureHeroSkinAsync("Kayle", 0, "03b_kayle_wings_debug.png");
-                        await CaptureHeroSkinAsync("Aatrox", 33, "03c_aatrox_wings_debug.png");
-                        await CaptureHeroSkinAsync("Gwen", 48, "03d_gwen_dress_debug.png");
-                        await CaptureHeroSkinAsync("Morgana", 60, "03f_morgana_skin60.png");
-
-                        // Verify English toggle
-                        lolVm.ShowChineseNames = false;
-                        await Task.Delay(400);
-                        CaptureWindow(win, Path.Combine(outDir, "03e_english_names.png"));
-                        lolVm.ShowChineseNames = true;
-
-                        // Restore Ahri for voice preview below
-                        var ahri = lolVm.Champions.FirstOrDefault(c => c.Champion?.Alias.Equals("Ahri", StringComparison.OrdinalIgnoreCase) == true);
-                        if (ahri is not null)
-                        {
-                            lolVm.SelectedChampion = ahri;
-                            await Task.Delay(900);
-                        }
-                    }
-                }
-
-                // Tab 1: 小小英雄与 3D 预览
                 if (lolVm is not null)
                 {
                     lolVm.ActiveTabIndex = 1;
-                    await Task.Delay(1100);
+                    await Task.Delay(1000);
                     var chibiGwen = lolVm.LittleLegends.FirstOrDefault(c =>
                         c.LittleLegend?.SpeciesKey.Contains("gwen", StringComparison.OrdinalIgnoreCase) == true)
                         ?? lolVm.LittleLegends.FirstOrDefault();
                     if (chibiGwen is not null)
                     {
                         lolVm.SelectedCompanion = chibiGwen;
-                        await Task.Delay(1400);
+                        await Task.Delay(1200);
                         CaptureWindow(win, Path.Combine(outDir, "04_little_legends_3d.png"));
-
-                        var gwenSkin3 = lolVm.SelectedCompanionVariants.FirstOrDefault(v => v.Node.SkinIndex == 3)
-                                        ?? lolVm.SelectedCompanionVariants.Skip(2).FirstOrDefault();
-                        if (gwenSkin3 is not null)
-                        {
-                            lolVm.SelectedCompanionVariant = gwenSkin3;
-                            await Task.Delay(1200);
-                            CaptureWindow(win, Path.Combine(outDir, "04c_little_legends_gwen_skin3.png"));
-                        }
                     }
-
-                    var teaBear = lolVm.LittleLegends.FirstOrDefault(c =>
-                        c.LittleLegend?.SpeciesKey.Equals("petbubbleteabear", StringComparison.OrdinalIgnoreCase) == true);
-                    if (teaBear is not null)
-                    {
-                        lolVm.SelectedCompanion = teaBear;
-                        await Task.Delay(1400);
-                        CaptureWindow(win, Path.Combine(outDir, "04b_little_legends_tea_bear.png"));
-                    }
-
-                    var chibiEz = lolVm.LittleLegends.FirstOrDefault(c =>
-                        c.LittleLegend?.SpeciesKey.Equals("petchibiezreal", StringComparison.OrdinalIgnoreCase) == true);
-                    if (chibiEz is not null)
-                    {
-                        lolVm.SelectedCompanion = chibiEz;
-                        await Task.Delay(1400);
-                        CaptureWindow(win, Path.Combine(outDir, "04d_little_legends_ezreal.png"));
-                    }
-
-                    var petMoth = lolVm.LittleLegends.FirstOrDefault(c =>
-                        c.LittleLegend?.SpeciesKey.Equals("petmoth", StringComparison.OrdinalIgnoreCase) == true);
-                    if (petMoth is not null)
-                    {
-                        lolVm.SelectedCompanion = petMoth;
-                        await Task.Delay(1400);
-                        CaptureWindow(win, Path.Combine(outDir, "04e_little_legends_moth.png"));
-                    }
-
-                    // Tab 2: 语音与转文字 + Editable Note test
-                    lolVm.ActiveTabIndex = 2;
-                    await Task.Delay(1200);
-                    var firstRow = lolVm.FilteredVoiceLines.FirstOrDefault();
-                    if (firstRow is not null && string.IsNullOrEmpty(firstRow.Note))
-                    {
-                        firstRow.SetNoteSilent("（测试演示备注：阿狸出场语音）");
-                        lolVm.SelectedVoiceLine = firstRow;
-                    }
-                    await Task.Delay(400);
-                    CaptureWindow(win, Path.Combine(outDir, "05_voice_notes.png"));
-
-                    // Tab 3: 多源资源 (纯图标宫格 + 英雄竖屏/臻彩详情)
-                    lolVm.ActiveTabIndex = 3;
-                    await Task.Delay(900);
-                    var champCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "champions");
-                    if (champCat is not null)
-                    {
-                        lolVm.SelectedEncyclopediaCategory = champCat;
-                        await Task.Delay(1600);
-                        var ahriRow = lolVm.FilteredEncyclopediaItems.FirstOrDefault(r => r.Id == "103")
-                                      ?? lolVm.FilteredEncyclopediaItems.FirstOrDefault();
-                        if (ahriRow is not null)
-                        {
-                            lolVm.SelectedEncyclopediaItem = ahriRow;
-                            await Task.Delay(1600);
-                        }
-                        CaptureWindow(win, Path.Combine(outDir, "06_resources_champions.png"));
-
-                        // Scroll champion detail down to showcase vertical skin portraits & chromas
-                        var sv = FindDescendant<ScrollViewer>(win, s => s.Name == "ChampDetailScroller");
-                        if (sv is not null)
-                        {
-                            sv.ScrollToVerticalOffset(Math.Min(sv.ScrollableHeight, 760));
-                            await Task.Delay(500);
-                            CaptureWindow(win, Path.Combine(outDir, "06b_resources_ahri_skins.png"));
-                        }
-                    }
-
-                    var tftCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "tft-champions");
-                    if (tftCat is not null)
-                    {
-                        lolVm.SelectedEncyclopediaCategory = tftCat;
-                        await Task.Delay(1800);
-                        CaptureWindow(win, Path.Combine(outDir, "07_resources_tft_champions.png"));
-                    }
-
-                    var bgmCat = lolVm.EncyclopediaCategories.FirstOrDefault(c => c.Key == "bgm");
-                    if (bgmCat is not null)
-                    {
-                        lolVm.SelectedEncyclopediaCategory = bgmCat;
-                        await Task.Delay(1800);
-                        CaptureWindow(win, Path.Combine(outDir, "08_resources_bgm.png"));
-                    }
-
-                    // Tab 4: WAD Explorer showing [Plugins] WADs + GridSplitters
-                    lolVm.ActiveTabIndex = 4;
-                    await Task.Delay(900);
-                    CaptureWindow(win, Path.Combine(outDir, "09_wad_explorer.png"));
-
-                    // Back to Hero 3D in Porcelain Light theme
                     lolVm.ActiveTabIndex = 0;
-                    await Task.Delay(500);
+                    await Task.Delay(400);
                 }
 
                 // Test Personal Profile Popup Window in Obsidian Dark first (no audio notes!)
@@ -232,7 +161,6 @@ public static class UiVerifyRunner
                 profileWinDark.Close();
 
                 // Verify new 赛事 (Esports) module: Worlds, Champion BP, MSI, Faker Dossier & Light Mode
-                var esportsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "esports", StringComparison.OrdinalIgnoreCase));
                 if (esportsNav is not null)
                 {
                     shell.ActivateModuleCommand.Execute(esportsNav);
@@ -287,19 +215,40 @@ public static class UiVerifyRunner
                     }
                 }
 
-                // Test Porcelain Light theme toggle on Esports + switch back to 资源 for Light capture
+                // Verify Cross-Module Esports -> Meta navigation jump ("Azir")
+                if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                await Task.Delay(400);
+                if (esportsNav is not null)
+                {
+                    shell.ActivateModuleCommand.Execute(esportsNav);
+                    await Task.Delay(250);
+                    if (shell.ActiveView is FrameworkElement eFe2 && eFe2.DataContext is EsportsViewModel eVm2)
+                    {
+                        eVm2.OpenMetaChampionCommand.Execute("Azir");
+                        for (int w = 0; w < 25; w++)
+                        {
+                            await Task.Delay(350);
+                            if (shell.ActiveModule?.Descriptor.Id == "data-meta" &&
+                                shell.ActiveView is FrameworkElement mFe2 &&
+                                mFe2.DataContext is MetaViewModel mVm2 &&
+                                !mVm2.IsHeroLoading &&
+                                string.Equals(mVm2.ActiveChampion?.Encyclopedia.Key, "Azir", StringComparison.OrdinalIgnoreCase))
+                            {
+                                break;
+                            }
+                        }
+                        await Task.Delay(600);
+                        CaptureWindow(win, Path.Combine(outDir, "16_esports_to_meta_link.png"));
+                    }
+                }
+
+                // Test Porcelain Light theme toggle on Esports
+                if (esportsNav is not null) shell.ActivateModuleCommand.Execute(esportsNav);
+                await Task.Delay(350);
                 if (shell.IsDarkTheme)
                     shell.ToggleThemeCommand.Execute(null);
                 await Task.Delay(700);
                 CaptureWindow(win, Path.Combine(outDir, "15_esports_light_theme.png"));
-
-                if (lolModule is not null)
-                {
-                    var lolNav = shell.Modules.FirstOrDefault(m => m.Module == lolModule);
-                    if (lolNav is not null) shell.ActivateModuleCommand.Execute(lolNav);
-                    await Task.Delay(500);
-                }
-                CaptureWindow(win, Path.Combine(outDir, "10_light_theme.png"));
             }
             finally
             {
@@ -307,13 +256,19 @@ public static class UiVerifyRunner
                     shell.ToggleThemeCommand.Execute(null);
             }
         }
+        catch (Exception ex)
+        {
+            Trace("EXCEPTION: " + ex);
+            File.WriteAllText(Path.Combine(outDir, "verify_error.txt"), ex.ToString());
+        }
         finally
         {
+            Trace("Shutdown");
             Application.Current.Shutdown();
         }
     }
 
-    private static void CaptureWindow(Window win, string path)
+    public static void CaptureWindow(Window win, string path)
     {
         win.UpdateLayout();
         win.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);

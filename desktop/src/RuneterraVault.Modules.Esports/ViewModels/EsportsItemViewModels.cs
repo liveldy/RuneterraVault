@@ -209,6 +209,7 @@ public sealed partial class ChampionBadgeVm : ObservableObject
         ? Model.NameEn
         : $"{Model.NameZh} ({Model.NameEn})";
     public string ShortZh => string.IsNullOrWhiteSpace(Model.NameZh) ? Model.NameEn : Model.NameZh;
+    public string MetaLookupKey => !string.IsNullOrWhiteSpace(Model.NameEn) ? Model.NameEn : Model.NameZh;
 
     [ObservableProperty] private BitmapSource? _icon;
 
@@ -226,6 +227,7 @@ public sealed partial class ChampionStatRowVm : ObservableObject
 
     public string NameZh => Model.Champion.NameZh;
     public string NameEn => Model.Champion.NameEn;
+    public string MetaLookupKey => !string.IsNullOrWhiteSpace(Model.Champion.NameEn) ? Model.Champion.NameEn : Model.Champion.NameZh;
     public int Picks => Model.Picks;
     public int Bans => Model.Bans;
     public int Wins => Model.Wins;
@@ -328,6 +330,7 @@ public sealed partial class PlayerChampRowVm : ObservableObject
 
     public string NameZh => string.IsNullOrWhiteSpace(Model.Champion.NameZh) ? Model.Champion.NameEn : Model.Champion.NameZh;
     public string NameEn => Model.Champion.NameEn;
+    public string MetaLookupKey => !string.IsNullOrWhiteSpace(Model.Champion.NameEn) ? Model.Champion.NameEn : Model.Champion.NameZh;
     public int Games => Model.Games;
     public int Wins => Model.Wins;
     public string WinRateText => $"{Model.WinRate:F1}%";
@@ -355,6 +358,7 @@ public sealed partial class PlayerMatchRowVm : ObservableObject
     public string ResultText => Model.Win ? "胜" : "负";
     public bool IsWin => Model.Win;
     public string ChampNameZh => string.IsNullOrWhiteSpace(Model.Champion.NameZh) ? Model.Champion.NameEn : Model.Champion.NameZh;
+    public string MetaLookupKey => !string.IsNullOrWhiteSpace(Model.Champion.NameEn) ? Model.Champion.NameEn : Model.Champion.NameZh;
     public string KdaDetail => $"{Model.Kills}/{Model.Deaths}/{Model.Assists}";
     public int Cs => Model.Cs;
     public int Damage => Model.Damage;

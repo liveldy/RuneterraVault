@@ -9,6 +9,7 @@ using RuneterraVault.Core.Modular;
 using RuneterraVault.Core.Services;
 using RuneterraVault.Modules.Esports;
 using RuneterraVault.Modules.Lol;
+using RuneterraVault.Modules.Meta;
 
 namespace RuneterraVault.App.ViewModels;
 
@@ -28,6 +29,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly AudioNoteStore _noteStore;
     private readonly VaultModuleRegistry _registry = new();
     private readonly Dictionary<string, object> _viewCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly MetaVaultModule _metaModule;
+    private readonly LolVaultModule _lolModule;
+    private readonly EsportsVaultModule _esportsModule;
+    private bool _versionCheckedInPreload;
 
     public ShellViewModel()
     {
@@ -56,18 +61,20 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             AuthService = _auth,
             NoteStore = _noteStore,
             NotifyStatus = s => Application.Current.Dispatcher.Invoke(() => StatusText = s),
-            ShowToast = (title, msg) => Application.Current.Dispatcher.Invoke(() => ShowToastMessage(title, msg))
+            ShowToast = (title, msg) => Application.Current.Dispatcher.Invoke(() => ShowToastMessage(title, msg)),
+            NavigateToModule = NavigateToModule
         };
+        _shellContext = context;
 
-        // Register built-in modules (future modules plug in right here)
-        _registry.Register(new LolVaultModule());
-        _registry.Register(new EsportsVaultModule());
+        // Register modules in order: 数据 -> 资源 -> 赛事
+        _metaModule = new MetaVaultModule();
+        _lolModule = new LolVaultModule();
+        _esportsModule = new EsportsVaultModule();
+        _registry.Register(_metaModule);
+        _registry.Register(_lolModule);
+        _registry.Register(_esportsModule);
         foreach (var m in _registry.Modules)
             Modules.Add(new ModuleNavItem(m));
-
-        _shellContext = context;
-        if (Modules.Count > 0)
-            ActivateModule(Modules[0]);
     }
 
     private readonly VaultShellContext _shellContext;
@@ -100,12 +107,108 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public string ServerOrigin => _settings.Current.ServerBaseUrl;
     public string HolosOrigin => _settings.Current.HolosOrigin;
 
+    public async Task PreloadAllAsync(Action<string, double, string?> reportProgress, CancellationToken ct)
+    {
+        reportProgress("正在清空旧会话缓存并初始化本地工作区...", 0.05, null);
+        await Task.Run(() => _api.SessionCache.PrepareFreshSession(), ct);
+
+        reportProgress("正在构建数据、资源与赛事视图模块...", 0.14, null);
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            foreach (var item in Modules)
+            {
+                if (!_viewCache.ContainsKey(item.Descriptor.Id))
+                    _viewCache[item.Descriptor.Id] = item.Module.CreateView(_shellContext);
+            }
+        });
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(22));
+        var pt = timeoutCts.Token;
+
+        int completedWeight = 14;
+        void BumpProgress(string status, int delta, string? readyKey)
+        {
+            int cur = Math.Min(96, Interlocked.Add(ref completedWeight, delta));
+            reportProgress(status, cur / 100.0, readyKey);
+        }
+
+        reportProgress("正在并行预加载全服数据、资源模型与赛事档案...", 0.18, null);
+
+        var versionTask = Task.Run(async () =>
+        {
+            try
+            {
+                await CheckVersionAsync(silent: true);
+                _versionCheckedInPreload = true;
+                if (_auth.IsSignedIn)
+                    await SyncNotesInternalAsync(silent: true);
+            }
+            catch { }
+            BumpProgress("版本校验与云端会话检查完成...", 8, null);
+        }, pt);
+
+        var metaTask = Task.Run(async () =>
+        {
+            try { await _metaModule.PreloadAsync(pt); } catch { }
+            BumpProgress("全服梯度数据与英雄百科预加载完成...", 28, "meta");
+        }, pt);
+
+        var lolTask = Task.Run(async () =>
+        {
+            try { await _lolModule.PreloadAsync(); } catch { }
+            BumpProgress("客户端哈希表与英雄/小小英雄资源索引就绪...", 22, "lol");
+        }, pt);
+
+        var esportsTask = Task.Run(async () =>
+        {
+            try { await _esportsModule.PreloadAsync(pt); } catch { }
+            BumpProgress("Worlds / MSI 与职业选手档案预加载完成...", 24, "esports");
+        }, pt);
+
+        try
+        {
+            await Task.WhenAll(versionTask, metaTask, lolTask, esportsTask);
+        }
+        catch { }
+
+        await Application.Current.Dispatcher.InvokeAsync(ActivateInitialModuleIfNeeded);
+        reportProgress("所有模块预加载就绪，正在进入符文藏馆...", 1.0, null);
+    }
+
+    public void ActivateInitialModuleIfNeeded()
+    {
+        if (ActiveModule is null && Modules.Count > 0)
+            ActivateModule(Modules[0]);
+    }
+
+    public void NavigateToModule(string moduleId, object? payload)
+    {
+        void Exec()
+        {
+            var item = Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, moduleId, StringComparison.OrdinalIgnoreCase));
+            if (item is null) return;
+            ActivateModule(item);
+            if (item.Module is INavigableModule nav && payload is not null)
+                nav.Navigate(payload);
+        }
+
+        var disp = Application.Current?.Dispatcher;
+        if (disp is null || disp.CheckAccess()) Exec();
+        else disp.Invoke(Exec);
+    }
+
     public async Task InitializeAsync()
     {
-        await CheckVersionAsync(silent: true);
-        if (_auth.IsSignedIn)
+        ActivateInitialModuleIfNeeded();
+        if (!_versionCheckedInPreload)
         {
-            await SyncNotesInternalAsync(silent: true);
+            _versionCheckedInPreload = true;
+            await CheckVersionAsync(silent: true);
+            if (_auth.IsSignedIn)
+            {
+                await SyncNotesInternalAsync(silent: true);
+            }
         }
     }
 
@@ -286,10 +389,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { }
     }
 
+    private bool _disposed;
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         foreach (var m in _registry.Modules)
             m.Dispose();
+        _api.ClearSessionCaches();
         _api.Dispose();
     }
 }

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\RuneterraVault.Core\RuneterraVault.Core.csproj" />
     <ProjectReference Include="..\RuneterraVault.Modules.Lol\RuneterraVault.Modules.Lol.csproj" />
     <ProjectReference Include="..\RuneterraVault.Modules.Esports\RuneterraVault.Modules.Esports.csproj" />
+    <ProjectReference Include="..\RuneterraVault.Modules.Meta\RuneterraVault.Modules.Meta.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,9 +35,12 @@
     <Resource Include="Assets\logo-64.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Assets\splash-load.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('..\..\tools\whisper_worker.py')">
-    <Content Include="..\..\tools\whisper_worker.py" Link="tools\whisper_worker.py"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\whisper_worker.py" Link="tools\whisper_worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

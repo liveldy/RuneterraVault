@@ -81,6 +81,9 @@ func TestHealthVersionModulesAndPortal(t *testing.T) {
 		{"/api/v1/nonexistent", 404},
 		{"/api/v1/releases/RuneterraVault-Setup-1.0.0.exe", 200},
 		{"/api/v1/releases/missing.exe", 404},
+		{"/api/v1/meta/champion", 400},
+		{"/api/v1/meta/summoner", 400},
+		{"/api/v1/meta/img?u=https://evil.example.org/x.png", 403},
 		{"/", 200},
 		{"/portal", 302},
 	} {
@@ -90,6 +93,19 @@ func TestHealthVersionModulesAndPortal(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Fatalf("GET %s = %d, want %d (body=%s)", tc.path, rec.Code, tc.want, rec.Body.String())
 		}
+	}
+
+	reqMod := httptest.NewRequest(http.MethodGet, "/api/v1/modules", nil)
+	recMod := httptest.NewRecorder()
+	srv.Handler.ServeHTTP(recMod, reqMod)
+	var modResp struct {
+		Modules []ModuleDescriptor `json:"modules"`
+	}
+	if err := json.Unmarshal(recMod.Body.Bytes(), &modResp); err != nil || len(modResp.Modules) != 3 {
+		t.Fatalf("expected 3 ordered modules, got err=%v mods=%+v", err, modResp.Modules)
+	}
+	if modResp.Modules[0].Name != "数据" || modResp.Modules[1].Name != "资源" || modResp.Modules[2].Name != "赛事" {
+		t.Fatalf("unexpected module order: %+v", modResp.Modules)
 	}
 }
 
@@ -181,7 +197,17 @@ func TestAuthenticatedTranscriptsAndPresets(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/modules", nil)
 	rec = httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"资源"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"赛事"`)) {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"数据"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"资源"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"赛事"`)) {
 		t.Fatalf("unexpected /api/v1/modules response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Image proxy burst allowance does not exhaust API read budget (regression test for startup preload 429)
+	for i := 0; i < 320; i++ {
+		if !srv.allowIP("198.51.100.10", "/api/v1/meta/img", http.MethodGet) {
+			t.Fatalf("image proxy bucket unexpectedly throttled at request #%d", i+1)
+		}
+	}
+	if !srv.allowIP("198.51.100.10", "/api/v1/meta/champion", http.MethodGet) {
+		t.Fatalf("API read bucket was starved by image proxy traffic")
 	}
 }
