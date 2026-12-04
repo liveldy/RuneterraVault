@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using RuneterraVault.App.Services;
 using RuneterraVault.Core.Modular;
 using RuneterraVault.Core.Services;
+using RuneterraVault.Modules.Esports;
 using RuneterraVault.Modules.Lol;
 
 namespace RuneterraVault.App.ViewModels;
@@ -30,6 +31,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public ShellViewModel()
     {
         _settings = new AppSettingsStore();
+        if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--verify-ui", StringComparison.OrdinalIgnoreCase)))
+        {
+            var verifyUrl = Environment.GetEnvironmentVariable("RV_VERIFY_SERVER_URL");
+            if (!string.IsNullOrWhiteSpace(verifyUrl))
+                _settings.Current.ServerBaseUrl = verifyUrl.TrimEnd('/');
+        }
         _api = new VaultApiClient(_settings);
         _auth = new HolosAuthService(_settings, _api);
         _noteStore = new AudioNoteStore(_settings, _auth, _api);
@@ -51,6 +58,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         // Register built-in modules (future modules plug in right here)
         _registry.Register(new LolVaultModule());
+        _registry.Register(new EsportsVaultModule());
         foreach (var m in _registry.Modules)
             Modules.Add(new ModuleNavItem(m));
 
@@ -77,12 +85,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isSignedIn;
     [ObservableProperty] private string _accountLabel = "个人中心";
     [ObservableProperty] private string _profileDisplayName = "离线访客";
-    [ObservableProperty] private string _profileSubLine = "本地模式 · 点击登录 Holos 账号即可云端跨设备同步语音备注";
+    [ObservableProperty] private string _profileSubLine = "本地模式 · 登录 Holos 账号可启用云端跨设备同步";
     [ObservableProperty] private string _accountInitial = "G";
-    [ObservableProperty] private int _localNoteCount;
     [ObservableProperty] private string _noteSyncStatusText = "仅保存于本地";
-
-    public ObservableCollection<RemoteVoiceNoteRecord> AccountNotesPreview { get; } = new();
 
     [ObservableProperty] private bool _isToastVisible;
     [ObservableProperty] private string _toastTitle = "";
@@ -95,7 +100,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync()
     {
-        RefreshProfileNotes();
         await CheckVersionAsync(silent: true);
         if (_auth.IsSignedIn)
         {
@@ -143,7 +147,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenProfile()
     {
-        RefreshProfileNotes();
         var win = new Views.ProfileWindow(this)
         {
             Owner = Application.Current.MainWindow
@@ -159,29 +162,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         try
         {
             var (pushed, pulled, total) = await _noteStore.SyncWithCloudAsync();
-            RefreshProfileNotes();
             NoteSyncStatusText = _auth.IsSignedIn
-                ? $"已与 Holos 云端同步 ({total} 条备注 · 上传 {pushed} · 拉取 {pulled})"
-                : $"访客本地缓存 ({total} 条备注 · 登录后可跨设备同步)";
+                ? $"已与 Holos 云端同步 (云端记录 {total} · 上传 {pushed} · 拉取 {pulled})"
+                : $"访客本地缓存 ({total} 项 · 登录后可跨设备同步)";
             if (!silent)
-                ShowToastMessage("备注同步完成", NoteSyncStatusText);
+                ShowToastMessage("云端同步完成", NoteSyncStatusText);
         }
         catch (Exception ex)
         {
             if (!silent) ShowToastMessage("备注同步失败", ex.Message);
         }
-    }
-
-    public void RefreshProfileNotes()
-    {
-        var list = _noteStore.ListOrdered();
-        LocalNoteCount = list.Count;
-        Application.Current.Dispatcher.Invoke(() =>
-        {
-            AccountNotesPreview.Clear();
-            foreach (var item in list.Take(120))
-                AccountNotesPreview.Add(item);
-        });
     }
 
     [RelayCommand]
@@ -274,17 +264,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             var emailPart = string.IsNullOrWhiteSpace(_settings.Current.HolosEmail) ? "" : $" · {_settings.Current.HolosEmail}";
             ProfileSubLine = $"Holos ID: {idLabel}{emailPart}";
             AccountInitial = AccountLabel.Length > 0 ? AccountLabel[..1].ToUpperInvariant() : "H";
-            NoteSyncStatusText = "已登录 Holos · 支持云端同步备注";
+            NoteSyncStatusText = "已登录 Holos · 账号数据云端实时互通";
         }
         else
         {
             AccountLabel = "个人中心";
             ProfileDisplayName = "离线访客 (Guest)";
-            ProfileSubLine = "登录 Holos 后，您的所有音频备注将跟随账号安全保存并云端同步";
+            ProfileSubLine = "登录 Holos 后，您的个人设置与扩展数据可随账号跨设备同步";
             AccountInitial = "V";
             NoteSyncStatusText = "当前为访客本地保存模式";
         }
-        RefreshProfileNotes();
     }
 
     private CancellationTokenSource? _toastCts;

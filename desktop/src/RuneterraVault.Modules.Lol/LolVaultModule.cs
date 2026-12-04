@@ -10,11 +10,11 @@ public sealed class LolVaultModule : IVaultModule
 
     public VaultModuleDescriptor Descriptor { get; } = new(
         Id: "lol-extractor",
-        DisplayName: "英雄联盟数据提取",
-        EnglishName: "LoL Data Extractor",
+        DisplayName: "数据",
+        EnglishName: "LoL Data",
         Version: "1.0.0",
         Category: "资源解包与语音转文字",
-        Description: "读取 Game\\DATA 与 LeagueClient\\Plugins 多源归档，支持英雄与全资料百科、贴图 PNG 还原、3D 骨骼动画预览与 GLB 导出、Wwise 语音映射及 faster-whisper 语音转文字备注同步。",
+        Description: "读取 Game\\DATA 与 LeagueClient\\Plugins 多源归档，支持英雄与小小英雄 3D 骨骼动画预览、贴图 PNG 还原、多源资源浏览、Wwise 语音映射及 faster-whisper 转文字备注。",
         Status: VaultModuleStatus.Active,
         IconGlyph: "M12,2L2,7L12,12L22,7L12,2M2,17L12,22L22,17M2,12L12,17L22,12");
 

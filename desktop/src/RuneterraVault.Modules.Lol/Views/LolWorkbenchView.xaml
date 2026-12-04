@@ -554,7 +554,18 @@
                                 <DataGridTextColumn Header="WEM ID" Binding="{Binding WemId, Mode=OneWay}" IsReadOnly="True" Width="105" />
                                 <DataGridTextColumn Header="编码" Binding="{Binding CodecName, Mode=OneWay}" IsReadOnly="True" Width="115" />
                                 <DataGridTextColumn Header="大小" Binding="{Binding SizeLabel, Mode=OneWay}" IsReadOnly="True" Width="80" />
-                                <DataGridTextColumn Header="备注（自动跟随账号保存）" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="260" />
+                                <DataGridTextColumn Header="备注（自动跟随账号保存）" Binding="{Binding Note, UpdateSourceTrigger=LostFocus}" Width="240" />
+                                <DataGridTemplateColumn Header="操作" Width="68">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="删除" Padding="6,2" FontSize="11"
+                                                    Style="{DynamicResource VaultSecondaryButton}"
+                                                    Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}"
+                                                    Command="{Binding DataContext.DeleteVoiceNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Whisper 转文字结果" Binding="{Binding Transcript}" Width="*" />
                                 <DataGridTextColumn Header="状态" Binding="{Binding TranscriptStatus, Mode=OneWay}" IsReadOnly="True" Width="105" />
                             </DataGrid.Columns>
@@ -578,6 +589,9 @@
                             <TextBlock Grid.Column="1" Text="{Binding NowPlayingLabel}" Foreground="{DynamicResource TextSecondaryBrush}"
                                        VerticalAlignment="Center" Margin="14,0" FontSize="12" TextTrimming="CharacterEllipsis" />
                             <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                                <Button DockPanel.Dock="Right" Content="删除备注" Margin="8,0,0,0"
+                                        Style="{DynamicResource VaultSecondaryButton}"
+                                        Command="{Binding DeleteVoiceNoteCommand}" />
                                 <TextBlock DockPanel.Dock="Left" Text="当前备注编辑：" Foreground="{DynamicResource TextSecondaryBrush}"
                                            VerticalAlignment="Center" FontSize="12" Margin="0,0,8,0" />
                                 <TextBox Text="{Binding SelectedVoiceLine.Note, UpdateSourceTrigger=LostFocus}"

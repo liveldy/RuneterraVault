@@ -94,6 +94,13 @@ public sealed partial class AudioNoteStore
         return record;
     }
 
+    public RemoteVoiceNoteRecord DeleteLocal(
+        string champion,
+        string locale,
+        uint wemId,
+        string? accountKey = null) =>
+        UpsertLocal(champion, "", locale, "", wemId, "", "deleted", accountKey);
+
     public async Task<(int Pushed, int Pulled, int TotalLocal)> SyncWithCloudAsync(CancellationToken ct = default)
     {
         var key = _auth.ActiveAccountKey;

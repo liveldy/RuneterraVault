@@ -67,7 +67,7 @@ public sealed class RemoteVoiceNoteRecord
     [JsonPropertyName("updatedAt")] public string UpdatedAt { get; set; } = "";
 }
 
-public sealed class VaultApiClient : IDisposable
+public sealed partial class VaultApiClient : IDisposable
 {
     public const string CurrentClientVersion = "1.0.0";
     private readonly AppSettingsStore _settings;

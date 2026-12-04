@@ -29,6 +29,7 @@ public sealed partial class VoiceLineRowVm : ObservableObject
     [ObservableProperty] private string _transcriptStatus = "未转文字";
     [ObservableProperty] private string _note = "";
     [ObservableProperty] private bool _isSelectedForBatch;
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
 
     public Action<VoiceLineRowVm, string>? NoteEditedCallback { get; set; }
 
@@ -38,6 +39,7 @@ public sealed partial class VoiceLineRowVm : ObservableObject
         try
         {
             Note = note;
+            OnPropertyChanged(nameof(HasNote));
         }
         finally
         {
@@ -47,6 +49,7 @@ public sealed partial class VoiceLineRowVm : ObservableObject
 
     partial void OnNoteChanged(string value)
     {
+        OnPropertyChanged(nameof(HasNote));
         if (!_suppressNoteCallback)
             NoteEditedCallback?.Invoke(this, value);
     }

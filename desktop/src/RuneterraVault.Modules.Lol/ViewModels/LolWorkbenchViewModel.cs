@@ -755,6 +755,55 @@ public sealed partial class LolWorkbenchViewModel : ObservableObject, IDisposabl
         }
     }
 
+    [RelayCommand]
+    private async Task DeleteVoiceNoteAsync(VoiceLineRowVm? row)
+    {
+        var targets = new List<VoiceLineRowVm>();
+        if (row is not null)
+        {
+            targets.Add(row);
+        }
+        else
+        {
+            targets.AddRange(FilteredVoiceLines.Where(v => v.IsSelectedForBatch && !string.IsNullOrWhiteSpace(v.Note)));
+            if (targets.Count == 0 && SelectedVoiceLine is not null)
+                targets.Add(SelectedVoiceLine);
+        }
+        if (targets.Count == 0)
+        {
+            _shell.ShowToast("未选择备注", "请先勾选或选中至少一条含备注的音频");
+            return;
+        }
+
+        int deleted = 0;
+        var deletedIds = new List<string>();
+        foreach (var item in targets)
+        {
+            if (string.IsNullOrWhiteSpace(item.Note)) continue;
+            var rec = _shell.NoteStore.DeleteLocal(item.Model.Champion, item.Model.Locale, item.WemId);
+            item.SetNoteSilent("");
+            deletedIds.Add(rec.Id);
+            deleted++;
+        }
+        if (deleted == 0)
+        {
+            _shell.ShowToast("无可用备注可删", "选中行当前没有备注内容");
+            return;
+        }
+
+        if (_shell.AuthService.IsSignedIn)
+        {
+            await Task.Run(async () =>
+            {
+                foreach (var id in deletedIds)
+                    await _shell.ApiClient.DeleteVoiceNoteAsync(id);
+            });
+        }
+
+        AppendLog($"已删除 {deleted} 条音频备注记录");
+        _shell.ShowToast("备注已删除", $"共清除 {deleted} 条音频备注记录");
+    }
+
     private async Task OnAuthAccountChangedAsync()
     {
         try

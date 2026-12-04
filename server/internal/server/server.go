@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"runeterravault/internal/esports"
 	"runeterravault/internal/hashes"
 	"runeterravault/internal/holos"
 	"runeterravault/internal/storage"
@@ -30,13 +31,17 @@ const AppVersion = "1.0.0"
 var validID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
 type Config struct {
-	Listen      string
-	Port        int
-	DataDir     string
-	ReleaseDir  string
-	HashDir     string
-	CallbackURL string
-	Holos       holos.Client
+	Listen        string
+	Port          int
+	DataDir       string
+	ReleaseDir    string
+	HashDir       string
+	CallbackURL   string
+	Holos         holos.Client
+	EsportsUser   string
+	EsportsPass   string
+	EsportsAPIURL string
+	DataDragonURL string
 }
 
 type Connection struct {
@@ -77,6 +82,7 @@ type Server struct {
 	Config       Config
 	Store        *storage.Store
 	Hashes       *hashes.Mirror
+	Esports      *esports.Service
 	Handler      http.Handler
 	Restart      chan struct{}
 	StartedAt    time.Time
@@ -108,11 +114,23 @@ func New(c Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	esportsSvc, err := esports.New(esports.Config{
+		LeaguepediaAPIURL: c.EsportsAPIURL,
+		DataDragonBaseURL: c.DataDragonURL,
+		Username:          c.EsportsUser,
+		Password:          c.EsportsPass,
+		CacheDir:          filepath.Join(c.DataDir, "esports_cache"),
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 
 	s := &Server{
 		Config:    c,
 		Store:     st,
 		Hashes:    mirror,
+		Esports:   esportsSvc,
 		Restart:   make(chan struct{}, 1),
 		StartedAt: time.Now(),
 		limits:    map[string]*rateLimit{},
@@ -150,6 +168,14 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/presets", s.auth(s.handleListPresets))
 	mux.HandleFunc("PUT /api/v1/presets/{id}", s.auth(s.handlePutPreset))
 	mux.HandleFunc("DELETE /api/v1/presets/{id}", s.auth(s.handleDeletePreset))
+
+	// League of Legends Esports (Worlds, MSI & Hot Pro Players)
+	mux.HandleFunc("GET /api/v1/esports/overview", s.handleEsportsOverview)
+	mux.HandleFunc("GET /api/v1/esports/tournament", s.handleEsportsTournament)
+	mux.HandleFunc("GET /api/v1/esports/players", s.handleEsportsPlayers)
+	mux.HandleFunc("GET /api/v1/esports/player", s.handleEsportsPlayer)
+	mux.HandleFunc("GET /api/v1/esports/file", s.Esports.ServeFileProxy)
+	mux.HandleFunc("GET /api/v1/esports/img", s.Esports.ServeImageProxy)
 
 	// Holos monitoring reverse actions
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosActions)
@@ -272,11 +298,19 @@ func (s *Server) currentModules() []ModuleDescriptor {
 	return []ModuleDescriptor{
 		{
 			ID:          "lol-extractor",
-			Name:        "英雄联盟数据提取",
-			EnglishName: "LoL Data Extractor",
+			Name:        "数据",
+			EnglishName: "LoL Data",
 			Version:     AppVersion,
 			Status:      "active",
 			Description: "WAD/BIN 与 LeagueClient 插件解析、纹理转 PNG、3D 模型与骨骼动画预览/导出、Wwise 语音事件映射与 Whisper 转文字备注协同",
+		},
+		{
+			ID:          "esports",
+			Name:        "赛事",
+			EnglishName: "LoL Esports",
+			Version:     AppVersion,
+			Status:      "active",
+			Description: "英雄联盟全球总决赛 (S赛)、季中冠军赛 (MSI) 赛果战绩、全战队阵容、热门职业选手百科、S/MSI 荣誉、常用英雄数据与历代影像资料",
 		},
 	}
 }

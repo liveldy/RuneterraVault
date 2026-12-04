@@ -44,6 +44,10 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
 
+    <SolidColorBrush x:Key="IndigoSubtleBrush" Color="#EEF2FF" />
+    <SolidColorBrush x:Key="IndigoBrush" Color="#4338CA" />
+    <SolidColorBrush x:Key="IndigoBorderBrush" Color="#818CF8" />
+
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="DarkPrimaryBrush" Color="{StaticResource AccentPressedColor}" />
     <SolidColorBrush x:Key="RegionBrush" Color="{StaticResource SurfaceColor}" />

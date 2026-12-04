@@ -136,7 +136,7 @@
                             </Grid>
                         </Button>
                         <Button Height="30" Padding="11,0"
-                                ToolTip="打开个人中心、账号管理与语音备注同步"
+                                ToolTip="打开个人中心与账号管理"
                                 Style="{DynamicResource VaultSecondaryButton}"
                                 Command="{Binding OpenProfileCommand}">
                             <StackPanel Orientation="Horizontal">

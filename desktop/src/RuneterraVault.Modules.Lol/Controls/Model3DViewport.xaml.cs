@@ -456,7 +456,7 @@ public partial class Model3DViewport : UserControl
 
         var brush = new ImageBrush(bmp)
         {
-            ViewportUnits = BrushMappingMode.RelativeToBoundingBox,
+            ViewportUnits = BrushMappingMode.Absolute,
             Viewport = new Rect(0, 0, 1, 1),
             ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
             Viewbox = new Rect(0, 0, 1, 1),
@@ -480,6 +480,8 @@ public partial class Model3DViewport : UserControl
         var sm = submeshName.ToLowerInvariant();
         if (sm.StartsWith("eye", StringComparison.Ordinal) ||
             sm.StartsWith("mouth", StringComparison.Ordinal) ||
+            sm.StartsWith("face_", StringComparison.Ordinal) ||
+            sm is "face" or "basic" ||
             sm.Contains("lash", StringComparison.Ordinal) ||
             sm.Contains("brow", StringComparison.Ordinal) ||
             sm.Contains("blush", StringComparison.Ordinal) ||
@@ -492,7 +494,8 @@ public partial class Model3DViewport : UserControl
         if (!string.IsNullOrEmpty(texPath))
         {
             var tp = texPath.ToLowerInvariant();
-            if (tp.Contains("_face_", StringComparison.Ordinal) ||
+            if (tp.Contains("_face", StringComparison.Ordinal) ||
+                tp.Contains("_eyes", StringComparison.Ordinal) ||
                 tp.Contains("eyelash", StringComparison.Ordinal) ||
                 tp.Contains("smear", StringComparison.Ordinal))
             {

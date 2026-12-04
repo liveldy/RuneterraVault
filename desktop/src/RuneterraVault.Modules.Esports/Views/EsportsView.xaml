@@ -1,0 +1,939 @@
+<UserControl x:Class="RuneterraVault.Modules.Esports.Views.EsportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:RuneterraVault.Modules.Esports.Views"
+             xmlns:vm="clr-namespace:RuneterraVault.Modules.Esports.ViewModels"
+             Background="Transparent">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <views:NullToVisConverter x:Key="NotNullToVis" Invert="False" />
+        <views:NullToVisConverter x:Key="NullToVis" Invert="True" />
+        <views:EqualityToBoolConverter x:Key="EqBool" />
+
+        <!-- Strict Zero-Yellow/Zero-Brown Accent Palette: Dynamic Indigo (Worlds), Dynamic Cyan/Accent (MSI) -->
+        <SolidColorBrush x:Key="MsiBadgeBgBrush" Color="#102A3A" />
+        <SolidColorBrush x:Key="MsiBadgeFgBrush" Color="#38BDF8" />
+        <SolidColorBrush x:Key="MsiBadgeBorderBrush" Color="#0284C7" />
+
+        <Style x:Key="EsportsTabRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextStrongBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabControl" x:Key="EsportsSubTabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+                                <StackPanel IsItemsHost="True" Orientation="Horizontal" />
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabItem" x:Key="EsportsSubTabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextStrongBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RosterPillButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="TournamentCardTemplate" DataType="{x:Type vm:TournamentCardVm}">
+            <Grid Margin="2,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="58" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <!-- S赛 / MSI 年代徽章 -->
+                <Border Grid.Column="0" Height="44" VerticalAlignment="Top" CornerRadius="8"
+                        Background="{DynamicResource IndigoSubtleBrush}"
+                        BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1"
+                        Margin="0,2,10,0">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding Code}" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource IndigoBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding Year}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding NameZh}" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding MetaLine}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding HasChampion, Converter={StaticResource BoolToVis}}">
+                        <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="5" Padding="5,2" Margin="0,0,6,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding ChampionLogo}" Width="14" Height="14" Margin="0,0,4,0"
+                                       Visibility="{Binding ChampionLogo, Converter={StaticResource NotNullToVis}}" />
+                                <TextBlock FontSize="11" Foreground="{DynamicResource IndigoBrush}">
+                                    <Run Text="冠 " /><Run Text="{Binding ChampionDisplay, Mode=OneWay}" FontWeight="SemiBold" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="5" Padding="5,2"
+                                Visibility="{Binding HasRunnerUp, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding RunnerUpLogo}" Width="14" Height="14" Margin="0,0,4,0"
+                                       Visibility="{Binding RunnerUpLogo, Converter={StaticResource NotNullToVis}}" />
+                                <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <Run Text="亚 " /><Run Text="{Binding RunnerUpDisplay, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部主切换栏与数据来源状态 -->
+        <Border Grid.Row="0" Style="{DynamicResource VaultCard}" Padding="14,10" Margin="0,0,0,10">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <RadioButton Style="{StaticResource EsportsTabRadio}" GroupName="EsportsMainSection"
+                                 IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=0}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="全球总决赛 (S赛)" />
+                            <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding WorldsList.Count}" FontSize="11" Foreground="{DynamicResource IndigoBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource EsportsTabRadio}" GroupName="EsportsMainSection"
+                                 IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=1}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="季中冠军赛 (MSI)" />
+                            <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding MsiList.Count}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource EsportsTabRadio}" GroupName="EsportsMainSection"
+                                 IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=2}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="热门职业选手" />
+                            <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding TotalMatchedPlayers}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusBanner}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="460" TextTrimming="CharacterEllipsis" />
+                    <Button Content="刷新实时数据" Style="{DynamicResource VaultSecondaryButton}" Height="30" Padding="12,0"
+                            Command="{Binding RefreshCommand}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 主体视图 1：全球总决赛 (S赛) / 季中冠军赛 (MSI) -->
+        <Grid Grid.Row="1" Visibility="{Binding IsTournamentTabSelected, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="345" MinWidth="260" MaxWidth="520" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" MinWidth="460" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧历届列表 -->
+            <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="10">
+                <Grid>
+                    <!-- S 赛列表 -->
+                    <ListBox ItemsSource="{Binding WorldsList}"
+                             SelectedItem="{Binding SelectedWorlds}"
+                             Visibility="{Binding IsWorldsTabSelected, Converter={StaticResource BoolToVis}}"
+                             ItemContainerStyle="{DynamicResource VaultListItem}"
+                             ItemTemplate="{StaticResource TournamentCardTemplate}"
+                             Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+
+                    <!-- MSI 列表 -->
+                    <ListBox ItemsSource="{Binding MsiList}"
+                             SelectedItem="{Binding SelectedMsi}"
+                             Visibility="{Binding IsMsiTabSelected, Converter={StaticResource BoolToVis}}"
+                             ItemContainerStyle="{DynamicResource VaultListItem}"
+                             ItemTemplate="{StaticResource TournamentCardTemplate}"
+                             Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+            <!-- 右侧赛事全景详情 -->
+            <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 赛事顶栏概括 -->
+                    <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12"
+                            DataContext="{Binding ActiveTournamentSummary}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Code}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding NameZh}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <Run Text="主办地区：" /><Run Text="{Binding CountryDisplay, Mode=OneWay}" />
+                                    <Run Text=" · 赛期：" /><Run Text="{Binding DateRange, Mode=OneWay}" />
+                                    <Run Text=" · 奖金池：" /><Run Text="{Binding Model.Prizepool, Mode=OneWay}" />
+                                    <Run Text=" · 战队数：" /><Run Text="{Binding Model.TeamCount, Mode=OneWay}" />
+                                    <Run Text=" · 参赛人数：" /><Run Text="{Binding Model.ParticipantCount, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+
+                            <!-- 冠军 / 亚军 / FMVP 徽章卡 -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                        Visibility="{Binding HasChampion, Converter={StaticResource BoolToVis}}">
+                                <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding ChampionLogo}" Width="30" Height="30" Margin="0,0,8,0"
+                                               Visibility="{Binding ChampionLogo, Converter={StaticResource NotNullToVis}}" />
+                                        <StackPanel>
+                                            <TextBlock Text="本届总冠军" FontSize="10.5" Foreground="{DynamicResource IndigoBrush}" />
+                                            <TextBlock Text="{Binding ChampionDisplay}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,8,0"
+                                        Visibility="{Binding HasRunnerUp, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding RunnerUpLogo}" Width="26" Height="26" Margin="0,0,8,0"
+                                               Visibility="{Binding RunnerUpLogo, Converter={StaticResource NotNullToVis}}" />
+                                        <StackPanel>
+                                            <TextBlock Text="亚军" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding RunnerUpDisplay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8"
+                                        Visibility="{Binding HasMvp, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="FINALS MVP" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                                        <TextBlock Text="{Binding Model.FinalsMvp}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 赛事内部 4 标签页 -->
+                    <TabControl Grid.Row="1" Style="{StaticResource EsportsSubTabControl}" SelectedIndex="{Binding TournamentDetailTab}">
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="名次与全战队阵容">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding ActiveStandings}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:StandingRowVm}">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="52" />
+                                                        <ColumnDefinition Width="46" />
+                                                        <ColumnDefinition Width="210" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Border Grid.Column="0" Height="32" Width="42" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                                            CornerRadius="6" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                                                        <TextBlock Text="{Binding PlaceLabel}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                                                   VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                                    </Border>
+
+                                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                                                            VerticalAlignment="Top" HorizontalAlignment="Left">
+                                                        <Image Source="{Binding TeamLogo}" Width="30" Height="30" Stretch="Uniform" />
+                                                    </Border>
+
+                                                    <StackPanel Grid.Column="2" Margin="4,0,10,0" VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding TeamZh}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0">
+                                                            <Run Text="{Binding RegionZh, Mode=OneWay}" /><Run Text=" · 奖金 " /><Run Text="{Binding PrizeDisplay, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+
+                                                    <!-- 可点击跳转选手详档的阵容标签 -->
+                                                    <ItemsControl Grid.Column="3" ItemsSource="{Binding Roster}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Style="{StaticResource RosterPillButton}"
+                                                                        Command="{Binding DataContext.OpenPlayerByIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding PlayerId}"
+                                                                        ToolTip="点击查看该选手完整世界赛生涯资料">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding RoleZh}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" Margin="0,0,5,0" />
+                                                                        <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextStrongBrush}" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="完整赛程与比分">
+                            <DataGrid ItemsSource="{Binding ActiveMatches}" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="阶段 / 轮次" Binding="{Binding RoundLabel}" Width="180" />
+                                    <DataGridTextColumn Header="赛制" Binding="{Binding BestOfLabel}" Width="65" />
+                                    <DataGridTemplateColumn Header="战队 1" Width="170">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Team1Logo}" Width="20" Height="20" Margin="0,0,7,0" />
+                                                    <TextBlock Text="{Binding Team1Zh}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="比分" Binding="{Binding ScoreDisplay}" Width="80" FontWeight="Bold" />
+                                    <DataGridTemplateColumn Header="战队 2" Width="170">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Team2Logo}" Width="20" Height="20" Margin="0,0,7,0" />
+                                                    <TextBlock Text="{Binding Team2Zh}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="UTC 时间" Binding="{Binding DateDisplay}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="英雄 BP 热度与胜率榜">
+                            <DataGrid ItemsSource="{Binding ActiveChampStats}" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="42">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="英雄" Width="210">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Width="28" Height="28" Margin="0,0,8,0" />
+                                                    <TextBlock VerticalAlignment="Center">
+                                                        <Run Text="{Binding NameZh, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        <Run Text=" (" Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding NameEn, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" /><Run Text=")" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="选用次数 (Pick)" Binding="{Binding Picks}" Width="110" />
+                                    <DataGridTextColumn Header="禁用次数 (Ban)" Binding="{Binding Bans}" Width="110" />
+                                    <DataGridTextColumn Header="胜场" Binding="{Binding Wins}" Width="80" />
+                                    <DataGridTextColumn Header="胜率" Binding="{Binding WinRateText}" Width="90" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="BP 总出场率" Binding="{Binding PresenceText}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="单局 BP 对局明细">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding ActiveGames}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:GameRowVm}">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <TextBlock DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                            <Run Text="胜方：" /><Run Text="{Binding WinnerTeam, Mode=OneWay}" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" />
+                                                            <Run Text=" · Patch " /><Run Text="{Binding Patch, Mode=OneWay}" />
+                                                            <Run Text=" · 时长 " /><Run Text="{Binding Gamelength, Mode=OneWay}" />
+                                                            <Run Text=" · " /><Run Text="{Binding DateDisplay, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Matchup}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                    </DockPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="16" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="蓝方 Pick &amp; Ban" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                                            <ItemsControl ItemsSource="{Binding Team1Picks}">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Margin="0,0,4,4" Padding="3" CornerRadius="5" Background="{DynamicResource SurfaceBrush}" ToolTip="{Binding DisplayName}">
+                                                                            <Image Source="{Binding Icon}" Width="26" Height="26" />
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="红方 Pick &amp; Ban" FontSize="11" Foreground="{DynamicResource DangerBrush}" Margin="0,0,0,4" />
+                                                            <ItemsControl ItemsSource="{Binding Team2Picks}">
+                                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Margin="0,0,4,4" Padding="3" CornerRadius="5" Background="{DynamicResource SurfaceBrush}" ToolTip="{Binding DisplayName}">
+                                                                            <Image Source="{Binding Icon}" Width="26" Height="26" />
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+
+                    <!-- 加载遮罩提示 -->
+                    <Border Grid.RowSpan="2" CornerRadius="8"
+                            Visibility="{Binding IsTournamentLoading, Converter={StaticResource BoolToVis}}">
+                        <Border.Background>
+                            <SolidColorBrush Color="#64748B" Opacity="0.22" />
+                        </Border.Background>
+                        <Border Style="{DynamicResource VaultCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,14">
+                            <StackPanel HorizontalAlignment="Center">
+                                <ProgressBar IsIndeterminate="True" Width="180" Height="4" />
+                                <TextBlock Text="正在汇总本届 S赛 / MSI 战绩与阵容..." Margin="0,10,0,0"
+                                           Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 主体视图 2：热门职业选手百科（参加过 S 赛 / MSI 全收录） -->
+        <Grid Grid.Row="1" Visibility="{Binding IsPlayersTabSelected, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="390" MinWidth="300" MaxWidth="540" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" MinWidth="480" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧筛选条件 + 选手分页列表 -->
+            <Border Grid.Column="0" Style="{DynamicResource VaultCard}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 搜索输入 -->
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Style="{DynamicResource VaultInputBox}"
+                                 Text="{Binding PlayerSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="按选手 ID、中文名、韩文原名、战队或国籍搜索">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Return" Command="{Binding SearchPlayersCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Content="查询" Style="{DynamicResource VaultPrimaryButton}" Margin="6,0,0,0"
+                                Command="{Binding SearchPlayersCommand}" />
+                    </Grid>
+
+                    <!-- 多维度筛选栏 -->
+                    <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0" ItemsSource="{Binding EventScopeOptions}" SelectedItem="{Binding SelectedEventScope}" ToolTip="赛事资格筛选" />
+                            <ComboBox Grid.Column="2" ItemsSource="{Binding RegionOptions}" SelectedItem="{Binding SelectedRegionFilter}" ToolTip="赛区筛选" />
+                            <ComboBox Grid.Column="4" ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding SelectedRoleFilter}" ToolTip="位置筛选" />
+                        </Grid>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="重置" Style="{DynamicResource VaultSecondaryButton}" Height="24" Padding="8,0"
+                                    FontSize="11" Command="{Binding ResetPlayerFiltersCommand}" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox Content="仅冠军选手" IsChecked="{Binding FilterChampionOnly}" Margin="0,0,12,0"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <CheckBox Content="仅现役未退役" IsChecked="{Binding FilterActiveOnly}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- 选手头像卡片列表 -->
+                    <ListBox Grid.Row="2" ItemsSource="{Binding HotPlayers}" SelectedItem="{Binding SelectedPlayer}"
+                             ItemContainerStyle="{DynamicResource VaultListItem}" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:PlayerCardVm}">
+                                <Grid Margin="2,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="46" Height="46" CornerRadius="8" ClipToBounds="True"
+                                            Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
+                                        <Grid>
+                                            <TextBlock Text="{Binding Initials}" FontSize="14" FontWeight="Bold"
+                                                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Visibility="{Binding PortraitImage, Converter={StaticResource NullToVis}}" />
+                                            <Image Source="{Binding PortraitImage}" Stretch="UniformToFill" />
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Right" Background="{DynamicResource IndigoSubtleBrush}"
+                                                    BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1"
+                                                    CornerRadius="4" Padding="6,1" Margin="6,0,0,0"
+                                                    Visibility="{Binding HasChampionship, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding ChampBadges}" FontSize="10" Foreground="{DynamicResource IndigoBrush}" />
+                                            </Border>
+                                            <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                                                <Run Text=" · " Foreground="{DynamicResource TextMutedBrush}" />
+                                                <Run Text="{Binding NameZh, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </TextBlock>
+                                        </DockPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,2">
+                                            <Image Source="{Binding TeamLogo}" Width="14" Height="14" Margin="0,0,4,0"
+                                                   Visibility="{Binding TeamLogo, Converter={StaticResource NotNullToVis}}" />
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding TeamZh, Mode=OneWay}" />
+                                                <Run Text=" · " /><Run Text="{Binding RoleZh, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}" />
+                                                <Run Text=" · " /><Run Text="{Binding RegionZh, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding BestHonorLabel}" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- 分页控制条 -->
+                    <DockPanel Grid.Row="3" Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="上一页" Style="{DynamicResource VaultSecondaryButton}" Height="26" Padding="8,0"
+                                    IsEnabled="{Binding CanGoPrevPage}" Command="{Binding PrevPlayerPageCommand}" Margin="0,0,4,0" />
+                            <Button Content="下一页" Style="{DynamicResource VaultSecondaryButton}" Height="26" Padding="8,0"
+                                    IsEnabled="{Binding CanGoNextPage}" Command="{Binding NextPlayerPageCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding PageSummaryText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Style="{DynamicResource VaultGridSplitter}" />
+
+            <!-- 右侧选手全量百科档案 -->
+            <Border Grid.Column="2" Style="{DynamicResource VaultCard}" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 选手个人资料头卡 -->
+                    <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="108" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Width="108" Height="134" CornerRadius="10" ClipToBounds="True"
+                                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
+                                <Grid>
+                                    <TextBlock Text="{Binding PlayerHeaderId}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                                               Visibility="{Binding PlayerHeroPortrait, Converter={StaticResource NullToVis}}" />
+                                    <Image Source="{Binding PlayerHeroPortrait}" Stretch="UniformToFill" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Image Source="{Binding PlayerHeroTeamLogo}" Width="28" Height="28" Margin="0,0,8,0"
+                                           Visibility="{Binding PlayerHeroTeamLogo, Converter={StaticResource NotNullToVis}}" />
+                                    <TextBlock Text="{Binding PlayerHeaderId}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding PlayerHeaderZh}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                </StackPanel>
+
+                                <TextBlock Text="{Binding PlayerTeamLine}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,2" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PlayerBioLine}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" TextWrapping="Wrap" />
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap">
+                                    <Run Text="{Binding PlayerMetaExtra, Mode=OneWay}" />
+                                    <Run Text="  " />
+                                    <Run Text="{Binding PlayerSoloqLine, Mode=OneWay}" />
+                                </TextBlock>
+
+                                <!-- 擅长 / 招牌英雄头像条 -->
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
+                                            Visibility="{Binding HasFavChamps, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="招牌英雄：" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <ItemsControl ItemsSource="{Binding PlayerFavChamps}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
+                                                        CornerRadius="6" Padding="5,2" Margin="0,0,6,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,4,0" />
+                                                        <TextBlock Text="{Binding ShortZh}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 6 项 S/MSI 生涯数据卡 -->
+                    <UniformGrid Grid.Row="1" Columns="6" Margin="0,0,0,10">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="S/MSI 总局数" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.Games}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding PlayerWinLossSummary}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="国际赛总胜率" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock FontSize="17" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}">
+                                    <Run Text="{Binding PlayerStats.WinRate, StringFormat={}{0:F1}%}" />
+                                </TextBlock>
+                                <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <Run Text="英雄池 " /><Run Text="{Binding PlayerStats.UniqueChampions, Mode=OneWay}" /><Run Text=" 个" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="综合 KDA" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.Kda, StringFormat={}{0:F2}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock Text="{Binding PlayerAvgKdaSummary}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="场均补刀 CS" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgCs, StringFormat={}{0:F1}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="S赛与MSI统计" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                            <StackPanel>
+                                <TextBlock Text="场均经济 Gold" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgGold, StringFormat={}{0:F0}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="每局平均资源" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="场均对英雄伤害" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgDamage, StringFormat={}{0:F0}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
+                                <TextBlock Text="每局输出均值" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- 选手详档 4 个子标签页 -->
+                    <TabControl Grid.Row="2" Style="{StaticResource EsportsSubTabControl}" SelectedIndex="{Binding PlayerDetailTab}">
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="S赛与MSI荣誉及历程">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <TextBlock Text="全球总决赛 &amp; 季中冠军赛 荣誉墙" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding PlayerHonors}" Margin="0,0,0,14">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:PlayerHonorCardVm}">
+                                                <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,8,8">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Image Source="{Binding TeamLogo}" Width="24" Height="24" Margin="0,0,8,0"
+                                                               Visibility="{Binding TeamLogo, Converter={StaticResource NotNullToVis}}" />
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                            <TextBlock Text="{Binding SubText}" FontSize="10.5" Foreground="{DynamicResource IndigoBrush}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="历届 S赛 / MSI 参赛履历（点击可直达对应届赛事）" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
+                                    <DataGrid ItemsSource="{Binding PlayerAppearances}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="38">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="届别" Binding="{Binding Code}" Width="90" FontWeight="Bold" />
+                                            <DataGridTemplateColumn Header="赛事（点击跳转）" Width="230">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource RosterPillButton}" Margin="0" Padding="6,2"
+                                                                Command="{Binding DataContext.OpenTournamentByPageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding TournamentPage}">
+                                                            <TextBlock Text="{Binding TournamentName}" Foreground="{DynamicResource AccentBrush}" />
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="效力战队" Width="170">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Image Source="{Binding TeamLogo}" Width="18" Height="18" Margin="0,0,6,0" />
+                                                            <TextBlock Text="{Binding TeamZh}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="位置" Binding="{Binding RoleZh}" Width="80" />
+                                            <DataGridTextColumn Header="成绩" Binding="{Binding PlaceLabel}" Width="85" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="奖金" Binding="{Binding PrizeDisplay}" Width="*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="S赛/MSI 英雄池数据">
+                            <DataGrid ItemsSource="{Binding PlayerChampPool}" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="40">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="英雄" Width="195">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Width="26" Height="26" Margin="0,0,8,0" />
+                                                    <TextBlock VerticalAlignment="Center">
+                                                        <Run Text="{Binding NameZh, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        <Run Text=" (" Foreground="{DynamicResource TextMutedBrush}" /><Run Text="{Binding NameEn, Mode=OneWay}" Foreground="{DynamicResource TextMutedBrush}" /><Run Text=")" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="出场" Binding="{Binding Games}" Width="65" />
+                                    <DataGridTextColumn Header="胜场" Binding="{Binding Wins}" Width="65" />
+                                    <DataGridTextColumn Header="胜率" Binding="{Binding WinRateText}" Width="75" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="KDA" Binding="{Binding KdaText}" Width="70" FontWeight="Bold" />
+                                    <DataGridTextColumn Header="场均 K/D/A" Binding="{Binding AvgKdaDetail}" Width="115" />
+                                    <DataGridTextColumn Header="场均CS" Binding="{Binding AvgCsText}" Width="75" />
+                                    <DataGridTextColumn Header="场均伤害" Binding="{Binding AvgDmgText}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="世界赛/MSI 对局记录">
+                            <DataGrid ItemsSource="{Binding PlayerRecentGames}" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="38">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="赛事" Binding="{Binding TournamentName}" Width="190" />
+                                    <DataGridTextColumn Header="对阵" Binding="{Binding Matchup}" Width="160" />
+                                    <DataGridTextColumn Header="胜负" Binding="{Binding ResultText}" Width="55" FontWeight="Bold" />
+                                    <DataGridTemplateColumn Header="英雄" Width="130">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Image Source="{Binding Icon}" Width="22" Height="22" Margin="0,0,6,0" />
+                                                    <TextBlock Text="{Binding ChampNameZh}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="K/D/A" Binding="{Binding KdaDetail}" Width="80" />
+                                    <DataGridTextColumn Header="补刀" Binding="{Binding Cs}" Width="60" />
+                                    <DataGridTextColumn Header="伤害" Binding="{Binding Damage}" Width="75" />
+                                    <DataGridTextColumn Header="时长" Binding="{Binding Gamelength}" Width="65" />
+                                    <DataGridTextColumn Header="日期" Binding="{Binding DateDisplay}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+
+                        <TabItem Style="{StaticResource EsportsSubTabItem}" Header="历代赛场影像集">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding PlayerGallery}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:PlayerPhotoVm}">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Width="138" Margin="0,0,10,10" Padding="6">
+                                                <StackPanel>
+                                                    <Border Height="140" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
+                                                        <Image Source="{Binding Photo}" Stretch="UniformToFill" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Caption}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" Margin="2,6,2,1" />
+                                                    <TextBlock Text="{Binding SubCaption}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
+                                                               TextTrimming="CharacterEllipsis" Margin="2,0,2,2" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </TabItem>
+                    </TabControl>
+
+                    <!-- 选手加载遮罩 -->
+                    <Border Grid.RowSpan="3" CornerRadius="8"
+                            Visibility="{Binding IsPlayerLoading, Converter={StaticResource BoolToVis}}">
+                        <Border.Background>
+                            <SolidColorBrush Color="#64748B" Opacity="0.22" />
+                        </Border.Background>
+                        <Border Style="{DynamicResource VaultCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,14">
+                            <StackPanel HorizontalAlignment="Center">
+                                <ProgressBar IsIndeterminate="True" Width="180" Height="4" />
+                                <TextBlock Text="正在载入选手生涯战绩与历代定妆照..." Margin="0,10,0,0"
+                                           Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

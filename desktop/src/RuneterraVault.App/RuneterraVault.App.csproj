@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\RuneterraVault.Core\RuneterraVault.Core.csproj" />
     <ProjectReference Include="..\RuneterraVault.Modules.Lol\RuneterraVault.Modules.Lol.csproj" />
+    <ProjectReference Include="..\RuneterraVault.Modules.Esports\RuneterraVault.Modules.Esports.csproj" />
   </ItemGroup>
 
   <ItemGroup>

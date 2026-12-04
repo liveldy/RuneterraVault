@@ -41,6 +41,8 @@ func main() {
 			ClientID: os.Getenv("HOLOS_CLIENT_ID"),
 			Secret:   os.Getenv("HOLOS_CLIENT_SECRET"),
 		},
+		EsportsUser: os.Getenv("LEAGUEPEDIA_USER"),
+		EsportsPass: os.Getenv("LEAGUEPEDIA_PASS"),
 	})
 	if err != nil {
 		slog.Error("failed to initialize server", "error", err)

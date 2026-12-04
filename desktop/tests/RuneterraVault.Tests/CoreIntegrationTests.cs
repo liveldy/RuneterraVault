@@ -393,4 +393,30 @@ public class CoreIntegrationTests
         Assert.All(bgms, b => Assert.False(string.IsNullOrWhiteSpace(b.UsageScenario)));
         _out.WriteLine($"BGM catalog loaded {bgms.Count} tracks; sample: [{bgms[0].CategoryTag}] {bgms[0].Title} -> {bgms[0].UsageScenario}");
     }
+
+    [Fact]
+    public void AudioNoteStore_DeleteLocal_RemovesSpecificRecordOnly()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"rv-notes-{Guid.NewGuid():N}");
+        try
+        {
+            var settings = new AppSettingsStore(tmpDir);
+            var api = new VaultApiClient(settings);
+            var auth = new HolosAuthService(settings, api);
+            var store = new AudioNoteStore(settings, auth, api);
+            store.UpsertLocal("Ahri", "Skin 0", "zh_CN", "Play_vo_Ahri_Move3D", 1111, "备注一", "manual", "acct1");
+            store.UpsertLocal("Ahri", "Skin 0", "zh_CN", "Play_vo_Ahri_Attack3D", 2222, "备注二", "whisper", "acct1");
+            Assert.Equal(2, store.ListOrdered("acct1").Count);
+
+            var deleted = store.DeleteLocal("Ahri", "zh_CN", 1111, "acct1");
+            Assert.Equal("", deleted.Note);
+            var remaining = store.ListOrdered("acct1");
+            Assert.Single(remaining);
+            Assert.Equal("2222", remaining[0].WemId);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
 }

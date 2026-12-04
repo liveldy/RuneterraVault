@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using RuneterraVault.App.Views;
+using RuneterraVault.Modules.Esports.ViewModels;
 using RuneterraVault.Modules.Lol.Controls;
 using RuneterraVault.Modules.Lol.ViewModels;
 
@@ -183,8 +184,7 @@ public static class UiVerifyRunner
                     await Task.Delay(500);
                 }
 
-                // Test Personal Profile Popup Window in Obsidian Dark first
-                shell.RefreshProfileNotes();
+                // Test Personal Profile Popup Window in Obsidian Dark first (no audio notes!)
                 var profileWinDark = new ProfileWindow(shell)
                 {
                     Owner = win
@@ -194,10 +194,64 @@ public static class UiVerifyRunner
                 CaptureWindow(profileWinDark, Path.Combine(outDir, "11_profile_popup_dark.png"));
                 profileWinDark.Close();
 
-                // Test Porcelain Light theme toggle
+                // Verify new 赛事 (Esports) module: Worlds, Champion BP, MSI, Faker Dossier & Light Mode
+                var esportsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "esports", StringComparison.OrdinalIgnoreCase));
+                if (esportsNav is not null)
+                {
+                    shell.ActivateModuleCommand.Execute(esportsNav);
+                    await Task.Delay(500);
+                    if (shell.ActiveView is FrameworkElement eFe && eFe.DataContext is EsportsViewModel eVm)
+                    {
+                        await eVm.EnsureInitializedAsync();
+                        // Wait until initial overview + tournament details populate
+                        for (int w = 0; w < 40 && (eVm.IsBusy || eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
+                            await Task.Delay(500);
+                        await Task.Delay(3200);
+                        CaptureWindow(win, Path.Combine(outDir, "12_esports_worlds.png"));
+
+                        // Switch to Champion BP Stats tab
+                        eVm.TournamentDetailTab = 2;
+                        await Task.Delay(1500);
+                        CaptureWindow(win, Path.Combine(outDir, "12b_esports_worlds_bp.png"));
+                        eVm.TournamentDetailTab = 0;
+
+                        // Switch to MSI tab
+                        eVm.SelectedSectionIndex = 1;
+                        await Task.Delay(500);
+                        for (int w = 0; w < 30 && (eVm.IsTournamentLoading || eVm.ActiveStandings.Count == 0); w++)
+                            await Task.Delay(500);
+                        await Task.Delay(2800);
+                        CaptureWindow(win, Path.Combine(outDir, "13_esports_msi.png"));
+
+                        // Switch to Hot Pro Players & open Faker
+                        eVm.SelectedSectionIndex = 2;
+                        await Task.Delay(600);
+                        await eVm.OpenPlayerByIdCommand.ExecuteAsync("Faker");
+                        for (int w = 0; w < 30 && eVm.IsPlayerLoading; w++)
+                            await Task.Delay(500);
+                        await Task.Delay(3200);
+                        CaptureWindow(win, Path.Combine(outDir, "14_esports_players_faker.png"));
+
+                        // Player Champion Pool tab
+                        eVm.PlayerDetailTab = 1;
+                        await Task.Delay(1500);
+                        CaptureWindow(win, Path.Combine(outDir, "14b_esports_faker_champs.png"));
+                        eVm.PlayerDetailTab = 0;
+                    }
+                }
+
+                // Test Porcelain Light theme toggle on Esports + switch back to 数据 for Light capture
                 if (shell.IsDarkTheme)
                     shell.ToggleThemeCommand.Execute(null);
                 await Task.Delay(700);
+                CaptureWindow(win, Path.Combine(outDir, "15_esports_light_theme.png"));
+
+                if (lolModule is not null)
+                {
+                    var lolNav = shell.Modules.FirstOrDefault(m => m.Module == lolModule);
+                    if (lolNav is not null) shell.ActivateModuleCommand.Execute(lolNav);
+                    await Task.Delay(500);
+                }
                 CaptureWindow(win, Path.Combine(outDir, "10_light_theme.png"));
             }
             finally
