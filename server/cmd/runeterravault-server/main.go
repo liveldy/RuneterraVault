@@ -43,6 +43,8 @@ func main() {
 		},
 		EsportsUser: os.Getenv("LEAGUEPEDIA_USER"),
 		EsportsPass: os.Getenv("LEAGUEPEDIA_PASS"),
+		DeepSeekKey: os.Getenv("DEEPSEEK_API_KEY"),
+		YtdlpPath:   envOr("RV_YTDLP", "yt-dlp"),
 	})
 	if err != nil {
 		slog.Error("failed to initialize server", "error", err)

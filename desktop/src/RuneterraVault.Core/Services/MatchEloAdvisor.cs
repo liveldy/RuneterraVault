@@ -14,10 +14,16 @@ public sealed class ScoutPlayerSummary
     public string AssignedChampionKey { get; init; } = "";
     public string AssignedChampionName { get; init; } = "";
     public string AssignedChampionIconUrl { get; init; } = "";
+    public double AssignedChampionMetaWinRate { get; init; }
+    public string AssignedChampionTier { get; init; } = "";
+    public int SummonerLevel { get; init; }
     public string FallbackAvatarUrl { get; init; } = "";
     public double EloScore { get; init; }
     public string EloGrade { get; init; } = "B";
     public string MmrTierHint { get; init; } = "";
+    public int BotConfidence { get; init; }
+    public bool IsBotSuspected { get; init; }
+    public string BotReasonLabel { get; init; } = "";
     public double RecentWinRate { get; init; }
     public int RecentGames { get; init; }
     public int RecentWins { get; init; }
@@ -45,10 +51,14 @@ public sealed class ScoutSessionSnapshot
     public string Phase { get; init; } = "Disconnected";
     public string PhaseZh { get; init; } = "未检测到客户端";
     public string QueueNameZh { get; init; } = "等待进入对局";
+    public string GameModeKey { get; init; } = "ranked";
     public string ServerNameZh { get; init; } = "国服 / 官方接口";
     public bool IsDemo { get; init; }
     public double BlueAverageElo { get; init; }
     public double RedAverageElo { get; init; }
+    public double BlueWinProbability { get; init; } = 50.0;
+    public double RedWinProbability { get; init; } = 50.0;
+    public string PredictionDetail { get; init; } = "";
     public string EloDiffSummary { get; init; } = "";
     public List<ScoutPlayerSummary> BlueTeam { get; init; } = new();
     public List<ScoutPlayerSummary> RedTeam { get; init; } = new();
@@ -147,7 +157,12 @@ public static class MatchEloAdvisor
         string assignedChampionIconUrl,
         IReadOnlyList<MetaSummonerRankEntry> ranks,
         IReadOnlyList<MetaSummonerMatchEntry> recentMatches,
-        string fallbackAvatarUrl = "")
+        string fallbackAvatarUrl = "",
+        bool isOfficialBotFlag = false,
+        int summonerLevel = 0,
+        double championMetaWinRate = 0,
+        string championMetaTier = "",
+        bool enforceIdentityBotCheck = false)
     {
         var solo = ranks.FirstOrDefault(r => r.QueueType.Contains("单双")) ?? ranks.FirstOrDefault();
         var baseline = solo is not null ? ResolveTierBaseline(solo.Tier, solo.Division, solo.Lp) : 1350.0;
@@ -243,6 +258,20 @@ public static class MatchEloAdvisor
             alerts.Add(new ScoutAlertTag($"{sig.NameZh} 绝活 ({sig.WinRate:F0}%)", "Carry"));
         }
 
+        // Bot / leveling script heuristic check (no-ID / unqueryable / Ghost+Heal / ultra-low participation / chronic feed patterns)
+        var (botConf, botReason) = DetectBotOrScript(
+            puuid, riotId, isOfficialBotFlag, enforceIdentityBotCheck,
+            summonerLevel, solo is not null, winRate, avgKda, avgKp, avgDmgShare, avgVis, valid);
+        bool isBotSuspected = botConf >= 55;
+        if (isBotSuspected)
+        {
+            alerts.Insert(0, new ScoutAlertTag(botReason, "Bot"));
+        }
+        else if (botConf >= 35)
+        {
+            alerts.Add(new ScoutAlertTag(botReason, "Tilt"));
+        }
+
         string grade = finalElo switch
         {
             >= 2450 => "S+",
@@ -265,10 +294,16 @@ public static class MatchEloAdvisor
             AssignedChampionKey = assignedChampionKey,
             AssignedChampionName = assignedChampionName,
             AssignedChampionIconUrl = assignedChampionIconUrl,
+            AssignedChampionMetaWinRate = championMetaWinRate,
+            AssignedChampionTier = championMetaTier,
+            SummonerLevel = summonerLevel,
             FallbackAvatarUrl = fallbackAvatarUrl,
             EloScore = finalElo,
             EloGrade = grade,
             MmrTierHint = ResolveTierHint(finalElo),
+            BotConfidence = botConf,
+            IsBotSuspected = isBotSuspected,
+            BotReasonLabel = botReason,
             RecentWinRate = winRate,
             RecentGames = valid.Count,
             RecentWins = winCnt,
@@ -327,8 +362,98 @@ public static class MatchEloAdvisor
         profile.CurrentStreak = summary.CurrentStreak;
     }
 
+    private static readonly HashSet<int> BotPoolChampionIds = [11, 17, 18, 19, 21, 22, 37, 44, 54, 86, 99, 350, 498];
+
+    private static (int Confidence, string Label) DetectBotOrScript(
+        string puuid,
+        string riotId,
+        bool isOfficialBotFlag,
+        bool enforceIdentityCheck,
+        int summonerLevel,
+        bool hasRank,
+        double winRate,
+        double avgKda,
+        double avgKp,
+        double avgDmgShare,
+        double avgVis,
+        IReadOnlyList<MetaSummonerMatchEntry> valid)
+    {
+        if (isOfficialBotFlag || puuid.StartsWith("00000000", StringComparison.Ordinal))
+            return (100, "人机 AI · 官方机器人");
+
+        int score = 0;
+        var reasons = new List<string>();
+        bool missingId = string.IsNullOrWhiteSpace(puuid) ||
+                         string.IsNullOrWhiteSpace(riotId) ||
+                         string.Equals(riotId, "召唤师", StringComparison.Ordinal);
+        if (enforceIdentityCheck && missingId)
+        {
+            score += 85;
+            reasons.Add("无ID/无法识别");
+        }
+        if (enforceIdentityCheck && valid.Count == 0 && !hasRank)
+        {
+            score += 45;
+            reasons.Add("无历史战绩");
+        }
+        if (valid.Count >= 4)
+        {
+            // Common leveling/farming bot spell pair: Ghost (6) + Heal (7) or Ghost (6) + Smite (11) without Flash (4)
+            int botSpellGames = valid.Count(m =>
+            {
+                var sp = m.Focus.Spells.Select(s => s.Id).ToHashSet();
+                return !sp.Contains(4) && sp.Contains(6) && (sp.Contains(7) || sp.Contains(11));
+            });
+            if (botSpellGames * 10 >= valid.Count * 6 && !hasRank)
+            {
+                score += 35;
+                reasons.Add("脚本常见召唤师技能");
+            }
+
+            if (avgDmgShare > 0 && avgDmgShare < 6.8 && avgKp < 22.0)
+            {
+                score += 35;
+                reasons.Add("极低伤害/参团");
+            }
+
+            double avgDeaths = valid.Average(m => (double)m.Focus.Deaths);
+            if (avgDeaths >= 9.0 && avgKda < 0.75 && winRate <= 25.0)
+            {
+                score += 30;
+                reasons.Add("脚本送头/异常战绩");
+            }
+
+            bool allClassic = valid.All(m => m.GameMap.Contains("峡谷"));
+            if (allClassic && avgVis <= 0.5 && !hasRank)
+            {
+                score += 20;
+                reasons.Add("零视野行为");
+            }
+
+            int botChampGames = valid.Count(m => BotPoolChampionIds.Contains(m.Focus.ChampionId));
+            if (botChampGames * 10 >= valid.Count * 8 && !hasRank && summonerLevel is > 0 and < 35)
+            {
+                score += 25;
+                reasons.Add("低级刷局常用英雄");
+            }
+        }
+        if (summonerLevel is > 0 and < 30 && !hasRank && valid.Count > 0 && avgKp < 30.0)
+        {
+            score += 20;
+            if (!reasons.Contains("低级刷局常用英雄")) reasons.Add($"Lv.{summonerLevel}未定级");
+        }
+
+        score = Math.Clamp(score, 0, 100);
+        if (score >= 55)
+            return (score, reasons.Count > 0 ? $"疑似人机/脚本 ({reasons[0]})" : $"疑似人机 ({score}%)");
+        if (score >= 35)
+            return (score, reasons.Count > 0 ? $"异常待核 ({reasons[0]})" : "战绩偏少");
+        return (score, "");
+    }
+
     /// <summary>
-    /// Detects pre-made teammates/enemies that shared 2+ recent games with each other, and relative ELO outliers.
+    /// Detects pre-made teammates/enemies that shared 2+ recent games with each other, relative ELO outliers,
+    /// and comprehensive match outcome probability across ELO/MMR, selected champion mode winrate, proficiency, and bot risk.
     /// </summary>
     public static ScoutSessionSnapshot FinalizeSnapshot(
         string phase,
@@ -337,7 +462,8 @@ public static class MatchEloAdvisor
         string serverNameZh,
         bool isDemo,
         List<ScoutPlayerSummary> blue,
-        List<ScoutPlayerSummary> red)
+        List<ScoutPlayerSummary> red,
+        string gameModeKey = "ranked")
     {
         TagPremadesAndOutliers(blue);
         TagPremadesAndOutliers(red);
@@ -345,30 +471,90 @@ public static class MatchEloAdvisor
         double blueAvg = blue.Count > 0 ? Math.Round(blue.Average(p => p.EloScore), 0) : 0;
         double redAvg = red.Count > 0 ? Math.Round(red.Average(p => p.EloScore), 0) : 0;
         double diff = blueAvg - redAvg;
+
+        var (blueProb, redProb, predDetail) = ComputeMatchWinProbability(blue, red, gameModeKey, queueNameZh);
+
         string summary = blue.Count == 0 && red.Count == 0
             ? "等待接入对局成员数据"
             : blue.Count == 0 || red.Count == 0
-                ? "客户端已就绪 · 进入选人或对局后自动评估双方十人 ELO"
-                : diff >= 80
-                    ? $"我方综合 ELO 领先 +{diff:F0} 分（上风对局）"
-                    : diff <= -80
-                        ? $"敌方综合 ELO 领先 +{Math.Abs(diff):F0} 分（需重点防范高分段位点）"
-                        : "双方平均 ELO 势均力敌";
+                ? "客户端已就绪 · 进入选人或对局后综合评估十人胜率与隐分"
+                : blueProb >= 55.0
+                    ? $"我方综合胜率 {blueProb:F1}%（优势 +{diff:F0} ELO）"
+                    : redProb >= 55.0
+                        ? $"敌方综合胜率 {redProb:F1}%（落后 {Math.Abs(diff):F0} ELO，重点防范高隐分）"
+                        : $"双方五五开 · 我方 {blueProb:F1}% / 敌方 {redProb:F1}%";
 
         return new ScoutSessionSnapshot
         {
             Phase = phase,
             PhaseZh = phaseZh,
             QueueNameZh = queueNameZh,
+            GameModeKey = gameModeKey,
             ServerNameZh = serverNameZh,
             IsDemo = isDemo,
             BlueAverageElo = blueAvg,
             RedAverageElo = redAvg,
+            BlueWinProbability = blueProb,
+            RedWinProbability = redProb,
+            PredictionDetail = predDetail,
             EloDiffSummary = summary,
             BlueTeam = blue,
             RedTeam = red,
             UpdatedAt = DateTime.Now
         };
+    }
+
+    private static (double BlueProb, double RedProb, string Detail) ComputeMatchWinProbability(
+        List<ScoutPlayerSummary> blue,
+        List<ScoutPlayerSummary> red,
+        string modeKey,
+        string queueNameZh)
+    {
+        if (blue.Count == 0 || red.Count == 0)
+            return (50.0, 50.0, "");
+
+        var modeNorm = (modeKey ?? "ranked").ToLowerInvariant();
+        var (eloW, heroW, masteryW, formW) = modeNorm switch
+        {
+            "aram" or "mayhem" or "urf" => (0.72, 0.34, 0.08, 0.12),
+            "arena" => (0.78, 0.30, 0.09, 0.12),
+            _ => (1.00, 0.22, 0.10, 0.14)
+        };
+
+        double TeamEffectiveElo(List<ScoutPlayerSummary> team) =>
+            team.Average(p => p.EloScore - (p.IsBotSuspected ? 190.0 : 0.0));
+        double TeamHeroWr(List<ScoutPlayerSummary> team) =>
+            team.Average(p => p.AssignedChampionMetaWinRate > 1.0 ? p.AssignedChampionMetaWinRate : 50.0);
+        double TeamMasteryBonus(List<ScoutPlayerSummary> team) =>
+            team.Average(p =>
+            {
+                if (p.AssignedChampionId <= 0) return 0.0;
+                var top = p.TopChampions.FirstOrDefault(c => c.ChampionId == p.AssignedChampionId);
+                return top is { Play: >= 2 } ? (top.WinRate - 50.0) * Math.Min(1.0, top.Play / 5.0) : 0.0;
+            });
+
+        double bElo = TeamEffectiveElo(blue);
+        double rElo = TeamEffectiveElo(red);
+        double bHeroWr = TeamHeroWr(blue);
+        double rHeroWr = TeamHeroWr(red);
+        double bMastery = TeamMasteryBonus(blue);
+        double rMastery = TeamMasteryBonus(red);
+        double bForm = blue.Average(p => (p.RecentWinRate - 50.0) * 0.025 + (p.AvgAkariScore - 9.0) * 0.12);
+        double rForm = red.Average(p => (p.RecentWinRate - 50.0) * 0.025 + (p.AvgAkariScore - 9.0) * 0.12);
+
+        double logit = ((bElo - rElo) / 115.0) * eloW
+                       + (bHeroWr - rHeroWr) * heroW
+                       + (bMastery - rMastery) * masteryW
+                       + (bForm - rForm) * formW;
+
+        double blueProb = Math.Round(Math.Clamp(100.0 / (1.0 + Math.Exp(-logit)), 8.0, 92.0), 1);
+        double redProb = Math.Round(100.0 - blueProb, 1);
+
+        int bBots = blue.Count(p => p.IsBotSuspected);
+        int rBots = red.Count(p => p.IsBotSuspected);
+        string botTxt = bBots + rBots > 0 ? $" · 人机疑点 蓝{bBots}/红{rBots}" : "";
+        string detail = $"{queueNameZh}模型 · 隐分差 {(bElo - rElo):+0;-0;0} · 英雄均值 {bHeroWr:F1}% vs {rHeroWr:F1}%{botTxt}";
+        return (blueProb, redProb, detail);
     }
 
     private static void TagPremadesAndOutliers(List<ScoutPlayerSummary> team)
@@ -410,7 +596,7 @@ public static class MatchEloAdvisor
         var ver = string.IsNullOrWhiteSpace(patchVersion) ? "16.23.1" : patchVersion.Trim().TrimStart('v');
         if (ver.Count(c => c == '.') == 1) ver += ".1";
 
-        ScoutPlayerSummary MakePlayer(string name, string team, string tier, string div, int lp, string champKey, string champZh, string secKey, string secZh, double eloDelta, double wr, int streak, string? tag = null)
+        ScoutPlayerSummary MakePlayer(string name, string team, string tier, string div, int lp, string champKey, string champZh, string secKey, string secZh, double eloDelta, double wr, int streak, double heroMetaWr, string heroTier, string? tag = null)
         {
             var stats = new MetaSummonerRankEntry { QueueType = "单双排位", Tier = tier, Division = div, Lp = lp };
             int targetWins = Math.Clamp((int)Math.Round(8 * wr / 100.0), 1, 7);
@@ -463,7 +649,7 @@ public static class MatchEloAdvisor
             var p = EvaluatePlayer(
                 name, name, team,
                 1, champKey, champZh, $"/api/v1/tools/img?u={Uri.EscapeDataString($"https://ddragon.leagueoflegends.com/cdn/{ver}/img/champion/{champKey}.png")}",
-                [stats], matches);
+                [stats], matches, "", false, 180, heroMetaWr, heroTier, false);
             if (!string.IsNullOrWhiteSpace(tag))
                 p.Alerts.Insert(0, new ScoutAlertTag(tag, eloDelta > 0 ? "HighRisk" : "Tilt"));
             return p;
@@ -471,21 +657,21 @@ public static class MatchEloAdvisor
 
         var blue = new List<ScoutPlayerSummary>
         {
-            MakePlayer("艾欧剑圣#2048", "BLUE", "璀璨钻石", "II", 68, "Aatrox", "亚托克斯", "Jax", "贾克斯", 90, 60.0, 2),
-            MakePlayer("野区节奏王#8812", "BLUE", "流光翡翠", "I", 45, "Viego", "佛耶戈", "Graves", "格雷福斯", 55, 56.0, 1),
-            MakePlayer("九尾狐本命#1109", "BLUE", "璀璨钻石", "IV", 19, "Ahri", "阿狸", "Syndra", "辛德拉", 70, 58.0, 2),
-            MakePlayer("稳健下路#3390", "BLUE", "流光翡翠", "III", 22, "Kaisa", "卡莎", "Ezreal", "伊泽瑞尔", -160, 35.0, -4, "4连败心态波动"),
-            MakePlayer("峡谷锤石#5521", "BLUE", "流光翡翠", "II", 51, "Thresh", "锤石", "Nautilus", "诺提勒斯", 20, 51.0, 1)
+            MakePlayer("艾欧剑圣#2048", "BLUE", "璀璨钻石", "II", 68, "Aatrox", "亚托克斯", "Jax", "贾克斯", 90, 60.0, 2, 51.8, "T1"),
+            MakePlayer("野区节奏王#8812", "BLUE", "流光翡翠", "I", 45, "Viego", "佛耶戈", "Graves", "格雷福斯", 55, 56.0, 1, 50.9, "T2"),
+            MakePlayer("九尾狐本命#1109", "BLUE", "璀璨钻石", "IV", 19, "Ahri", "阿狸", "Syndra", "辛德拉", 70, 58.0, 2, 52.3, "T1"),
+            MakePlayer("稳健下路#3390", "BLUE", "流光翡翠", "III", 22, "Kaisa", "卡莎", "Ezreal", "伊泽瑞尔", -160, 35.0, -4, 49.4, "T3", "4连败心态波动"),
+            MakePlayer("峡谷锤石#5521", "BLUE", "流光翡翠", "II", 51, "Thresh", "锤石", "Nautilus", "诺提勒斯", 20, 51.0, 1, 51.1, "T2")
         };
         var red = new List<ScoutPlayerSummary>
         {
-            MakePlayer("孤影上路#9001", "RED", "流光翡翠", "I", 74, "Jax", "贾克斯", "Camille", "卡蜜尔", 30, 53.0, 1),
-            MakePlayer("盲僧绝活哥#001", "RED", "超凡大师", "I", 215, "LeeSin", "李青", "Nidalee", "奈德丽", 290, 74.0, 6, "6连胜超高 ELO 威胁"),
-            MakePlayer("中单塞拉斯#002", "RED", "璀璨钻石", "I", 89, "Sylas", "塞拉斯", "Akali", "阿卡丽", 240, 69.0, 5, "双排高威胁中野"),
-            MakePlayer("厄斐琉斯#6612", "RED", "流光翡翠", "IV", 14, "Aphelios", "厄斐琉斯", "Jinx", "金克丝", -120, 38.0, -3),
-            MakePlayer("泰坦辅助#7731", "RED", "流光翡翠", "III", 39, "Nautilus", "诺提勒斯", "Leona", "蕾欧娜", 15, 50.0, 1)
+            MakePlayer("孤影上路#9001", "RED", "流光翡翠", "I", 74, "Jax", "贾克斯", "Camille", "卡蜜尔", 30, 53.0, 1, 51.6, "T2"),
+            MakePlayer("盲僧绝活哥#001", "RED", "超凡大师", "I", 215, "LeeSin", "李青", "Nidalee", "奈德丽", 290, 74.0, 6, 52.1, "T1", "6连胜超高 ELO 威胁"),
+            MakePlayer("中单塞拉斯#002", "RED", "璀璨钻石", "I", 89, "Sylas", "塞拉斯", "Akali", "阿卡丽", 240, 69.0, 5, 51.9, "T1", "双排高威胁中野"),
+            MakePlayer("厄斐琉斯#6612", "RED", "流光翡翠", "IV", 14, "Aphelios", "厄斐琉斯", "Jinx", "金克丝", -120, 38.0, -3, 48.7, "T3"),
+            MakePlayer("泰坦辅助#7731", "RED", "流光翡翠", "III", 39, "Nautilus", "诺提勒斯", "Leona", "蕾欧娜", 15, 50.0, 1, 51.2, "T2")
         };
 
-        return FinalizeSnapshot("InProgress", "对局进行中（演示数据）", "单双排位 · 召唤师峡谷", "国服 · 艾欧尼亚", true, blue, red);
+        return FinalizeSnapshot("InProgress", "对局进行中（演示数据）", "单双排位 · 召唤师峡谷", "国服 · 艾欧尼亚", true, blue, red, "ranked");
     }
 }

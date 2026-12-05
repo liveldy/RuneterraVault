@@ -8,6 +8,7 @@
         Background="Transparent"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/Assets/RuneterraVault.ico"
         ShowInTaskbar="True">
 
     <Border CornerRadius="18"

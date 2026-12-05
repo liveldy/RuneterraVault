@@ -31,6 +31,7 @@ public sealed class S19AudioMixerEngine : IDisposable
     private volatile bool _hardwareActive;
     private volatile bool _disposed;
     private long _softStartTick = Environment.TickCount64;
+    private long _lastCallbackTick;
     private double _softBaseSeconds;
 
     public sealed record PcmStemData(string FilePath, short[] Samples, int TotalFrames, double LoopSeconds);
@@ -68,13 +69,21 @@ public sealed class S19AudioMixerEngine : IDisposable
         get
         {
             double loop = LoopSeconds;
-            if (_isPlaying && !_hardwareActive)
+            if (_isPlaying)
             {
-                double elapsed = (Environment.TickCount64 - Interlocked.Read(ref _softStartTick)) / 1000.0;
-                return (_softBaseSeconds + elapsed) % loop;
+                long now = Environment.TickCount64;
+                long lastCb = Interlocked.Read(ref _lastCallbackTick);
+                if (!_hardwareActive || lastCb == 0 || (now - lastCb) > 250)
+                {
+                    double elapsed = (now - Interlocked.Read(ref _softStartTick)) / 1000.0;
+                    return (_softBaseSeconds + Math.Max(0, elapsed)) % loop;
+                }
+                long cur = Interlocked.Read(ref _playSampleCursor);
+                double subDelta = Math.Clamp((now - lastCb) / 1000.0, 0.0, 0.08);
+                return ((cur / (double)SampleRate) + subDelta) % loop;
             }
-            long cur = Interlocked.Read(ref _playSampleCursor);
-            return (cur / (double)SampleRate) % loop;
+            long pausedCur = Interlocked.Read(ref _playSampleCursor);
+            return (pausedCur / (double)SampleRate) % loop;
         }
     }
 
@@ -193,11 +202,15 @@ public sealed class S19AudioMixerEngine : IDisposable
 
             try
             {
-                // Pre-decoded lock-free buffer keeps audio callback <0.02ms with zero UI contention
-                var dev = new WaveOut();
-                dev.Init(_masterProvider);
-                _outputDevice = dev;
-                _hardwareActive = true;
+                // Pre-decoded lock-free buffer keeps audio callback <0.02ms with zero UI contention.
+                // NAudio 3.3 WaveOut uses an event-driven WaitHandle thread so WPF pumps never stall callbacks.
+                if (WaveOut.DeviceCount > 0)
+                {
+                    var dev = new WaveOut { BufferMilliseconds = 80, NumberOfBuffers = 3 };
+                    dev.Init(_masterProvider);
+                    _outputDevice = dev;
+                    _hardwareActive = true;
+                }
             }
             catch
             {
@@ -216,6 +229,7 @@ public sealed class S19AudioMixerEngine : IDisposable
 
         _softBaseSeconds = CurrentPositionSeconds;
         Interlocked.Exchange(ref _softStartTick, Environment.TickCount64);
+        Interlocked.Exchange(ref _lastCallbackTick, 0);
         _isPlaying = true;
         if (_hardwareActive)
         {
@@ -278,6 +292,7 @@ public sealed class S19AudioMixerEngine : IDisposable
             if (!_owner._isPlaying || _owner._disposed)
                 return buffer.Length;
 
+            Interlocked.Exchange(ref _owner._lastCallbackTick, Environment.TickCount64);
             int frames = buffer.Length / Channels;
             long loopFrames = Math.Max(SampleRate, Volatile.Read(ref _owner._loopSamplesPerChannel));
             long startFrame = Interlocked.Read(ref _owner._playSampleCursor);
@@ -329,6 +344,8 @@ public sealed class S19AudioMixerEngine : IDisposable
             // Advance master clock modulo loop length + soft clip master output
             long nextFrame = (startFrame + frames) % loopFrames;
             Interlocked.Exchange(ref _owner._playSampleCursor, nextFrame);
+            _owner._softBaseSeconds = nextFrame / (double)SampleRate;
+            Interlocked.Exchange(ref _owner._softStartTick, Environment.TickCount64);
 
             float masterPeak = 0f;
             for (int i = 0; i < buffer.Length; i++)

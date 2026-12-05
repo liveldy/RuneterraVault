@@ -75,7 +75,7 @@ try {
     $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.0.exe'
     $manifest = [ordered]@{
         version        = '1.0.0'
-        notes          = '符文藏馆 RuneterraVault 1.0.0：全新裁切圆角应用图标；修复召唤师战绩英雄头像裁剪与右下角进度浮条布局；内置官方只读 LCU/SGP 国服战绩直连通道；影片模块重置为纯净空壳；新增「工具」模块（云顶之弈 S19 棱彩音乐盛典多轨实时调音器 + 官方安全只读对局 ELO 辅助分析）。'
+        notes          = '符文藏馆 RuneterraVault 1.0.0：统一并锐化应用/安装包图标；战绩查询默认国服、新增人机/脚本检测与全模式胜率预测；修复 S19 调音器音轨滚动同步；上线官方纯 CG 影片模块（每日自动同步中文名与常驻封面，最高画质点播及关闭 5 分钟后自动清理）。'
         windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.0.exe'
         windowsSha256  = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip'

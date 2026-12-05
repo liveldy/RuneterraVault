@@ -23,6 +23,7 @@ import (
 	"runeterravault/internal/esports"
 	"runeterravault/internal/hashes"
 	"runeterravault/internal/holos"
+	"runeterravault/internal/media"
 	"runeterravault/internal/meta"
 	"runeterravault/internal/storage"
 	"runeterravault/internal/tools"
@@ -46,6 +47,8 @@ type Config struct {
 	DataDragonURL string
 	OpggAPIBase   string
 	OpggMCPURL    string
+	DeepSeekKey   string
+	YtdlpPath     string
 }
 
 type Connection struct {
@@ -88,6 +91,7 @@ type Server struct {
 	Hashes       *hashes.Mirror
 	Esports      *esports.Service
 	Meta         *meta.Service
+	Media        *media.Service
 	Tools        *tools.Service
 	Handler      http.Handler
 	Restart      chan struct{}
@@ -141,6 +145,15 @@ func New(c Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	mediaSvc, err := media.New(media.Config{
+		CacheDir:    filepath.Join(c.DataDir, "media_cache"),
+		YtdlpPath:   c.YtdlpPath,
+		DeepSeekKey: c.DeepSeekKey,
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 	toolsSvc, err := tools.New(tools.Config{
 		CacheDir: filepath.Join(c.DataDir, "tools_cache"),
 	})
@@ -155,6 +168,7 @@ func New(c Config) (*Server, error) {
 		Hashes:    mirror,
 		Esports:   esportsSvc,
 		Meta:      metaSvc,
+		Media:     mediaSvc,
 		Tools:     toolsSvc,
 		Restart:   make(chan struct{}, 1),
 		StartedAt: time.Now(),
@@ -219,6 +233,15 @@ func New(c Config) (*Server, error) {
 	// Esports static assets & proxy
 	mux.HandleFunc("GET /api/v1/esports/file", s.Esports.ServeFileProxy)
 	mux.HandleFunc("GET /api/v1/esports/img", s.Esports.ServeImageProxy)
+
+	// Official LoL CG Theater (Daily catalog/cover cache + Highest-quality streaming & 5m reaper)
+	mux.HandleFunc("GET /api/v1/media/videos", s.handleMediaVideos)
+	mux.HandleFunc("GET /api/v1/media/cover/{id}", s.handleMediaCover)
+	mux.HandleFunc("POST /api/v1/media/videos/{id}/prepare", s.handleMediaPrepare)
+	mux.HandleFunc("GET /api/v1/media/videos/{id}/status", s.handleMediaStatus)
+	mux.HandleFunc("GET /api/v1/media/videos/{id}/stream", s.handleMediaStream)
+	mux.HandleFunc("POST /api/v1/media/videos/{id}/heartbeat", s.handleMediaHeartbeat)
+	mux.HandleFunc("POST /api/v1/media/videos/{id}/close", s.handleMediaClose)
 
 	// Vault Tools (TFT S19 Prismatic Tour Audio Mixer & Safe Match Scout Rules)
 	mux.HandleFunc("GET /api/v1/tools/list", s.handleToolsList)
@@ -310,6 +333,7 @@ func (s *Server) allowIP(ip, urlPath, method string) bool {
 			urlPath == "/api/v1/esports/img" ||
 			urlPath == "/api/v1/tools/img" ||
 			urlPath == "/api/v1/tools/mixer/stem" ||
+			strings.HasPrefix(urlPath, "/api/v1/media/") ||
 			strings.HasPrefix(urlPath, "/api/v1/releases/") ||
 			strings.HasPrefix(urlPath, "/portal") {
 			bucketPrefix = "img:"
@@ -391,10 +415,10 @@ func (s *Server) currentModules() []ModuleDescriptor {
 		{
 			ID:          "media",
 			Name:        "影片",
-			EnglishName: "LoL & TFT Media",
+			EnglishName: "LoL CG Theater",
 			Version:     AppVersion,
-			Status:      "placeholder",
-			Description: "影片中心架构重构预留中，敬请期待下一版本重构方案",
+			Status:      "active",
+			Description: "英雄联盟官方纯粹 CG 动画映像库：每日自动同步目录与封面，观看时云端按需拉取最高清片源并流式播放",
 		},
 		{
 			ID:          "tools",

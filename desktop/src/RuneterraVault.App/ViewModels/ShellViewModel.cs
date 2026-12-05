@@ -181,7 +181,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         var mediaTask = Task.Run(async () =>
         {
             try { await _mediaModule.PreloadAsync(_shellContext, pt); } catch { }
-            BumpProgress("影片预留模块已初始化...", 4, "media");
+            BumpProgress("官方 CG 影片库与封面预加载完成...", 4, "media");
         }, pt);
 
         var toolsTask = Task.Run(async () =>
@@ -245,6 +245,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         foreach (var m in Modules) m.IsSelected = ReferenceEquals(m, item);
 
         var module = item.Module;
+        if (ActiveModule is not null && !ReferenceEquals(ActiveModule, module) && ReferenceEquals(ActiveModule, _mediaModule))
+            _mediaModule.OnDeactivated();
+
         ActiveModule = module;
         if (!_viewCache.TryGetValue(module.Descriptor.Id, out var view))
         {

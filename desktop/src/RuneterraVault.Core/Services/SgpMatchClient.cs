@@ -204,13 +204,32 @@ public sealed class SgpMatchClient : IDisposable
 
     public async Task<JsonElement?> FetchSgpSummonerSummaryAsync(string puuid, SgpServerDescriptor srv, CancellationToken ct = default)
     {
+        var map = await FetchSgpSummonerSummariesAsync(new[] { puuid }, srv, ct).ConfigureAwait(false);
+        return map.TryGetValue(puuid, out var el) ? el : null;
+    }
+
+    public async Task<Dictionary<string, JsonElement>> FetchSgpSummonerSummariesAsync(
+        IEnumerable<string> puuids,
+        SgpServerDescriptor srv,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        var validIds = puuids.Where(p => !string.IsNullOrWhiteSpace(p) && !p.StartsWith("00000000")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (validIds.Count == 0) return result;
         var tok = await _lcu.GetEntitlementsAccessTokenAsync(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(tok)) return null;
+        if (string.IsNullOrWhiteSpace(tok)) return result;
         var url = $"{srv.CommonBaseUrl}/summoner-ledge/v1/regions/{Uri.EscapeDataString(srv.SubId)}/summoners/puuids";
-        var arr = await PostSgpJsonAsync(url, tok, new[] { puuid }, ct).ConfigureAwait(false);
-        if (arr is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() > 0)
-            return list[0];
-        return null;
+        var arr = await PostSgpJsonAsync(url, tok, validIds, ct).ConfigureAwait(false);
+        if (arr is { ValueKind: JsonValueKind.Array } list)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                var pid = Str(item, "puuid");
+                if (!string.IsNullOrWhiteSpace(pid))
+                    result[pid] = item.Clone();
+            }
+        }
+        return result;
     }
 
     public async Task<List<MetaSummonerMatchEntry>> FetchMatchEntriesAsync(

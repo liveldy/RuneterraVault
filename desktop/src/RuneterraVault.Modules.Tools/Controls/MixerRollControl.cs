@@ -184,7 +184,7 @@ public sealed class MixerRollControl : FrameworkElement
         double loop = Math.Max(8.0, LoopSeconds);
         double target = (_dragStartSec - (dx / PixelsPerBeat) * secPerBeat) % loop;
         if (target < 0) target += loop;
-        PositionSeconds = target;
+        SetCurrentValue(PositionSecondsProperty, target);
         SeekRequested?.Invoke(target);
         InvalidateVisual();
     }
@@ -201,7 +201,7 @@ public sealed class MixerRollControl : FrameworkElement
             double loop = Math.Max(8.0, LoopSeconds);
             double target = (PositionSeconds + deltaBeats * secPerBeat) % loop;
             if (target < 0) target += loop;
-            PositionSeconds = target;
+            SetCurrentValue(PositionSecondsProperty, target);
             SeekRequested?.Invoke(target);
         }
         EndDrag();
@@ -221,7 +221,7 @@ public sealed class MixerRollControl : FrameworkElement
         double stepBeats = e.Delta > 0 ? -2.0 : 2.0;
         double target = (PositionSeconds + stepBeats * secPerBeat) % loop;
         if (target < 0) target += loop;
-        PositionSeconds = target;
+        SetCurrentValue(PositionSecondsProperty, target);
         SeekRequested?.Invoke(target);
         e.Handled = true;
     }

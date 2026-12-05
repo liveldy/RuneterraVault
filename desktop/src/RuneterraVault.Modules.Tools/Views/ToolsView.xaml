@@ -370,7 +370,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- ELO 对比概览条 -->
+            <!-- ELO 与对局胜率综合预测栏 -->
             <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="16,10" Margin="0,0,0,10">
                 <Grid>
@@ -380,16 +380,37 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="我方均 ELO" FontSize="12" Foreground="#38BDF8" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding BlueAverageEloText}" FontSize="20" FontWeight="Bold" Foreground="#38BDF8" />
+                        <TextBlock Text="我方均分" FontSize="11.5" Foreground="#38BDF8" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding BlueAverageEloText}" FontSize="19" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,10,0" />
+                        <Border Background="#1E38BDF8" BorderBrush="#4438BDF8" BorderThickness="1" CornerRadius="5" Padding="7,2"
+                                Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding BlueWinProbText, StringFormat={}胜率 {0}}" FontSize="12" FontWeight="Bold" Foreground="#38BDF8" />
+                        </Border>
                     </StackPanel>
 
-                    <TextBlock Grid.Column="1" Text="{Binding EloSummaryBanner}" FontSize="13.5" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,0" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0">
+                        <TextBlock Text="{Binding EloSummaryBanner}" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Grid Height="6" MaxWidth="420" Margin="0,5,0,3"
+                              Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding BlueProbWidth}" />
+                                <ColumnDefinition Width="{Binding RedProbWidth}" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="#38BDF8" CornerRadius="3,0,0,3" />
+                            <Border Grid.Column="1" Background="#FB7185" CornerRadius="0,3,3,0" />
+                        </Grid>
+                        <TextBlock Text="{Binding PredictionDetailText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   HorizontalAlignment="Center" Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding RedAverageEloText}" FontSize="20" FontWeight="Bold" Foreground="#FB7185" Margin="0,0,8,0" />
-                        <TextBlock Text="敌方均 ELO" FontSize="12" Foreground="#FB7185" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Border Background="#1EFB7185" BorderBrush="#44FB7185" BorderThickness="1" CornerRadius="5" Padding="7,2"
+                                Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding RedWinProbText, StringFormat={}胜率 {0}}" FontSize="12" FontWeight="Bold" Foreground="#FB7185" />
+                        </Border>
+                        <TextBlock Text="{Binding RedAverageEloText}" FontSize="19" FontWeight="Bold" Foreground="#FB7185" Margin="0,0,6,0" />
+                        <TextBlock Text="敌方均分" FontSize="11.5" Foreground="#FB7185" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
             </Border>

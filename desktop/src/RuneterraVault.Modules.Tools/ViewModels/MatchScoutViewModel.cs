@@ -21,6 +21,7 @@ public sealed partial class ScoutAlertChipVm : ObservableObject
 
     public Brush BackgroundBrush => Model.Severity switch
     {
+        "Bot" => new SolidColorBrush(Color.FromArgb(55, 244, 63, 94)),
         "HighRisk" => new SolidColorBrush(Color.FromArgb(45, 244, 63, 94)),
         "Carry" => new SolidColorBrush(Color.FromArgb(40, 16, 185, 129)),
         "Tilt" => new SolidColorBrush(Color.FromArgb(42, 249, 115, 22)),
@@ -30,6 +31,7 @@ public sealed partial class ScoutAlertChipVm : ObservableObject
 
     public Brush ForegroundBrush => Model.Severity switch
     {
+        "Bot" => new SolidColorBrush(Color.FromRgb(253, 164, 175)),
         "HighRisk" => new SolidColorBrush(Color.FromRgb(251, 113, 133)),
         "Carry" => new SolidColorBrush(Color.FromRgb(52, 211, 153)),
         "Tilt" => new SolidColorBrush(Color.FromRgb(251, 146, 60)),
@@ -60,7 +62,13 @@ public sealed partial class ScoutPlayerCardVm : ObservableObject
 
     public string RiotId => Model.RiotId;
     public string RankLabel => Model.RankLabel;
-    public string ChampName => string.IsNullOrWhiteSpace(Model.AssignedChampionName) ? "待锁定" : Model.AssignedChampionName;
+    public string ChampName => string.IsNullOrWhiteSpace(Model.AssignedChampionName)
+        ? "待锁定"
+        : Model.AssignedChampionMetaWinRate > 1.0 && !string.IsNullOrWhiteSpace(Model.AssignedChampionTier)
+            ? $"{Model.AssignedChampionName} ({Model.AssignedChampionTier} · {Model.AssignedChampionMetaWinRate:F1}%)"
+            : Model.AssignedChampionMetaWinRate > 1.0
+                ? $"{Model.AssignedChampionName} ({Model.AssignedChampionMetaWinRate:F1}%)"
+                : Model.AssignedChampionName;
     public string EloText => $"{Model.EloScore:F0}";
     public string EloGrade => Model.EloGrade;
     public string MmrSubText => string.IsNullOrWhiteSpace(Model.MmrTierHint) ? $"{Model.EloGrade} 级" : $"{Model.EloGrade} · {Model.MmrTierHint}";
@@ -104,6 +112,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     private readonly SgpMatchClient _sgp;
     private readonly DispatcherTimer _pollTimer;
     private readonly SemaphoreSlim _scanLock = new(1, 1);
+    private readonly Dictionary<string, Dictionary<int, (double WinRate, string Tier)>> _modeMetaCache = new(StringComparer.OrdinalIgnoreCase);
 
     private List<MetaChampionCatalogEntry> _championCatalog = new();
     private string _patch = "16.23.1";
@@ -137,6 +146,12 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _eloSummaryBanner = "点击「立即检测本地对局」扫描正在运行中的 LCU/SGP 对局；无对局时也可点击「加载演示对局」预览全量 ELO 与车队分析能力。";
     [ObservableProperty] private string _blueAverageEloText = "--";
     [ObservableProperty] private string _redAverageEloText = "--";
+    [ObservableProperty] private string _blueWinProbText = "";
+    [ObservableProperty] private string _redWinProbText = "";
+    [ObservableProperty] private GridLength _blueProbWidth = new(50, GridUnitType.Star);
+    [ObservableProperty] private GridLength _redProbWidth = new(50, GridUnitType.Star);
+    [ObservableProperty] private bool _hasWinProbability;
+    [ObservableProperty] private string _predictionDetailText = "";
     [ObservableProperty] private bool _hasActiveBoard;
     [ObservableProperty] private string _safetyNotice = "安全合规声明：仅读取官方只读本地端口（LCU REST / SGP / LiveClient 2999），无内存读写与自动化宏操作。";
 
@@ -243,28 +258,42 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 .GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            var roster = new List<(string Puuid, string RiotId, string Team, int ChampId)>();
+            var roster = new List<(string Puuid, string RiotId, string Team, int ChampId, bool IsBot)>();
             string phase = "None";
             string queueName = $"国服 · {srv.NameZh}";
+            string gameModeKey = "ranked";
+            bool enforceIdentityBotCheck = false;
 
             // Tier 1: Full LCU when accessible
             if (_lcu.IsLcuConnected)
             {
                 phase = (await _lcu.GetGameflowPhaseAsync(ct).ConfigureAwait(false)) ?? "None";
+                var session = phase is "InProgress" or "WaitingForStats" or "GameStart" or "ChampSelect"
+                    ? await _lcu.GetGameflowSessionAsync(ct).ConfigureAwait(false)
+                    : null;
+                if (session is { ValueKind: JsonValueKind.Object } sessQ &&
+                    sessQ.TryGetProperty("gameData", out var qGd) &&
+                    qGd.TryGetProperty("queue", out var qObj))
+                {
+                    if (qObj.TryGetProperty("description", out var qDesc) && !string.IsNullOrWhiteSpace(qDesc.GetString()))
+                        queueName = qDesc.GetString()!;
+                    if (qObj.TryGetProperty("id", out var qidEl) && qidEl.TryGetInt32(out var qid))
+                        gameModeKey = MapQueueToModeKey(qid, qObj.TryGetProperty("gameMode", out var gm) ? gm.GetString() : null);
+                }
+
                 if (phase is "InProgress" or "WaitingForStats" or "GameStart")
                 {
-                    var session = await _lcu.GetGameflowSessionAsync(ct).ConfigureAwait(false);
+                    enforceIdentityBotCheck = true;
                     if (session is { ValueKind: JsonValueKind.Object } sessObj &&
                         sessObj.TryGetProperty("gameData", out var gd))
                     {
-                        if (gd.TryGetProperty("queue", out var qEl) && qEl.TryGetProperty("description", out var qd))
-                            queueName = qd.GetString() ?? queueName;
                         CollectSessionTeam(gd, "teamOne", "BLUE", roster);
                         CollectSessionTeam(gd, "teamTwo", "RED", roster);
                     }
                 }
                 else if (phase == "ChampSelect")
                 {
+                    enforceIdentityBotCheck = true;
                     var cs = await _lcu.GetChampSelectSessionAsync(ct).ConfigureAwait(false);
                     if (cs is { ValueKind: JsonValueKind.Object } csObj)
                     {
@@ -284,7 +313,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                             var puuid = m.TryGetProperty("puuid", out var p) ? p.GetString() ?? "" : "";
                             var name = m.TryGetProperty("summonerName", out var s) ? s.GetString() ?? "" : "";
                             if (!string.IsNullOrWhiteSpace(puuid))
-                                roster.Add((puuid, name, "BLUE", 0));
+                                roster.Add((puuid, name, "BLUE", 0, false));
                         }
                     }
                 }
@@ -300,13 +329,29 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     playersArr.GetArrayLength() > 0)
                 {
                     phase = "InProgress";
-                    queueName = "对局进行中 (LiveClient 2999)";
+                    enforceIdentityBotCheck = true;
+                    queueName = "对局进行中";
+                    if (lgObj.TryGetProperty("gameData", out var gdLive) &&
+                        gdLive.TryGetProperty("gameMode", out var gmLive))
+                    {
+                        var gmStr = gmLive.GetString();
+                        gameModeKey = MapQueueToModeKey(0, gmStr);
+                        queueName = gmStr switch
+                        {
+                            "ARAM" => "极地大乱斗",
+                            "KIWI" => "海克斯大乱斗",
+                            "CHERRY" => "斗魂竞技场",
+                            "URF" => "无限火力",
+                            _ => "召唤师峡谷"
+                        };
+                    }
                     foreach (var pl in playersArr.EnumerateArray())
                     {
                         var gn = pl.TryGetProperty("riotIdGameName", out var g) ? g.GetString() ?? "" : "";
                         var tl = pl.TryGetProperty("riotIdTagLine", out var t) ? t.GetString() ?? "" : "";
                         var rid = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : (pl.TryGetProperty("summonerName", out var sn) ? sn.GetString() ?? "" : "");
                         var team = pl.TryGetProperty("team", out var tm) && string.Equals(tm.GetString(), "CHAOS", StringComparison.OrdinalIgnoreCase) ? "RED" : "BLUE";
+                        bool isBot = pl.TryGetProperty("isBot", out var botEl) && botEl.ValueKind == JsonValueKind.True;
                         var rawChamp = pl.TryGetProperty("rawChampionName", out var rc) ? rc.GetString() ?? "" : "";
                         var key = rawChamp.StartsWith("game_character_displayname_", StringComparison.OrdinalIgnoreCase)
                             ? rawChamp["game_character_displayname_".Length..]
@@ -314,10 +359,10 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                         int cid = !string.IsNullOrWhiteSpace(key) && champByKey.TryGetValue(key, out var ci) ? ci.ChampionId : 0;
 
                         string puuid = "";
-                        if (_lcu.IsRiotClientConnected && !string.IsNullOrWhiteSpace(gn) && !string.IsNullOrWhiteSpace(tl))
+                        if (!isBot && _lcu.IsRiotClientConnected && !string.IsNullOrWhiteSpace(gn) && !string.IsNullOrWhiteSpace(tl))
                             puuid = await _lcu.LookupPuuidByRiotIdViaRiotClientAsync(gn, tl, ct).ConfigureAwait(false) ?? "";
 
-                        roster.Add((puuid, rid, team, cid));
+                        roster.Add((puuid, rid, team, cid, isBot));
                     }
                 }
             }
@@ -365,7 +410,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 if (me is not null)
                 {
                     var rid = !string.IsNullOrWhiteSpace(me.TagLine) ? $"{me.GameName}#{me.TagLine}" : me.GameName;
-                    roster.Add((me.Puuid, rid, "BLUE", 0));
+                    roster.Add((me.Puuid, rid, "BLUE", 0, false));
                 }
             }
 
@@ -380,9 +425,16 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     var dn = meObj.TryGetProperty("displayName", out var dnel) ? dnel.GetString() ?? "" : "";
                     var rid = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : dn;
                     if (!string.IsNullOrWhiteSpace(p))
-                        roster.Add((p, rid, "BLUE", 0));
+                        roster.Add((p, rid, "BLUE", 0, false));
                 }
             }
+
+            // Batch-fetch SGP summoner metadata (level + profileIconId) & mode tier winrates in parallel!
+            var summaryMapTask = _sgp.FetchSgpSummonerSummariesAsync(roster.Select(r => r.Puuid), srv, ct);
+            var modeHeroStatsTask = GetModeHeroMetaAsync(gameModeKey, ct);
+            await Task.WhenAll(summaryMapTask, modeHeroStatsTask).ConfigureAwait(false);
+            var summaryMap = summaryMapTask.Result;
+            var modeHeroStats = modeHeroStatsTask.Result;
 
             using var gate = new SemaphoreSlim(4, 4);
             var tasks = roster.Select(async slot =>
@@ -404,26 +456,26 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     }
                     if (string.IsNullOrWhiteSpace(rid)) rid = "召唤师";
 
-                    var ranksTask = !string.IsNullOrWhiteSpace(slot.Puuid)
+                    bool skipSgp = slot.IsBot || string.IsNullOrWhiteSpace(slot.Puuid) || slot.Puuid.StartsWith("00000000");
+                    var ranksTask = !skipSgp
                         ? _sgp.FetchRanksAsync(slot.Puuid, srv, ct)
                         : Task.FromResult(new List<MetaSummonerRankEntry>());
-                    var matchesTask = !string.IsNullOrWhiteSpace(slot.Puuid)
+                    var matchesTask = !skipSgp
                         ? _sgp.FetchMatchEntriesAsync(slot.Puuid, srv, _championCatalog, _patch, 12, ct)
                         : Task.FromResult(new List<MetaSummonerMatchEntry>());
-                    Task<JsonElement?> summaryTask = slot.ChampId <= 0 && !string.IsNullOrWhiteSpace(slot.Puuid)
-                        ? _sgp.FetchSgpSummonerSummaryAsync(slot.Puuid, srv, ct)
-                        : Task.FromResult<JsonElement?>(null);
 
-                    await Task.WhenAll(ranksTask, matchesTask, summaryTask).ConfigureAwait(false);
+                    await Task.WhenAll(ranksTask, matchesTask).ConfigureAwait(false);
                     var ranks = ranksTask.Result;
                     var matches = matchesTask.Result;
 
+                    int sumLevel = 0;
                     string fallbackAvatar = "";
-                    if (summaryTask.Result is { ValueKind: JsonValueKind.Object } sumJson &&
-                        sumJson.TryGetProperty("profileIconId", out var pidEl) &&
-                        pidEl.TryGetInt32(out var pid) && pid > 0)
+                    if (!string.IsNullOrWhiteSpace(slot.Puuid) && summaryMap.TryGetValue(slot.Puuid, out var sumJson))
                     {
-                        fallbackAvatar = $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/profileicon/{pid}.png";
+                        if (sumJson.TryGetProperty("level", out var lvlEl) && lvlEl.TryGetInt32(out var lv)) sumLevel = lv;
+                        if (sumLevel <= 0 && sumJson.TryGetProperty("summonerLevel", out var slEl) && slEl.TryGetInt32(out var sl)) sumLevel = sl;
+                        if (sumJson.TryGetProperty("profileIconId", out var pidEl) && pidEl.TryGetInt32(out var pid) && pid > 0)
+                            fallbackAvatar = $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/profileicon/{pid}.png";
                     }
 
                     champById.TryGetValue(slot.ChampId, out var cInfo);
@@ -432,9 +484,12 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     var cIcon = !string.IsNullOrWhiteSpace(cKey)
                         ? $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/champion/{cKey}.png"
                         : "";
+                    modeHeroStats.TryGetValue(slot.ChampId, out var heroMeta);
 
                     return MatchEloAdvisor.EvaluatePlayer(
-                        slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon, ranks, matches, fallbackAvatar);
+                        slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon,
+                        ranks, matches, fallbackAvatar,
+                        slot.IsBot, sumLevel, heroMeta.WinRate, heroMeta.Tier, enforceIdentityBotCheck);
                 }
                 finally
                 {
@@ -445,7 +500,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             var players = await Task.WhenAll(tasks).ConfigureAwait(false);
             var blue = players.Where(p => p.TeamKey == "BLUE").ToList();
             var red = players.Where(p => p.TeamKey == "RED").ToList();
-            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase, needElev), queueName, $"国服 · {srv.NameZh}", false, blue, red);
+            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase, needElev), queueName, $"国服 · {srv.NameZh}", false, blue, red, gameModeKey);
             await ApplySnapshotAsync(snap).ConfigureAwait(false);
         }
         finally
@@ -467,6 +522,12 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             EloSummaryBanner = snap.EloDiffSummary;
             BlueAverageEloText = snap.BlueAverageElo > 0 ? $"{snap.BlueAverageElo:F0}" : "--";
             RedAverageEloText = snap.RedAverageElo > 0 ? $"{snap.RedAverageElo:F0}" : "--";
+            HasWinProbability = blueVms.Count > 0 && redVms.Count > 0;
+            BlueWinProbText = HasWinProbability ? $"{snap.BlueWinProbability:F1}%" : "";
+            RedWinProbText = HasWinProbability ? $"{snap.RedWinProbability:F1}%" : "";
+            BlueProbWidth = new GridLength(Math.Max(5, snap.BlueWinProbability), GridUnitType.Star);
+            RedProbWidth = new GridLength(Math.Max(5, snap.RedWinProbability), GridUnitType.Star);
+            PredictionDetailText = snap.PredictionDetail;
 
             BluePlayers.Clear();
             foreach (var p in blueVms) BluePlayers.Add(p);
@@ -480,7 +541,44 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         await Task.WhenAll(blueVms.Concat(redVms).Select(p => p.LoadIconAsync(_imgCache))).ConfigureAwait(false);
     }
 
-    private static void CollectSessionTeam(JsonElement gd, string prop, string teamKey, List<(string, string, string, int)> target)
+    private async Task<Dictionary<int, (double WinRate, string Tier)>> GetModeHeroMetaAsync(string modeKey, CancellationToken ct)
+    {
+        if (_modeMetaCache.TryGetValue(modeKey, out var cached)) return cached;
+        var map = new Dictionary<int, (double WinRate, string Tier)>();
+        try
+        {
+            var resp = await _shell.ApiClient.GetMetaTierListAsync("global", modeKey, "emerald_plus", "all", false, ct).ConfigureAwait(false);
+            if (resp?.Items is not null)
+            {
+                foreach (var item in resp.Items)
+                {
+                    if (!map.ContainsKey(item.ChampionId))
+                        map[item.ChampionId] = (item.WinRate, item.TierLabel);
+                }
+                if (map.Count > 0) _modeMetaCache[modeKey] = map;
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    private static string MapQueueToModeKey(int queueId, string? gameMode)
+    {
+        if (queueId == 2400) return "mayhem";
+        if (queueId == 450) return "aram";
+        if (queueId == 1700 || queueId == 1710) return "arena";
+        if (queueId == 900 || queueId == 1900) return "urf";
+        return (gameMode ?? "").ToUpperInvariant() switch
+        {
+            "ARAM" => "aram",
+            "KIWI" => "mayhem",
+            "CHERRY" => "arena",
+            "URF" or "ARURF" => "urf",
+            _ => "ranked"
+        };
+    }
+
+    private static void CollectSessionTeam(JsonElement gd, string prop, string teamKey, List<(string, string, string, int, bool)> target)
     {
         if (!gd.TryGetProperty(prop, out var arr) || arr.ValueKind != JsonValueKind.Array) return;
         foreach (var el in arr.EnumerateArray())
@@ -488,20 +586,24 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             var p = el.TryGetProperty("puuid", out var pe) ? pe.GetString() ?? "" : "";
             var n = el.TryGetProperty("summonerName", out var se) ? se.GetString() ?? "" : "";
             var cid = el.TryGetProperty("championId", out var ce) && ce.TryGetInt32(out var ci) ? ci : 0;
-            if (!string.IsNullOrWhiteSpace(p) || !string.IsNullOrWhiteSpace(n))
-                target.Add((p, n, teamKey, cid));
+            bool isBot = (el.TryGetProperty("botPlayer", out var bp) && bp.ValueKind == JsonValueKind.True) ||
+                         string.IsNullOrWhiteSpace(p) || p.StartsWith("00000000");
+            if (!string.IsNullOrWhiteSpace(p) || !string.IsNullOrWhiteSpace(n) || isBot)
+                target.Add((p, n, teamKey, cid, isBot));
         }
     }
 
-    private static void CollectChampSelectTeam(JsonElement cs, string prop, string teamKey, List<(string, string, string, int)> target)
+    private static void CollectChampSelectTeam(JsonElement cs, string prop, string teamKey, List<(string, string, string, int, bool)> target)
     {
         if (!cs.TryGetProperty(prop, out var arr) || arr.ValueKind != JsonValueKind.Array) return;
         foreach (var el in arr.EnumerateArray())
         {
             var p = el.TryGetProperty("puuid", out var pe) ? pe.GetString() ?? "" : "";
             var cid = el.TryGetProperty("championId", out var ce) && ce.TryGetInt32(out var ci) ? ci : 0;
-            if (!string.IsNullOrWhiteSpace(p))
-                target.Add((p, "", teamKey, cid));
+            bool isBot = (el.TryGetProperty("isBot", out var ib) && ib.ValueKind == JsonValueKind.True) ||
+                         (el.TryGetProperty("playerType", out var pt) && string.Equals(pt.GetString(), "BOT", StringComparison.OrdinalIgnoreCase)) ||
+                         string.IsNullOrWhiteSpace(p) || p.StartsWith("00000000");
+            target.Add((p, "", teamKey, cid, isBot));
         }
     }
 

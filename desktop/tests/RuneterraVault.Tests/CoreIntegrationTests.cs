@@ -631,6 +631,17 @@ public class CoreIntegrationTests
         Assert.False(string.IsNullOrWhiteSpace(prof.MmrTierHint));
         Assert.True(prof.AvgKp > 0);
         Assert.True(prof.AvgDmgShare > 0);
+
+        // Verify Bot/Script detection & Match Win Probability prediction
+        var botPlayer = MatchEloAdvisor.EvaluatePlayer("", "召唤师", "RED", 22, "Ashe", "艾希", "", [], [], "", isOfficialBotFlag: false, summonerLevel: 12, enforceIdentityBotCheck: true);
+        Assert.True(botPlayer.IsBotSuspected);
+        Assert.True(botPlayer.BotConfidence >= 55);
+        Assert.Contains(botPlayer.Alerts, a => a.Severity == "Bot");
+
+        Assert.InRange(demo.BlueWinProbability, 8.0, 92.0);
+        Assert.Equal(100.0, Math.Round(demo.BlueWinProbability + demo.RedWinProbability, 1));
+        Assert.True(demo.RedWinProbability > demo.BlueWinProbability);
+        Assert.False(string.IsNullOrWhiteSpace(demo.PredictionDetail));
     }
 
     [Fact]
@@ -644,9 +655,13 @@ public class CoreIntegrationTests
 
         using var engine = new RuneterraVault.Modules.Tools.Services.S19AudioMixerEngine();
         engine.EnsureInitialized();
-        engine.Play();
         engine.Seek(12.5);
-        Assert.InRange(engine.CurrentPositionSeconds, 12.0, 82.0);
+        engine.Play();
+        double pStart = engine.CurrentPositionSeconds;
+        System.Threading.Thread.Sleep(350);
+        double pEnd = engine.CurrentPositionSeconds;
+        Assert.InRange(pStart, 12.0, 82.0);
+        Assert.True(pEnd > pStart + 0.10, $"Expected timeline to scroll during playback: start={pStart:F3}, end={pEnd:F3}");
         engine.Pause();
     }
 

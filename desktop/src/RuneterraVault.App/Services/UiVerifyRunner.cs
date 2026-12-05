@@ -9,6 +9,7 @@ using RuneterraVault.App.Views;
 using RuneterraVault.Modules.Esports.ViewModels;
 using RuneterraVault.Modules.Lol.Controls;
 using RuneterraVault.Modules.Lol.ViewModels;
+using RuneterraVault.Modules.Media.ViewModels;
 using RuneterraVault.Modules.Meta.ViewModels;
 using RuneterraVault.Modules.Tools.ViewModels;
 
@@ -126,6 +127,9 @@ public static class UiVerifyRunner
                         // Summoner Lookup (Hide on bush#KR1) + Live CN SGP Client Lookup ("me")
                         Trace("Before Summoner lookup");
                         metaVm.SelectedSubTab = 3;
+                        var krOptFirst = metaVm.SummonerRegionOptions.FirstOrDefault(r => r.Key == "kr");
+                        if (krOptFirst is not null) metaVm.SelectedSummonerRegion = krOptFirst;
+                        metaVm.SummonerSearchInput = "Hide on bush#KR1";
                         await Task.WhenAny(metaVm.SearchSummonerCommand.ExecuteAsync(null), Task.Delay(12000));
                         for (int i = 0; i < 20 && metaVm.IsSummonerLoading; i++)
                             await Task.Delay(300);
@@ -316,13 +320,20 @@ public static class UiVerifyRunner
                     }
                 }
 
-                // Verify 影片 (Media) empty shell + sidebar icon (Dark)
-                Trace("Start Media empty shell");
+                // Verify 影片 (Media) CG gallery + server covers (Dark)
+                Trace("Start Media CG gallery");
                 if (mediaNav is not null)
                 {
                     if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
                     shell.ActivateModuleCommand.Execute(mediaNav);
                     await Task.Delay(350);
+                    if (shell.ActiveView is FrameworkElement mediaFe && mediaFe.DataContext is MediaViewModel mediaVm)
+                    {
+                        await mediaVm.EnsureInitializedAsync();
+                        for (int w = 0; w < 15 && (mediaVm.IsLoading || mediaVm.FilteredVideos.Count == 0); w++)
+                            await Task.Delay(300);
+                        await Task.Delay(1200);
+                    }
                     CaptureWindow(win, Path.Combine(outDir, "18_media_empty_dark.png"));
                 }
 
@@ -349,7 +360,13 @@ public static class UiVerifyRunner
                         await Task.Delay(500);
                         toolsVm.Mixer.ResetMixCommand.Execute(null);
                         toolsVm.Mixer.SeekSeconds(14.5);
-                        await Task.Delay(600);
+                        toolsVm.Mixer.TogglePlayCommand.Execute(null);
+                        var posBefore = toolsVm.Mixer.PositionSeconds;
+                        await Task.Delay(750);
+                        var posAfter = toolsVm.Mixer.PositionSeconds;
+                        Trace($"Mixer position check: playing={toolsVm.Mixer.IsPlaying}, before={posBefore:F3}, after={posAfter:F3}");
+                        if (!toolsVm.Mixer.IsPlaying || posAfter <= posBefore + 0.15)
+                            throw new InvalidOperationException($"Mixer playback cursor stalled (playing={toolsVm.Mixer.IsPlaying}, {posBefore:F3} -> {posAfter:F3})");
                         CaptureWindow(win, Path.Combine(outDir, "19b_tools_mixer_dark.png"));
 
                         if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);

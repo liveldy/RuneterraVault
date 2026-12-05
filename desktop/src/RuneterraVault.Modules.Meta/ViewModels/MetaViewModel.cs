@@ -237,13 +237,10 @@ public sealed partial class MetaViewModel : ObservableObject
     partial void OnSelectedSummonerRegionChanged(MetaSelectOption? value)
     {
         OnPropertyChanged(nameof(IsCnSummonerRegion));
-        if (IsCnSummonerRegion && string.Equals(SummonerSearchInput, "Hide on bush#KR1", StringComparison.OrdinalIgnoreCase))
-        {
+        if (IsCnSummonerRegion && (string.IsNullOrWhiteSpace(SummonerSearchInput) || string.Equals(SummonerSearchInput, "Hide on bush#KR1", StringComparison.OrdinalIgnoreCase)))
             SummonerSearchInput = "me";
-            SummonerBanner = "已切换国服 SGP/LCU 直连通道：输入「me」查询当前登录客户端账号，或输入完整 ID#标签 查询任意同跨区召唤师。";
-        }
     }
-    [ObservableProperty] private string _summonerSearchInput = "Hide on bush#KR1";
+    [ObservableProperty] private string _summonerSearchInput = "me";
     [ObservableProperty] private MetaSummonerProfileResponse? _activeSummoner;
     [ObservableProperty] private BitmapSource? _summonerAvatar;
     [ObservableProperty] private string _summonerBanner = "";
@@ -324,7 +321,9 @@ public sealed partial class MetaViewModel : ObservableObject
                     PopulateFacetCollection(PositionOptions, boot.Positions);
 
                     SelectedRegion = RegionOptions.FirstOrDefault(r => r.Key == "kr") ?? RegionOptions.FirstOrDefault();
-                    SelectedSummonerRegion = SummonerRegionOptions.FirstOrDefault(r => r.Key == "kr") ?? SummonerRegionOptions.FirstOrDefault();
+                    SelectedSummonerRegion = SummonerRegionOptions.FirstOrDefault(r => r.Key == "cn")
+                                             ?? SummonerRegionOptions.FirstOrDefault(r => r.Key == "kr")
+                                             ?? SummonerRegionOptions.FirstOrDefault();
                     SelectedMode = ModeOptions.FirstOrDefault(m => m.Key == "ranked") ?? ModeOptions.FirstOrDefault();
                     SelectedTierFilter = TierOptions.FirstOrDefault(t => t.Key == "emerald_plus") ?? TierOptions.FirstOrDefault();
                     SelectedPosition = PositionOptions.FirstOrDefault(p => p.Key == "all") ?? PositionOptions.FirstOrDefault();

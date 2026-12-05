@@ -42,6 +42,7 @@ Section "RuneterraVault 主程序（必选）" SecCore
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RuneterraVault" "Publisher" "符文藏馆 RuneterraVault"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RuneterraVault" "DisplayIcon" "$INSTDIR\RuneterraVault.exe,0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RuneterraVault" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "创建桌面快捷方式" SecDesktop
@@ -70,4 +71,5 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\RuneterraVault"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RuneterraVault"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
