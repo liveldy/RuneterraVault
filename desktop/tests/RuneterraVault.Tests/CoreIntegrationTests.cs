@@ -586,37 +586,44 @@ public class CoreIntegrationTests
         registry.Register(new StubModule("lol-extractor", "资源"));
         registry.Register(new StubModule("esports", "赛事"));
         registry.Register(new StubModule("media", "影片"));
+        registry.Register(new StubModule("tools", "工具"));
 
-        Assert.Equal(new[] { "数据", "资源", "赛事", "影片" }, registry.Modules.Select(m => m.Descriptor.DisplayName).ToArray());
+        Assert.Equal(new[] { "数据", "资源", "赛事", "影片", "工具" }, registry.Modules.Select(m => m.Descriptor.DisplayName).ToArray());
     }
 
     [Fact]
-    public void CustomMediaSources_And_NewDtos_Persist_And_RoundTrip_Safely()
+    public void MatchEloAdvisor_And_SgpServerMapping_Work_Correctly()
     {
-        var rootDir = Path.Combine(Path.GetTempPath(), $"rv-media-settings-{Guid.NewGuid():N}");
+        var hn1 = SgpMatchClient.ResolveServer("HN1");
+        var bgp2 = SgpMatchClient.ResolveServer("TENCENT_BGP2");
+        Assert.Equal("艾欧尼亚", hn1.NameZh);
+        Assert.Equal("峡谷之巅", bgp2.NameZh);
+
+        double akariCarry = MatchEloAdvisor.ComputeAkariGameScore(12, 2, 10, true, 0.34, 0.25, 0.15, 8.6, 0.27, 0.78, 1.6);
+        double akariWeak = MatchEloAdvisor.ComputeAkariGameScore(1, 9, 2, false, 0.10, 0.18, 0.02, 4.1, 0.14, 0.25, 0.4);
+        Assert.InRange(akariCarry, 8.0, 17.0);
+        Assert.InRange(akariWeak, 0.0, 4.0);
+        Assert.True(akariCarry > akariWeak);
+
+        var demo = MatchEloAdvisor.BuildDemoScoutingSession();
+        Assert.Equal(5, demo.BlueTeam.Count);
+        Assert.Equal(5, demo.RedTeam.Count);
+        Assert.Contains(demo.RedTeam, p => p.Alerts.Any(a => a.Severity is "HighRisk" or "Premade"));
+    }
+
+    [Fact]
+    public void NavigationRequests_And_Settings_Persist_Safely()
+    {
+        var rootDir = Path.Combine(Path.GetTempPath(), $"rv-nav-settings-{Guid.NewGuid():N}");
         Directory.CreateDirectory(rootDir);
         try
         {
             var store = new AppSettingsStore(rootDir);
-            store.Current.CustomMediaSources.Add(new CustomMediaSourceConfig
-            {
-                Id = "custom-1",
-                Name = "T1 官方油管",
-                Platform = "youtube",
-                Game = "lol",
-                FeedUrl = "https://www.youtube.com/@SKTT1"
-            });
             store.Save();
 
-            var reloaded = new AppSettingsStore(rootDir);
-            Assert.Single(reloaded.Current.CustomMediaSources);
-            Assert.Equal("T1 官方油管", reloaded.Current.CustomMediaSources[0].Name);
-
             var navMeta = new MetaNavigationRequest(SummonerRiotId: "Hide on bush#KR1", Region: "kr", GameMode: "lol", SubTabIndex: 3, ProPlayerQuery: "Faker");
-            var navMedia = new MediaNavigationRequest(VideoUrl: "https://www.bilibili.com/video/BV1GJ411x7h7");
             Assert.Equal("Faker", navMeta.ProPlayerQuery);
             Assert.Equal(3, navMeta.SubTabIndex);
-            Assert.Contains("BV1GJ411x7h7", navMedia.VideoUrl);
         }
         finally
         {

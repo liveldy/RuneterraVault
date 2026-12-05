@@ -10,6 +10,7 @@ using RuneterraVault.Modules.Esports.ViewModels;
 using RuneterraVault.Modules.Lol.Controls;
 using RuneterraVault.Modules.Lol.ViewModels;
 using RuneterraVault.Modules.Meta.ViewModels;
+using RuneterraVault.Modules.Tools.ViewModels;
 
 namespace RuneterraVault.App.Services;
 
@@ -34,6 +35,7 @@ public static class UiVerifyRunner
             var lolNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "lol-extractor", StringComparison.OrdinalIgnoreCase));
             var esportsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "esports", StringComparison.OrdinalIgnoreCase));
             var mediaNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "media", StringComparison.OrdinalIgnoreCase));
+            var toolsNav = shell.Modules.FirstOrDefault(m => string.Equals(m.Descriptor.Id, "tools", StringComparison.OrdinalIgnoreCase));
             var lolModule = lolNav?.Module;
 
             // Preserve user's initial theme so automated visual verification is non-destructive
@@ -299,23 +301,46 @@ public static class UiVerifyRunner
                     }
                 }
 
-                // Verify new 影片 (Media) module (Dark + Light)
+                // Verify 影片 (Media) empty shell + sidebar icon (Dark)
+                Trace("Start Media empty shell");
                 if (mediaNav is not null)
                 {
                     if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
                     shell.ActivateModuleCommand.Execute(mediaNav);
+                    await Task.Delay(350);
+                    CaptureWindow(win, Path.Combine(outDir, "18_media_empty_dark.png"));
+                }
+
+                // Verify 工具 (Tools) module: Hub + S19 Mixer (Dark/Light) + Match Scout Demo
+                Trace("Start Tools verification");
+                if (toolsNav is not null)
+                {
+                    if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                    shell.ActivateModuleCommand.Execute(toolsNav);
                     await Task.Delay(400);
-                    if (shell.ActiveView is FrameworkElement medFe && medFe.DataContext is Modules.Media.ViewModels.MediaViewModel medVm)
+                    if (shell.ActiveView is FrameworkElement toolsFe && toolsFe.DataContext is ToolsViewModel toolsVm)
                     {
-                        await medVm.EnsureInitializedAsync();
-                        for (int w = 0; w < 20 && medVm.IsBusy; w++)
-                            await Task.Delay(350);
+                        await toolsVm.EnsureInitializedAsync();
+                        toolsVm.ActiveToolIndex = 0;
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "19_tools_hub_dark.png"));
+
+                        toolsVm.ActiveToolIndex = 1;
+                        await toolsVm.Mixer.EnsureInitializedAsync();
+                        toolsVm.Mixer.SeekSeconds(14.5);
                         await Task.Delay(700);
-                        CaptureWindow(win, Path.Combine(outDir, "18_media_hub_dark.png"));
+                        CaptureWindow(win, Path.Combine(outDir, "19b_tools_mixer_dark.png"));
+
                         if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
-                        await Task.Delay(400);
-                        CaptureWindow(win, Path.Combine(outDir, "18b_media_hub_light.png"));
+                        await Task.Delay(450);
+                        CaptureWindow(win, Path.Combine(outDir, "19c_tools_mixer_light.png"));
                         if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
+                        await Task.Delay(350);
+
+                        toolsVm.ActiveToolIndex = 2;
+                        await toolsVm.Scout.LoadDemoMatchCommand.ExecuteAsync(null);
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "20_tools_scout_dark.png"));
                     }
                 }
 

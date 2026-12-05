@@ -12,11 +12,14 @@ public sealed partial class MetaViewModel : ObservableObject
 {
     private readonly VaultShellContext _shell;
     private readonly MetaImageCache _imgCache;
+    private readonly LeagueClientLcuService _lcu;
+    private readonly SgpMatchClient _sgp;
     private CancellationTokenSource? _tierCts;
     private CancellationTokenSource? _champCts;
     private CancellationTokenSource? _summonerCts;
     private bool _initialized;
     private bool _tftLoaded;
+    private string _rawPatch = "15.22.1";
     private List<MetaTierListEntry> _rawTierItems = new();
     private List<MetaMayhemAugmentVm> _allMayhemAugments = new();
     private List<MetaTftDeckVm> _allTftDecks = new();
@@ -28,6 +31,11 @@ public sealed partial class MetaViewModel : ObservableObject
     {
         _shell = shell;
         _imgCache = new MetaImageCache(shell.ApiClient);
+        _lcu = new LeagueClientLcuService(shell.Settings);
+        _sgp = new SgpMatchClient(_lcu);
+        foreach (var srv in SgpMatchClient.Servers.Where(s => s.IsTencent))
+            CnSgpServerOptions.Add(new MetaSelectOption { Key = srv.SgpServerId, Label = $"国服 · {srv.NameZh}" });
+        SelectedCnSgpServer = CnSgpServerOptions.FirstOrDefault();
     }
 
     // Game switcher: 0 = 英雄联盟 (LoL), 1 = 云顶之弈 (TFT)
@@ -219,9 +227,22 @@ public sealed partial class MetaViewModel : ObservableObject
 
     // Summoner Lookup (Tab 3)
     public ObservableCollection<MetaProAccountPreset> ProAccountOptions { get; } = new();
+    public ObservableCollection<MetaSelectOption> CnSgpServerOptions { get; } = new();
+    [ObservableProperty] private MetaSelectOption? _selectedCnSgpServer;
     [ObservableProperty] private MetaProAccountPreset? _selectedProAccount;
     private bool _suppressProAutoSearch;
     [ObservableProperty] private MetaSelectOption? _selectedSummonerRegion;
+    public bool IsCnSummonerRegion => string.Equals(SelectedSummonerRegion?.Key, "cn", StringComparison.OrdinalIgnoreCase);
+
+    partial void OnSelectedSummonerRegionChanged(MetaSelectOption? value)
+    {
+        OnPropertyChanged(nameof(IsCnSummonerRegion));
+        if (IsCnSummonerRegion && string.Equals(SummonerSearchInput, "Hide on bush#KR1", StringComparison.OrdinalIgnoreCase))
+        {
+            SummonerSearchInput = "me";
+            SummonerBanner = "已切换国服 SGP/LCU 直连通道：输入「me」查询当前登录客户端账号，或输入完整 ID#标签 查询任意同跨区召唤师。";
+        }
+    }
     [ObservableProperty] private string _summonerSearchInput = "Hide on bush#KR1";
     [ObservableProperty] private MetaSummonerProfileResponse? _activeSummoner;
     [ObservableProperty] private BitmapSource? _summonerAvatar;
@@ -286,8 +307,7 @@ public sealed partial class MetaViewModel : ObservableObject
                 {
                     PopulateFacetCollection(RegionOptions, boot.Regions);
                     PopulateFacetCollection(SummonerRegionOptions, boot.Regions.Where(r =>
-                        !string.Equals(r.Key, "global", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(r.Key, "cn", StringComparison.OrdinalIgnoreCase)));
+                        !string.Equals(r.Key, "global", StringComparison.OrdinalIgnoreCase)));
                     PopulateFacetCollection(ModeOptions, boot.Modes);
                     PopulateFacetCollection(TierOptions, boot.Tiers);
                     PopulateFacetCollection(PositionOptions, boot.Positions);
@@ -298,6 +318,7 @@ public sealed partial class MetaViewModel : ObservableObject
                     SelectedTierFilter = TierOptions.FirstOrDefault(t => t.Key == "emerald_plus") ?? TierOptions.FirstOrDefault();
                     SelectedPosition = PositionOptions.FirstOrDefault(p => p.Key == "all") ?? PositionOptions.FirstOrDefault();
 
+                    _rawPatch = string.IsNullOrWhiteSpace(boot.Patch) ? _rawPatch : boot.Patch;
                     PatchBadge = $"Patch {boot.Patch}";
 
                     _allChampionPickers = boot.Champions
@@ -538,12 +559,27 @@ public sealed partial class MetaViewModel : ObservableObject
         IsSummonerLoading = true;
         try
         {
-            var prof = await _shell.ApiClient.GetMetaSummonerProfileAsync(reg, rid, ct);
-            if (ct.IsCancellationRequested) return;
-            if (prof is null)
+            MetaSummonerProfileResponse? prof;
+            if (string.Equals(reg, "cn", StringComparison.OrdinalIgnoreCase))
             {
-                await RunOnUiAsync(() => SummonerBanner = _shell.ApiClient.LastMetaError ?? "未能查询到该召唤师，请检查大区与 Riot ID 格式（如 Hide on bush#KR1）。");
-                return;
+                var cat = _allChampionPickers.Select(x => x.Model).ToList();
+                prof = await _sgp.QuerySummonerProfileAsync(rid, SelectedCnSgpServer?.Key, cat, _rawPatch, ct);
+                if (ct.IsCancellationRequested) return;
+                if (prof is null)
+                {
+                    await RunOnUiAsync(() => SummonerBanner = _sgp.LastError ?? "国服客户端查询未命中，请确认英雄联盟客户端已运行。");
+                    return;
+                }
+            }
+            else
+            {
+                prof = await _shell.ApiClient.GetMetaSummonerProfileAsync(reg, rid, ct);
+                if (ct.IsCancellationRequested) return;
+                if (prof is null)
+                {
+                    await RunOnUiAsync(() => SummonerBanner = _shell.ApiClient.LastMetaError ?? "未能查询到该召唤师，请检查大区与 Riot ID 格式（如 Hide on bush#KR1）。");
+                    return;
+                }
             }
 
             var ranks = (prof.Ranks ?? []).Select(r => new MetaSummonerRankVm(r)).ToList();
@@ -601,8 +637,10 @@ public sealed partial class MetaViewModel : ObservableObject
         match.IsDetailLoading = true;
         try
         {
-            var detail = await _shell.ApiClient.GetMetaMatchDetailAsync(
-                ActiveSummoner.Region, match.GameId, match.Model.CreatedAt, ActiveSummoner.RiotId);
+            var detail = match.Model.Participants.Count > 0
+                ? match.Model
+                : await _shell.ApiClient.GetMetaMatchDetailAsync(
+                    ActiveSummoner.Region, match.GameId, match.Model.CreatedAt, ActiveSummoner.RiotId);
             if (detail is not null && detail.Participants.Count > 0)
             {
                 var blue = new List<MetaMatchParticipantVm>();

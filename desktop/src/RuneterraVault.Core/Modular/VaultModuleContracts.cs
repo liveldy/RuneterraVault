@@ -44,11 +44,6 @@ public sealed record MetaNavigationRequest(
 
 public sealed record LolNavigationRequest(string ChampionAlias);
 
-public sealed record MediaNavigationRequest(
-    string? SearchQuery = null,
-    string? Platform = null,
-    string? VideoUrl = null);
-
 public sealed class VaultShellContext
 {
     public required Services.AppSettingsStore Settings { get; init; }

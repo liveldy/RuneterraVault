@@ -24,17 +24,6 @@ public sealed class AppSettings
     public string HolosDisplayName { get; set; } = "";
     public string HolosAvatarUrl { get; set; } = "";
     public string HolosEmail { get; set; } = "";
-    public List<CustomMediaSourceConfig> CustomMediaSources { get; set; } = new();
-}
-
-public sealed class CustomMediaSourceConfig
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Platform { get; set; } = "custom"; // youtube | bilibili | custom
-    public string Game { get; set; } = "all";        // lol | tft | all
-    public string FeedUrl { get; set; } = "";
-    public string Keyword { get; set; } = "";
 }
 
 public sealed class AppSettingsStore

@@ -11,6 +11,7 @@ using RuneterraVault.Modules.Esports;
 using RuneterraVault.Modules.Lol;
 using RuneterraVault.Modules.Media;
 using RuneterraVault.Modules.Meta;
+using RuneterraVault.Modules.Tools;
 
 namespace RuneterraVault.App.ViewModels;
 
@@ -34,6 +35,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly LolVaultModule _lolModule;
     private readonly EsportsVaultModule _esportsModule;
     private readonly MediaVaultModule _mediaModule;
+    private readonly ToolsVaultModule _toolsModule;
     private bool _versionCheckedInPreload;
 
     public ShellViewModel()
@@ -68,15 +70,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         };
         _shellContext = context;
 
-        // Register modules in order: 数据 -> 资源 -> 赛事 -> 影片
+        // Register modules in order: 数据 -> 资源 -> 赛事 -> 影片 -> 工具
         _metaModule = new MetaVaultModule();
         _lolModule = new LolVaultModule();
         _esportsModule = new EsportsVaultModule();
         _mediaModule = new MediaVaultModule();
+        _toolsModule = new ToolsVaultModule();
         _registry.Register(_metaModule);
         _registry.Register(_lolModule);
         _registry.Register(_esportsModule);
         _registry.Register(_mediaModule);
+        _registry.Register(_toolsModule);
         foreach (var m in _registry.Modules)
             Modules.Add(new ModuleNavItem(m));
     }
@@ -177,12 +181,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         var mediaTask = Task.Run(async () =>
         {
             try { await _mediaModule.PreloadAsync(_shellContext, pt); } catch { }
-            BumpProgress("官方影片频道源已就绪...", 8, "media");
+            BumpProgress("影片预留模块已初始化...", 4, "media");
+        }, pt);
+
+        var toolsTask = Task.Run(async () =>
+        {
+            try { await _toolsModule.PreloadAsync(_shellContext, pt); } catch { }
+            BumpProgress("S19 调音器与安全对局辅助模块预加载完成...", 8, "tools");
         }, pt);
 
         try
         {
-            await Task.WhenAll(lolTask, metaTask, esportsTask, mediaTask);
+            await Task.WhenAll(lolTask, metaTask, esportsTask, mediaTask, toolsTask);
         }
         catch { }
 
@@ -251,6 +261,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _settings.Current.Theme = name;
         _settings.Save();
         ThemeService.Apply(name);
+        _toolsModule.RefreshTheme();
     }
 
     [RelayCommand]

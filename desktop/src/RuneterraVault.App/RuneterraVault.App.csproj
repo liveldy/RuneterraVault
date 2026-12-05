@@ -23,6 +23,7 @@
     <ProjectReference Include="..\RuneterraVault.Modules.Esports\RuneterraVault.Modules.Esports.csproj" />
     <ProjectReference Include="..\RuneterraVault.Modules.Media\RuneterraVault.Modules.Media.csproj" />
     <ProjectReference Include="..\RuneterraVault.Modules.Meta\RuneterraVault.Modules.Meta.csproj" />
+    <ProjectReference Include="..\RuneterraVault.Modules.Tools\RuneterraVault.Modules.Tools.csproj" />
   </ItemGroup>
 
   <ItemGroup>

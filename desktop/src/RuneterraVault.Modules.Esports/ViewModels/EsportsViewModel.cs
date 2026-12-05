@@ -328,10 +328,14 @@ public sealed partial class EsportsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(queryOrUrl)) return;
         var s = queryOrUrl.Trim();
-        if (s.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            _shell.NavigateToModule?.Invoke("media", new MediaNavigationRequest(VideoUrl: s));
-        else
-            _shell.NavigateToModule?.Invoke("media", new MediaNavigationRequest(SearchQuery: s));
+        var url = s.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? s
+            : "https://search.bilibili.com/all?keyword=" + Uri.EscapeDataString(s);
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     [RelayCommand]

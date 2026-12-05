@@ -33,6 +33,12 @@ public partial class App : Application
             }
         }
         verifyDir ??= Environment.GetEnvironmentVariable("RUNETERRAVAULT_VERIFY_UI");
+        void LogBoot(string m)
+        {
+            if (string.IsNullOrWhiteSpace(verifyDir)) return;
+            try { Directory.CreateDirectory(verifyDir); File.AppendAllText(Path.Combine(verifyDir, "boot_trace.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {m}\n"); } catch { }
+        }
+        LogBoot("OnStartup begin");
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -41,7 +47,14 @@ public partial class App : Application
                 args.Handled = true;
                 return;
             }
-            MessageBox.Show($"符文藏馆遇到未处理异常:\n{args.Exception.Message}", "符文藏馆", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!string.IsNullOrWhiteSpace(verifyDir))
+            {
+                try { Directory.CreateDirectory(verifyDir); File.AppendAllText(Path.Combine(verifyDir, "verify_error.log"), args.Exception + "\n"); } catch { }
+            }
+            else
+            {
+                MessageBox.Show($"符文藏馆遇到未处理异常:\n{args.Exception.Message}", "符文藏馆", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
             args.Handled = true;
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
@@ -60,11 +73,14 @@ public partial class App : Application
         {
             splash = new SplashWindow();
             splash.Show();
+            LogBoot("Splash shown, calling PreloadAllAsync");
 
             await _shellVm.PreloadAllAsync((status, pct, _) =>
             {
+                LogBoot($"Preload {pct:P0}: {status}");
                 splash.UpdateProgress(status, pct);
             }, CancellationToken.None);
+            LogBoot("PreloadAllAsync finished");
 
             // Allow the 100% progress animation and visual transition to complete cleanly (~1s as requested)
             await Task.Delay(1050);
@@ -82,7 +98,14 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"启动初始化失败:\n{ex.Message}", "符文藏馆", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!string.IsNullOrWhiteSpace(verifyDir))
+            {
+                try { Directory.CreateDirectory(verifyDir); File.AppendAllText(Path.Combine(verifyDir, "verify_error.log"), ex + "\n"); } catch { }
+            }
+            else
+            {
+                MessageBox.Show($"启动初始化失败:\n{ex.Message}", "符文藏馆", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
             _shellVm?.Dispose();
             Shutdown(1);
         }

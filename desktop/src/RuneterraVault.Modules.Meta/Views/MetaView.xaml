@@ -1468,8 +1468,13 @@
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                                     <ComboBox Width="170" Height="34" ItemsSource="{Binding SummonerRegionOptions}"
                                               SelectedItem="{Binding SelectedSummonerRegion}" DisplayMemberPath="Label" Margin="0,0,8,0" />
-                                    <TextBox Width="260" Height="34" Style="{DynamicResource VaultInputBox}"
+                                    <ComboBox Width="150" Height="34" ItemsSource="{Binding CnSgpServerOptions}"
+                                              SelectedItem="{Binding SelectedCnSgpServer}" DisplayMemberPath="Label" Margin="0,0,8,0"
+                                              Visibility="{Binding IsCnSummonerRegion, Converter={StaticResource BoolToVis}}"
+                                              ToolTip="选择国服微信/QQ节点或峡谷之巅 SGP 节点" />
+                                    <TextBox Width="250" Height="34" Style="{DynamicResource VaultInputBox}"
                                              Text="{Binding SummonerSearchInput, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="外服输入 Name#Tag；国服输入 me 一键查当前登录号或输入 ID#数字"
                                              Margin="0,0,8,0" />
                                     <Button Content="查询实时战绩" Style="{DynamicResource VaultPrimaryButton}" Height="34" Padding="16,0"
                                             Command="{Binding SearchSummonerCommand}" />
@@ -1586,10 +1591,10 @@
 
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                             <Border Width="4" Height="38" CornerRadius="2" Background="{Binding ResultBrush}" Margin="0,0,10,0" />
-                                                            <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
+                                                            <Button Style="{StaticResource CleanActionBtn}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,10,0" Cursor="Hand"
                                                                     Command="{Binding DataContext.OpenChampionByKeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding ChampionKey}" ToolTip="查看该英雄出装与梯度数据">
-                                                                <Border Width="40" Height="40" CornerRadius="7" ClipToBounds="True" Margin="0,0,10,0">
+                                                                <Border Width="40" Height="40" CornerRadius="7" ClipToBounds="True">
                                                                     <Image Source="{Binding HeroIcon}" Stretch="UniformToFill" />
                                                                 </Border>
                                                             </Button>

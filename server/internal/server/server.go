@@ -23,9 +23,9 @@ import (
 	"runeterravault/internal/esports"
 	"runeterravault/internal/hashes"
 	"runeterravault/internal/holos"
-	"runeterravault/internal/media"
 	"runeterravault/internal/meta"
 	"runeterravault/internal/storage"
+	"runeterravault/internal/tools"
 )
 
 const AppVersion = "1.0.0"
@@ -88,7 +88,7 @@ type Server struct {
 	Hashes       *hashes.Mirror
 	Esports      *esports.Service
 	Meta         *meta.Service
-	Media        *media.Service
+	Tools        *tools.Service
 	Handler      http.Handler
 	Restart      chan struct{}
 	StartedAt    time.Time
@@ -141,8 +141,8 @@ func New(c Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
-	mediaSvc, err := media.New(media.Config{
-		CacheDir: filepath.Join(c.DataDir, "media_cache"),
+	toolsSvc, err := tools.New(tools.Config{
+		CacheDir: filepath.Join(c.DataDir, "tools_cache"),
 	})
 	if err != nil {
 		_ = st.Close()
@@ -155,7 +155,7 @@ func New(c Config) (*Server, error) {
 		Hashes:    mirror,
 		Esports:   esportsSvc,
 		Meta:      metaSvc,
-		Media:     mediaSvc,
+		Tools:     toolsSvc,
 		Restart:   make(chan struct{}, 1),
 		StartedAt: time.Now(),
 		limits:    map[string]*rateLimit{},
@@ -216,12 +216,16 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/esports/tft/overview", s.handleEsportsTftOverview)
 	mux.HandleFunc("GET /api/v1/esports/tft/tournament", s.handleEsportsTftTournament)
 
-	// Media Channels & Multi-Platform Resolver (YouTube, Bilibili, Custom)
-	mux.HandleFunc("GET /api/v1/media/sources", s.handleMediaSources)
-	mux.HandleFunc("GET /api/v1/media/feed", s.handleMediaFeed)
-	mux.HandleFunc("GET /api/v1/media/img", s.Media.ServeImageProxy)
+	// Esports static assets & proxy
 	mux.HandleFunc("GET /api/v1/esports/file", s.Esports.ServeFileProxy)
 	mux.HandleFunc("GET /api/v1/esports/img", s.Esports.ServeImageProxy)
+
+	// Vault Tools (TFT S19 Prismatic Tour Audio Mixer & Safe Match Scout Rules)
+	mux.HandleFunc("GET /api/v1/tools/list", s.handleToolsList)
+	mux.HandleFunc("GET /api/v1/tools/mixer/catalog", s.handleToolsMixerCatalog)
+	mux.HandleFunc("GET /api/v1/tools/mixer/stem", s.Tools.ServeStemAudio)
+	mux.HandleFunc("GET /api/v1/tools/img", s.Tools.ServeImageProxy)
+	mux.HandleFunc("GET /api/v1/tools/scouting/rules", s.handleToolsScoutingRules)
 
 	// Holos monitoring reverse actions
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosActions)
@@ -304,7 +308,8 @@ func (s *Server) allowIP(ip, urlPath, method string) bool {
 	if method == http.MethodGet || method == http.MethodHead {
 		if urlPath == "/api/v1/meta/img" ||
 			urlPath == "/api/v1/esports/img" ||
-			urlPath == "/api/v1/media/img" ||
+			urlPath == "/api/v1/tools/img" ||
+			urlPath == "/api/v1/tools/mixer/stem" ||
 			strings.HasPrefix(urlPath, "/api/v1/releases/") ||
 			strings.HasPrefix(urlPath, "/portal") {
 			bucketPrefix = "img:"
@@ -388,8 +393,16 @@ func (s *Server) currentModules() []ModuleDescriptor {
 			Name:        "影片",
 			EnglishName: "LoL & TFT Media",
 			Version:     AppVersion,
+			Status:      "placeholder",
+			Description: "影片中心架构重构预留中，敬请期待下一版本重构方案",
+		},
+		{
+			ID:          "tools",
+			Name:        "工具",
+			EnglishName: "Vault Tools",
+			Version:     AppVersion,
 			Status:      "active",
-			Description: "英雄联盟 / 云顶之弈官方频道聚合、自定义多平台影片源管理、内置 Chromium 抗风控解析与剧院播放引擎",
+			Description: "云顶之弈 S19 棱彩音乐盛典多轨调音器与官方只读 LCU/SGP 实时对局 ELO 辅助分析",
 		},
 	}
 }
