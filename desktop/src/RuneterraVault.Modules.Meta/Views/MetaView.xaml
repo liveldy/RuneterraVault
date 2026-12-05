@@ -1420,7 +1420,7 @@
 
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
-                                    <TextBlock Text="各英雄选择该海克斯强化胜率与契合度排行（点击英雄查看全套海克斯池与出装）"
+                                    <TextBlock Text="适配英雄胜率排行"
                                                FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,10" />
                                     <ItemsControl ItemsSource="{Binding Champions}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1483,11 +1483,10 @@
                                            VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="职业选手账号速查：" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock DockPanel.Dock="Left" Text="职业选手：" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 <ComboBox Width="380" Height="32" HorizontalAlignment="Left"
                                           ItemsSource="{Binding ProAccountOptions}" SelectedItem="{Binding SelectedProAccount}"
-                                          DisplayMemberPath="Label"
-                                          ToolTip="下拉选择世界各地职业选手验证账号，选中后自动查询其最新排位战绩" />
+                                          DisplayMemberPath="Label" />
                             </DockPanel>
                         </StackPanel>
 
@@ -1514,6 +1513,55 @@
                                                 <TextBlock Text="{Binding ActiveSummoner.RegionZh, StringFormat='{}{0}'}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
                                                 <TextBlock Text="{Binding ActiveSummoner.Level, StringFormat='召唤师等级 {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                                             </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 隐藏分 MMR 与近场综合战力 -->
+                                    <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,10"
+                                            Visibility="{Binding ActiveSummoner, Converter={StaticResource NotNullToVis}}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SummonerStreakText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                                <StackPanel>
+                                                    <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Text="隐藏分 MMR" />
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                                        <TextBlock Text="{Binding SummonerMmrScore}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
+                                                        <TextBlock Text="{Binding SummonerMmrMeta}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <UniformGrid Columns="2" Margin="0,0,0,4">
+                                                <StackPanel Margin="0,0,6,5">
+                                                    <TextBlock Text="近期胜率" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding SummonerWinRateText}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,5">
+                                                    <TextBlock Text="Akari 评分" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding SummonerOpAvgText}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,6,5">
+                                                    <TextBlock Text="综合 KDA" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding SummonerKdaSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,5">
+                                                    <TextBlock Text="参团率 / 伤害占比" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}">
+                                                        <Run Text="{Binding SummonerKpText, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding SummonerDmgShareText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,6,2">
+                                                    <TextBlock Text="分均补刀 (CS/m)" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding SummonerCsMinText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,0,2">
+                                                    <TextBlock Text="分均伤害 / 经济" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding SummonerDpmGpmText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </StackPanel>
+                                            </UniformGrid>
+                                            <TextBlock Text="{Binding SummonerVisionMvpText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </StackPanel>
                                     </Border>
 
@@ -1584,7 +1632,7 @@
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>
-                                                            <Button Content="10人详情" Style="{StaticResource CleanActionBtn}"
+                                                            <Button Content="详情" Style="{StaticResource CleanActionBtn}"
                                                                     Command="{Binding DataContext.ToggleMatchDetailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding}" />
                                                         </StackPanel>
@@ -1602,7 +1650,9 @@
                                                                 <StackPanel Orientation="Horizontal">
                                                                     <TextBlock Text="{Binding ResultBadge}" FontSize="12" FontWeight="Bold" Foreground="{Binding ResultBrush}" Margin="0,0,8,0" />
                                                                     <TextBlock Text="{Binding ChampionName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,8,0" />
-                                                                    <TextBlock Text="{Binding KdaLine}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                                                    <TextBlock Text="{Binding KdaLine}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
+                                                                    <TextBlock Text="{Binding HonorBadge}" FontSize="11" FontWeight="Bold" Foreground="#2DD4BF" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                                    <TextBlock Text="{Binding MultiKillBadge}" FontSize="11" FontWeight="Bold" Foreground="#FB7185" VerticalAlignment="Center" />
                                                                 </StackPanel>
                                                                 <TextBlock Text="{Binding ModeLabel}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
                                                                 <TextBlock Text="{Binding SubStatsLine}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />

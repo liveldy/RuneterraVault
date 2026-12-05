@@ -569,6 +569,16 @@ public sealed class MetaSummonerMatchParticipant
     [JsonPropertyName("cs")] public int Cs { get; set; }
     [JsonPropertyName("damage")] public int Damage { get; set; }
     [JsonPropertyName("gold")] public int Gold { get; set; }
+    [JsonPropertyName("damage_taken")] public int DamageTaken { get; set; }
+    [JsonPropertyName("vision_score")] public int VisionScore { get; set; }
+    [JsonPropertyName("kill_participation")] public double KillParticipation { get; set; }
+    [JsonPropertyName("damage_share")] public double DamageShare { get; set; }
+    [JsonPropertyName("cs_per_min")] public double CsPerMin { get; set; }
+    [JsonPropertyName("dpm")] public int DamagePerMin { get; set; }
+    [JsonPropertyName("gpm")] public int GoldPerMin { get; set; }
+    [JsonPropertyName("multi_kill_label")] public string MultiKillLabel { get; set; } = "";
+    [JsonPropertyName("is_mvp")] public bool IsMvp { get; set; }
+    [JsonPropertyName("is_svp")] public bool IsSvp { get; set; }
     [JsonPropertyName("op_score")] public double OpScore { get; set; }
     [JsonPropertyName("op_score_rank")] public int OpScoreRank { get; set; }
     [JsonPropertyName("result")] public string Result { get; set; } = "";
@@ -601,6 +611,22 @@ public sealed class MetaSummonerProfileResponse
     [JsonPropertyName("profile_icon_url")] public string ProfileIconUrl { get; set; } = "";
     [JsonPropertyName("pro_nickname")] public string ProNickname { get; set; } = "";
     [JsonPropertyName("pro_team")] public string ProTeam { get; set; } = "";
+    [JsonPropertyName("estimated_mmr")] public int EstimatedMmr { get; set; }
+    [JsonPropertyName("mmr_grade")] public string MmrGrade { get; set; } = "";
+    [JsonPropertyName("mmr_tier_hint")] public string MmrTierHint { get; set; } = "";
+    [JsonPropertyName("avg_op_score")] public double AvgOpScore { get; set; }
+    [JsonPropertyName("recent_win_rate")] public double RecentWinRate { get; set; }
+    [JsonPropertyName("avg_kda_ratio")] public double AvgKdaRatio { get; set; }
+    [JsonPropertyName("avg_kda_line")] public string AvgKdaLine { get; set; } = "";
+    [JsonPropertyName("avg_kp")] public double AvgKp { get; set; }
+    [JsonPropertyName("avg_dmg_share")] public double AvgDmgShare { get; set; }
+    [JsonPropertyName("avg_cs_per_min")] public double AvgCsPerMin { get; set; }
+    [JsonPropertyName("avg_dpm")] public int AvgDpm { get; set; }
+    [JsonPropertyName("avg_gpm")] public int AvgGpm { get; set; }
+    [JsonPropertyName("avg_vision")] public double AvgVision { get; set; }
+    [JsonPropertyName("mvp_count")] public int MvpCount { get; set; }
+    [JsonPropertyName("svp_count")] public int SvpCount { get; set; }
+    [JsonPropertyName("current_streak")] public int CurrentStreak { get; set; }
     [JsonPropertyName("ranks")] public List<MetaSummonerRankEntry> Ranks { get; set; } = new();
     [JsonPropertyName("top_champions")] public List<MetaSummonerChampionStat> TopChampions { get; set; } = new();
     [JsonPropertyName("recent_matches")] public List<MetaSummonerMatchEntry> RecentMatches { get; set; } = new();

@@ -568,6 +568,16 @@ type SummonerMatchParticipant struct {
 	CS              int             `json:"cs"`
 	Damage          int             `json:"damage"`
 	Gold            int             `json:"gold"`
+	DamageTaken     int             `json:"damage_taken,omitempty"`
+	VisionScore     int             `json:"vision_score,omitempty"`
+	KillParticipation float64       `json:"kill_participation,omitempty"`
+	DamageShare     float64         `json:"damage_share,omitempty"`
+	CsPerMin        float64         `json:"cs_per_min,omitempty"`
+	DamagePerMin    int             `json:"dpm,omitempty"`
+	GoldPerMin      int             `json:"gpm,omitempty"`
+	MultiKillLabel  string          `json:"multi_kill_label,omitempty"`
+	IsMvp           bool            `json:"is_mvp,omitempty"`
+	IsSvp           bool            `json:"is_svp,omitempty"`
 	OpScore         float64         `json:"op_score"`
 	OpScoreRank     int             `json:"op_score_rank"`
 	Result          string          `json:"result"`
@@ -600,6 +610,22 @@ type SummonerProfileResponse struct {
 	ProfileIconURL  string                 `json:"profile_icon_url"`
 	ProNickname     string                 `json:"pro_nickname,omitempty"`
 	ProTeam         string                 `json:"pro_team,omitempty"`
+	EstimatedMmr    int                    `json:"estimated_mmr,omitempty"`
+	MmrGrade        string                 `json:"mmr_grade,omitempty"`
+	MmrTierHint     string                 `json:"mmr_tier_hint,omitempty"`
+	AvgOpScore      float64                `json:"avg_op_score,omitempty"`
+	RecentWinRate   float64                `json:"recent_win_rate,omitempty"`
+	AvgKdaRatio     float64                `json:"avg_kda_ratio,omitempty"`
+	AvgKdaLine      string                 `json:"avg_kda_line,omitempty"`
+	AvgKp           float64                `json:"avg_kp,omitempty"`
+	AvgDmgShare     float64                `json:"avg_dmg_share,omitempty"`
+	AvgCsPerMin     float64                `json:"avg_cs_per_min,omitempty"`
+	AvgDpm          int                    `json:"avg_dpm,omitempty"`
+	AvgGpm          int                    `json:"avg_gpm,omitempty"`
+	AvgVision       float64                `json:"avg_vision,omitempty"`
+	MvpCount        int                    `json:"mvp_count,omitempty"`
+	SvpCount        int                    `json:"svp_count,omitempty"`
+	CurrentStreak   int                    `json:"current_streak,omitempty"`
 	Ranks           []SummonerRankEntry    `json:"ranks"`
 	TopChampions    []SummonerChampionStat `json:"top_champions"`
 	RecentMatches   []SummonerMatchEntry   `json:"recent_matches"`

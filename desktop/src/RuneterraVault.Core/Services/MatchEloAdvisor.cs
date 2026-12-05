@@ -17,9 +17,22 @@ public sealed class ScoutPlayerSummary
     public string FallbackAvatarUrl { get; init; } = "";
     public double EloScore { get; init; }
     public string EloGrade { get; init; } = "B";
+    public string MmrTierHint { get; init; } = "";
     public double RecentWinRate { get; init; }
+    public int RecentGames { get; init; }
+    public int RecentWins { get; init; }
+    public int RecentLosses { get; init; }
     public double AvgKda { get; init; }
+    public string AvgKdaLine { get; init; } = "";
     public double AvgAkariScore { get; init; }
+    public double AvgKp { get; init; }
+    public double AvgDamageShare { get; init; }
+    public double AvgCsPerMin { get; init; }
+    public int AvgDpm { get; init; }
+    public int AvgGpm { get; init; }
+    public double AvgVision { get; init; }
+    public int MvpCount { get; init; }
+    public int SvpCount { get; init; }
     public int CurrentStreak { get; init; } // Positive = win streak, Negative = loss streak
     public string PremadeGroupLabel { get; init; } = "";
     public List<ScoutAlertTag> Alerts { get; init; } = new();
@@ -170,9 +183,22 @@ public static class MatchEloAdvisor
             }
         }
 
-        // Dynamic ELO adjustments around ranked baseline (calibrated to avoid false-positive warnings)
         double formDelta = Math.Clamp((winRate - 50.0) * 3.8 + (avgAkari - 9.2) * 18.0 + streak * 16.0 + Math.Clamp(avgKda - 2.4, -1.5, 4.0) * 20.0, -240, 320);
         double finalElo = Math.Round(Math.Clamp(baseline + formDelta, 750, 3200), 0);
+
+        double avgKp = valid.Count > 0 ? Math.Round(valid.Average(m => m.Focus.KillParticipation), 1) : 0;
+        double avgDmgShare = valid.Count > 0 ? Math.Round(valid.Average(m => m.Focus.DamageShare), 1) : 0;
+        double avgCsMin = valid.Count > 0 ? Math.Round(valid.Average(m => m.Focus.CsPerMin), 1) : 0;
+        int avgDpm = valid.Count > 0 ? (int)Math.Round(valid.Average(m => (double)m.Focus.DamagePerMin)) : 0;
+        int avgGpm = valid.Count > 0 ? (int)Math.Round(valid.Average(m => (double)m.Focus.GoldPerMin)) : 0;
+        double avgVis = valid.Count > 0 ? Math.Round(valid.Average(m => (double)m.Focus.VisionScore), 1) : 0;
+        int mvpCnt = valid.Count(m => m.Focus.IsMvp || (string.Equals(m.Result, "WIN", StringComparison.OrdinalIgnoreCase) && m.Focus.OpScoreRank == 1));
+        int svpCnt = valid.Count(m => m.Focus.IsSvp || (string.Equals(m.Result, "LOSE", StringComparison.OrdinalIgnoreCase) && m.Focus.OpScoreRank == 1));
+        int winCnt = valid.Count(m => string.Equals(m.Result, "WIN", StringComparison.OrdinalIgnoreCase));
+        int lossCnt = valid.Count - winCnt;
+        string avgKdaLine = valid.Count > 0
+            ? $"{valid.Average(m => m.Focus.Kills):F1} / {valid.Average(m => m.Focus.Deaths):F1} / {valid.Average(m => m.Focus.Assists):F1}"
+            : "0.0 / 0.0 / 0.0";
 
         var topChamps = valid
             .Where(m => m.Focus.ChampionId > 0)
@@ -242,14 +268,63 @@ public static class MatchEloAdvisor
             FallbackAvatarUrl = fallbackAvatarUrl,
             EloScore = finalElo,
             EloGrade = grade,
+            MmrTierHint = ResolveTierHint(finalElo),
             RecentWinRate = winRate,
+            RecentGames = valid.Count,
+            RecentWins = winCnt,
+            RecentLosses = lossCnt,
             AvgKda = avgKda,
+            AvgKdaLine = avgKdaLine,
             AvgAkariScore = avgAkari,
+            AvgKp = avgKp,
+            AvgDamageShare = avgDmgShare,
+            AvgCsPerMin = avgCsMin,
+            AvgDpm = avgDpm,
+            AvgGpm = avgGpm,
+            AvgVision = avgVis,
+            MvpCount = mvpCnt,
+            SvpCount = svpCnt,
             CurrentStreak = streak,
             Alerts = alerts,
             TopChampions = topChamps,
             RecentMatches = recentMatches.Take(6).ToList()
         };
+    }
+
+    public static string ResolveTierHint(double elo) => elo switch
+    {
+        >= 2650 => "最强王者水准",
+        >= 2420 => "傲世宗师水准",
+        >= 2180 => "超凡大师水准",
+        >= 1880 => "璀璨钻石水准",
+        >= 1680 => "流光翡翠水准",
+        >= 1500 => "华贵铂金水准",
+        >= 1330 => "荣耀黄金水准",
+        >= 1180 => "不屈白银水准",
+        _ => "黄铜及以下水准"
+    };
+
+    public static void ApplyProfileSummary(MetaSummonerProfileResponse profile)
+    {
+        var summary = EvaluatePlayer(
+            profile.RiotId, profile.RiotId, "BLUE", 0, "", "", "",
+            profile.Ranks, profile.RecentMatches, profile.ProfileIconUrl);
+        profile.EstimatedMmr = (int)summary.EloScore;
+        profile.MmrGrade = summary.EloGrade;
+        profile.MmrTierHint = summary.MmrTierHint;
+        profile.AvgOpScore = summary.AvgAkariScore;
+        profile.RecentWinRate = summary.RecentWinRate;
+        profile.AvgKdaRatio = summary.AvgKda;
+        profile.AvgKdaLine = summary.AvgKdaLine;
+        profile.AvgKp = summary.AvgKp;
+        profile.AvgDmgShare = summary.AvgDamageShare;
+        profile.AvgCsPerMin = summary.AvgCsPerMin;
+        profile.AvgDpm = summary.AvgDpm;
+        profile.AvgGpm = summary.AvgGpm;
+        profile.AvgVision = summary.AvgVision;
+        profile.MvpCount = summary.MvpCount;
+        profile.SvpCount = summary.SvpCount;
+        profile.CurrentStreak = summary.CurrentStreak;
     }
 
     /// <summary>
@@ -272,11 +347,13 @@ public static class MatchEloAdvisor
         double diff = blueAvg - redAvg;
         string summary = blue.Count == 0 && red.Count == 0
             ? "等待接入对局成员数据"
-            : diff >= 80
-                ? $"我方综合 ELO 领先 +{diff:F0} 分（上风对局）"
-                : diff <= -80
-                    ? $"敌方综合 ELO 领先 +{Math.Abs(diff):F0} 分（需重点防范高分段位点）"
-                    : "双方平均 ELO 势均力敌";
+            : blue.Count == 0 || red.Count == 0
+                ? "客户端已就绪 · 进入选人或对局后自动评估双方十人 ELO"
+                : diff >= 80
+                    ? $"我方综合 ELO 领先 +{diff:F0} 分（上风对局）"
+                    : diff <= -80
+                        ? $"敌方综合 ELO 领先 +{Math.Abs(diff):F0} 分（需重点防范高分段位点）"
+                        : "双方平均 ELO 势均力敌";
 
         return new ScoutSessionSnapshot
         {
@@ -366,7 +443,19 @@ public static class MatchEloAdvisor
                         Kills = win ? 8 : 3,
                         Deaths = win ? 3 : 6,
                         Assists = win ? 8 : 5,
-                        OpScore = Math.Clamp(9.0 + eloDelta / 120.0, 5.5, 14.5)
+                        Cs = win ? 215 : 168,
+                        Damage = win ? 26400 : 17200,
+                        Gold = win ? 13800 : 10200,
+                        VisionScore = win ? 28 : 19,
+                        KillParticipation = Math.Round(Math.Clamp(58 + eloDelta / 22.0, 42, 79), 1),
+                        DamageShare = Math.Round(Math.Clamp(23 + eloDelta / 38.0, 14, 34), 1),
+                        CsPerMin = win ? 7.5 : 5.9,
+                        DamagePerMin = win ? 920 : 600,
+                        GoldPerMin = win ? 481 : 356,
+                        IsMvp = win && i == 0,
+                        IsSvp = !win && eloDelta > 60 && i == 0,
+                        OpScore = Math.Clamp(9.0 + eloDelta / 120.0, 5.5, 14.5),
+                        OpScoreRank = eloDelta > 150 ? 1 : (win ? 2 : 6)
                     }
                 };
             }).ToList();

@@ -122,6 +122,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
     private bool _suppressMixSync;
     private bool _isDisposed;
     private int _lastFormattedSecond = -1;
+    public bool IsScrubbing { get; set; }
 
     public S19MixerViewModel(VaultShellContext shell, ToolsImageCache imgCache)
     {
@@ -503,7 +504,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
 
     private void TickTimeline()
     {
-        if (_isDisposed) return;
+        if (_isDisposed || IsScrubbing) return;
         double pos = _engine.CurrentPositionSeconds;
         PositionSeconds = pos;
         int sec = (int)pos;

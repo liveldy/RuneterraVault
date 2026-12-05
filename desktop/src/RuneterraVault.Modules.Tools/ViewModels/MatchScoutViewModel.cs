@@ -63,7 +63,11 @@ public sealed partial class ScoutPlayerCardVm : ObservableObject
     public string ChampName => string.IsNullOrWhiteSpace(Model.AssignedChampionName) ? "待锁定" : Model.AssignedChampionName;
     public string EloText => $"{Model.EloScore:F0}";
     public string EloGrade => Model.EloGrade;
-    public string StatsLine => $"近场胜率 {Model.RecentWinRate:F0}% · KDA {Model.AvgKda:F2} · Akari {Model.AvgAkariScore:F1}";
+    public string MmrSubText => string.IsNullOrWhiteSpace(Model.MmrTierHint) ? $"{Model.EloGrade} 级" : $"{Model.EloGrade} · {Model.MmrTierHint}";
+    public string StatsLine => Model.RecentGames > 0
+        ? $"{Model.RankLabel} · 近{Model.RecentGames}场 {Model.RecentWins}胜{Model.RecentLosses}负 ({Model.RecentWinRate:F0}%) · {StreakText}"
+        : $"{Model.RankLabel} · {StreakText}";
+    public string DetailMetricsLine => $"KDA {Model.AvgKda:F2} · Akari {Model.AvgAkariScore:F1} · 参团 {Model.AvgKp:F0}% · 伤占 {Model.AvgDamageShare:F0}% · CS/m {Model.AvgCsPerMin:F1} · 视野 {Model.AvgVision:F0} · MVP {Model.MvpCount}";
     public string TopChampLine { get; }
     public string StreakText { get; }
 

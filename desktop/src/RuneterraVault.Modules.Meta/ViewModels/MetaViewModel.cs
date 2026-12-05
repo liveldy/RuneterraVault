@@ -246,7 +246,18 @@ public sealed partial class MetaViewModel : ObservableObject
     [ObservableProperty] private string _summonerSearchInput = "Hide on bush#KR1";
     [ObservableProperty] private MetaSummonerProfileResponse? _activeSummoner;
     [ObservableProperty] private BitmapSource? _summonerAvatar;
-    [ObservableProperty] private string _summonerBanner = "输入任意区服召唤师 Riot ID（格式：Name#Tag）或从职业选手账号速查下拉框直接调取战绩。";
+    [ObservableProperty] private string _summonerBanner = "";
+    [ObservableProperty] private string _summonerMmrScore = "--";
+    [ObservableProperty] private string _summonerMmrMeta = "";
+    [ObservableProperty] private string _summonerWinRateText = "--";
+    [ObservableProperty] private string _summonerKdaSummary = "--";
+    [ObservableProperty] private string _summonerOpAvgText = "--";
+    [ObservableProperty] private string _summonerKpText = "--";
+    [ObservableProperty] private string _summonerDmgShareText = "--";
+    [ObservableProperty] private string _summonerCsMinText = "--";
+    [ObservableProperty] private string _summonerDpmGpmText = "--";
+    [ObservableProperty] private string _summonerVisionMvpText = "--";
+    [ObservableProperty] private string _summonerStreakText = "";
 
     partial void OnSelectedProAccountChanged(MetaProAccountPreset? value)
     {
@@ -598,7 +609,24 @@ public sealed partial class MetaViewModel : ObservableObject
                 SummonerAvatar = null;
                 SummonerBanner = string.IsNullOrWhiteSpace(prof.ProTeam)
                     ? $"{prof.RiotId} · {prof.RegionZh} · 等级 {prof.Level}"
-                    : $"{prof.RiotId} · 职业选手：{prof.ProTeam} {prof.ProNickname} · {prof.RegionZh}";
+                    : $"{prof.RiotId} · {prof.ProTeam} {prof.ProNickname} · {prof.RegionZh}";
+
+                SummonerMmrScore = prof.EstimatedMmr > 0 ? $"{prof.EstimatedMmr}" : "--";
+                SummonerMmrMeta = prof.EstimatedMmr > 0 ? $"{prof.MmrGrade} 级 · {prof.MmrTierHint}" : "";
+                SummonerWinRateText = $"{prof.RecentWinRate:F1}%";
+                SummonerKdaSummary = string.IsNullOrWhiteSpace(prof.AvgKdaLine) ? $"{prof.AvgKdaRatio:F2}" : $"{prof.AvgKdaRatio:F2} ({prof.AvgKdaLine})";
+                SummonerOpAvgText = $"{prof.AvgOpScore:F1}";
+                SummonerKpText = prof.AvgKp > 0 ? $"{prof.AvgKp:F1}%" : "--";
+                SummonerDmgShareText = prof.AvgDmgShare > 0 ? $"{prof.AvgDmgShare:F1}%" : "--";
+                SummonerCsMinText = $"{prof.AvgCsPerMin:F1}/m";
+                SummonerDpmGpmText = $"{prof.AvgDpm} / {prof.AvgGpm}";
+                SummonerVisionMvpText = $"视野 {prof.AvgVision:F1} · MVP {prof.MvpCount} · SVP {prof.SvpCount}";
+                SummonerStreakText = prof.CurrentStreak switch
+                {
+                    >= 2 => $"{prof.CurrentStreak} 连胜",
+                    <= -2 => $"{Math.Abs(prof.CurrentStreak)} 连败",
+                    _ => "胜负交替"
+                };
 
                 ReplaceCollection(SummonerRanks, ranks);
                 ReplaceCollection(SummonerTopChampions, tops);

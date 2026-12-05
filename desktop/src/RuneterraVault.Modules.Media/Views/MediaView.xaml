@@ -15,11 +15,8 @@
                           Fill="{DynamicResource AccentBrush}" Width="24" Height="24" Stretch="Uniform"
                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="影片模块已重置为预留空壳" FontSize="17" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" Margin="0,0,0,8" />
-                <TextBlock Text="旧版多平台抓流与播放器代码已全部清理，此界面保留基础模块框架与导航入口，待新方案确认后重构实现。"
-                           FontSize="12.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
-                           TextAlignment="Center" LineHeight="20" />
+                <TextBlock Text="影片" FontSize="17" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
     </Grid>

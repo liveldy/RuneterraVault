@@ -23,164 +23,36 @@
     </UserControl.Resources>
 
     <Grid Background="{DynamicResource AppBgBrush}" Margin="16,12,16,14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- 顶部工具栏切换导航 -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock DockPanel.Dock="Right" Text="独立工具工作台 · 数据与本地客户端直连协同"
-                       VerticalAlignment="Center" Margin="16,0,0,0" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                <RadioButton GroupName="ToolsSubNav" Height="34" Margin="0,0,8,0"
-                             IsChecked="{Binding IsHubVisible, Mode=OneWay}"
-                             Command="{Binding SelectToolByIdCommand}" CommandParameter="0">
-                    <RadioButton.Template>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="14,0" Cursor="Hand">
-                                <TextBlock x:Name="Txt0" Text="工具列表" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Txt0" Property="Foreground" Value="#08131A" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </RadioButton.Template>
-                </RadioButton>
-
-                <RadioButton GroupName="ToolsSubNav" Height="34" Margin="0,0,8,0"
-                             IsChecked="{Binding IsMixerVisible, Mode=OneWay}"
-                             Command="{Binding SelectToolByIdCommand}" CommandParameter="s19-mixer">
-                    <RadioButton.Template>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="14,0" Cursor="Hand">
-                                <TextBlock x:Name="Txt" Text="棱彩音乐盛典调音器" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Txt" Property="Foreground" Value="#08131A" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </RadioButton.Template>
-                </RadioButton>
-
-                <RadioButton GroupName="ToolsSubNav" Height="34"
-                             IsChecked="{Binding IsScoutVisible, Mode=OneWay}"
-                             Command="{Binding SelectToolByIdCommand}" CommandParameter="match-scout">
-                    <RadioButton.Template>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="14,0" Cursor="Hand">
-                                <TextBlock x:Name="Txt" Text="对局辅助工具" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Txt" Property="Foreground" Value="#08131A" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </RadioButton.Template>
-                </RadioButton>
-            </StackPanel>
-        </DockPanel>
-
         <!-- ==================== 视图 0：工具列表 ==================== -->
-        <ScrollViewer Grid.Row="1" Visibility="{Binding IsHubVisible, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                        BorderThickness="1" CornerRadius="10" Padding="20,16" Margin="0,0,0,14">
-                    <DockPanel>
-                        <StackPanel>
-                            <TextBlock Text="符文藏馆实用工具箱" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
-                            <TextBlock Text="集成云顶之弈 S19 多轨音乐混音与官方只读对局战绩雷达，所有能力均经由服务端配置解耦并保留本地实时算力。"
-                                       FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
-
-                <ItemsControl ItemsSource="{Binding ToolCards}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="2" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                    BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,12,12">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                                        <Border DockPanel.Dock="Right" Background="#1E2DD4BF" BorderBrush="#442DD4BF"
-                                                BorderThickness="1" CornerRadius="6" Padding="8,3" VerticalAlignment="Top">
-                                            <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold" Foreground="#2DD4BF" />
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
-                                            <TextBlock Text="{Binding EnglishName}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </DockPanel>
-
-                                    <TextBlock Grid.Row="1" Text="{Binding Description}" FontSize="12.5" LineHeight="20"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Tags}" Margin="0,0,0,14">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                        BorderThickness="1" CornerRadius="5" Padding="8,3" Margin="0,0,6,6">
-                                                    <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-
-                                    <Border Grid.Row="3" Background="#1410B981" BorderBrush="#3310B981" BorderThickness="1"
-                                            CornerRadius="6" Padding="10,7" Margin="0,0,0,14">
-                                        <TextBlock Text="{Binding SafeNotice, TargetNullValue='实时加载云端与官方分轨目录，支持多轨同步混音及独立静音/音量微调。'}"
-                                                   FontSize="11.5" Foreground="#34D399" TextWrapping="Wrap" />
-                                    </Border>
-
-                                    <Button Grid.Row="4" Content="立即启用工具" Style="{DynamicResource VaultPrimaryButton}"
-                                            HorizontalAlignment="Left" Height="34" Padding="20,0"
-                                            Command="{Binding DataContext.SelectToolByIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding Id}" />
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+        <ScrollViewer Visibility="{Binding IsHubVisible, Converter={StaticResource BoolToVis}}" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding ToolCards}" VerticalAlignment="Top">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1" CornerRadius="12" Padding="24,22" Margin="0,0,12,12">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="启动" Style="{DynamicResource VaultPrimaryButton}"
+                                        Height="34" Padding="22,0" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.SelectToolByIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Id}" />
+                                <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </ScrollViewer>
 
         <!-- ==================== 视图 1：S19 棱彩音乐盛典调音器 ==================== -->
-        <Grid Grid.Row="1" Visibility="{Binding IsMixerVisible, Converter={StaticResource BoolToVis}}">
+        <Grid Visibility="{Binding IsMixerVisible, Converter={StaticResource BoolToVis}}">
           <Grid DataContext="{Binding Mixer}">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -191,6 +63,9 @@
                     BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <Button Content="返回" Style="{DynamicResource VaultSecondaryButton}"
+                                Height="34" Padding="14,0" Margin="0,0,10,0"
+                                Command="{Binding DataContext.ShowHubCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         <Button Content="{Binding PlayButtonLabel}" Style="{DynamicResource VaultPrimaryButton}"
                                 Height="34" Padding="18,0" Margin="0,0,8,0" Command="{Binding TogglePlayCommand}" />
                         <Button Content="重置" Style="{DynamicResource VaultSecondaryButton}"
@@ -312,36 +187,8 @@
                 </DockPanel>
             </Border>
 
-            <!-- 快捷阵容 Preset 栏 -->
-            <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,8">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="快捷编队：" FontSize="12" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding StatusBanner}" FontSize="11.5"
-                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <ItemsControl ItemsSource="{Binding Presets}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="10,0" Margin="0,0,6,0"
-                                        ToolTip="{Binding Subtitle}"
-                                        Command="{Binding DataContext.ApplyPresetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}">
-                                    <TextBlock Text="{Binding Name}" FontSize="11.5" />
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </DockPanel>
-            </Border>
-
             <!-- S19 羁绊激活选择器 -->
-            <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+            <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
                 <ItemsControl ItemsSource="{Binding TraitPills}">
                     <ItemsControl.ItemsPanel>
@@ -376,7 +223,7 @@
             </Border>
 
             <!-- 核心 DAW 音轨混音矩阵：左侧弈子分轨卡 + 右侧五声/鼓点卷帘谱面同步对齐 -->
-            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="268" />
@@ -472,6 +319,7 @@
 
                     <!-- 右列：五声调式与鼓点同步卷帘画布 -->
                     <ctrl:MixerRollControl Grid.Column="2" x:Name="RollCanvas"
+                                           Cursor="Hand"
                                            VerticalAlignment="Top"
                                            Lanes="{Binding RollLanes}"
                                            PositionSeconds="{Binding PositionSeconds}"
@@ -484,7 +332,7 @@
         </Grid>
 
         <!-- ==================== 视图 2：对局辅助工具 ==================== -->
-        <Grid Grid.Row="1" Visibility="{Binding IsScoutVisible, Converter={StaticResource BoolToVis}}">
+        <Grid Visibility="{Binding IsScoutVisible, Converter={StaticResource BoolToVis}}">
           <Grid DataContext="{Binding Scout}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -492,7 +340,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- 顶部安全声明与控制条 -->
+            <!-- 顶部控制条 -->
             <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
                 <DockPanel>
@@ -503,16 +351,16 @@
                                 Command="{Binding RestartElevatedCommand}"
                                 Visibility="{Binding ShowElevationButton, Converter={StaticResource BoolToVis}}"
                                 ToolTip="WeGame 选人阶段受高权限保护；点击以管理员身份重启可读取选人 BP 敌我双方列表" />
-                        <Button Content="立即检测本地对局" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
+                        <Button Content="检测对局" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
                                 Command="{Binding ScanNowCommand}" />
-                        <Button Content="加载演示对局" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="14,0"
+                        <Button Content="演示对局" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="14,0"
                                 Command="{Binding LoadDemoMatchCommand}" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                        <Border Background="#1810B981" BorderBrush="#4410B981" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,10,0">
-                            <TextBlock Text="官方只读零封号风险" FontSize="11.5" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center" />
-                        </Border>
+                        <Button Content="返回" Style="{DynamicResource VaultSecondaryButton}"
+                                Height="32" Padding="14,0" Margin="0,0,10,0"
+                                Command="{Binding DataContext.ShowHubCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,12,0">
                             <TextBlock Text="{Binding PhaseBadge}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
@@ -536,12 +384,8 @@
                         <TextBlock Text="{Binding BlueAverageEloText}" FontSize="20" FontWeight="Bold" Foreground="#38BDF8" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,0">
-                        <TextBlock Text="{Binding EloSummaryBanner}" FontSize="13.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding SafetyNotice}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                   HorizontalAlignment="Center" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding EloSummaryBanner}" FontSize="13.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18,0" TextWrapping="Wrap" />
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding RedAverageEloText}" FontSize="20" FontWeight="Bold" Foreground="#FB7185" Margin="0,0,8,0" />
@@ -566,7 +410,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,8" Height="134">
+                                            BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,8" Height="154">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="46" />
@@ -586,9 +430,9 @@
                                                                Margin="0,0,8,0" MaxWidth="195" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding ChampName}" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding RankLabel}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,2" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding StatsLine}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding TopChampLine}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding StatsLine}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,2" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding DetailMetricsLine}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding TopChampLine}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,5" TextTrimming="CharacterEllipsis" />
                                                 <ItemsControl ItemsSource="{Binding Alerts}" MaxHeight="24" ClipToBounds="True">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -606,11 +450,11 @@
                                             <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
                                                 <Border Background="{Binding EloBadgeBrush}" CornerRadius="8" Padding="10,5" Margin="0,0,0,6">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding EloText, StringFormat={}ELO {0}}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                                        <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级评价}" FontSize="10" Foreground="#F1F5F9" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding EloText, StringFormat={}隐藏分 {0}}" FontSize="12.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding MmrSubText}" FontSize="10" Foreground="#F1F5F9" HorizontalAlignment="Center" />
                                                     </StackPanel>
                                                 </Border>
-                                                <Button Content="查详单" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="11" Padding="8,0"
+                                                <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="11" Padding="10,0"
                                                         Command="{Binding DataContext.OpenPlayerInMetaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}" />
                                             </StackPanel>
@@ -628,7 +472,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                            BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,8" Height="134">
+                                            BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,8" Height="154">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="46" />
@@ -648,9 +492,9 @@
                                                                Margin="0,0,8,0" MaxWidth="195" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding ChampName}" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding RankLabel}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,2" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding StatsLine}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding TopChampLine}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding StatsLine}" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,2" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding DetailMetricsLine}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding TopChampLine}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,5" TextTrimming="CharacterEllipsis" />
                                                 <ItemsControl ItemsSource="{Binding Alerts}" MaxHeight="24" ClipToBounds="True">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -668,11 +512,11 @@
                                             <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
                                                 <Border Background="{Binding EloBadgeBrush}" CornerRadius="8" Padding="10,5" Margin="0,0,0,6">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding EloText, StringFormat={}ELO {0}}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                                        <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级评价}" FontSize="10" Foreground="#F1F5F9" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding EloText, StringFormat={}隐藏分 {0}}" FontSize="12.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding MmrSubText}" FontSize="10" Foreground="#F1F5F9" HorizontalAlignment="Center" />
                                                     </StackPanel>
                                                 </Border>
-                                                <Button Content="查详单" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="11" Padding="8,0"
+                                                <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="11" Padding="10,0"
                                                         Command="{Binding DataContext.OpenPlayerInMetaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}" />
                                             </StackPanel>

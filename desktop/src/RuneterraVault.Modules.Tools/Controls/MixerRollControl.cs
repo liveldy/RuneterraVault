@@ -53,6 +53,12 @@ public sealed class MixerRollControl : FrameworkElement
         new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public event Action<double>? SeekRequested;
+    public event Action<bool>? ScrubStateChanged;
+
+    private bool _isDragging;
+    private bool _hasDragged;
+    private double _dragStartX;
+    private double _dragStartSec;
 
     // Reusable frozen GDI/WPF render cache to avoid per-frame allocations at 30-60 FPS
     private readonly Dictionary<uint, SolidColorBrush> _brushCache = new();
@@ -154,14 +160,80 @@ public sealed class MixerRollControl : FrameworkElement
     {
         base.OnMouseLeftButtonDown(e);
         if (ActualWidth <= 1) return;
-        double playheadX = ActualWidth * 0.24;
-        double clickX = e.GetPosition(this).X;
-        double deltaBeats = (clickX - playheadX) / PixelsPerBeat;
+        _isDragging = true;
+        _hasDragged = false;
+        _dragStartX = e.GetPosition(this).X;
+        _dragStartSec = PositionSeconds;
+        CaptureMouse();
+        Cursor = Cursors.SizeWE;
+        ScrubStateChanged?.Invoke(true);
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!_isDragging || e.LeftButton != MouseButtonState.Pressed || ActualWidth <= 1) return;
+        double curX = e.GetPosition(this).X;
+        double dx = curX - _dragStartX;
+        if (!_hasDragged && Math.Abs(dx) >= 3.0)
+            _hasDragged = true;
+        if (!_hasDragged) return;
+
         double secPerBeat = 60.0 / Math.Max(40, Bpm);
         double loop = Math.Max(8.0, LoopSeconds);
-        double target = (PositionSeconds + deltaBeats * secPerBeat) % loop;
+        double target = (_dragStartSec - (dx / PixelsPerBeat) * secPerBeat) % loop;
         if (target < 0) target += loop;
+        PositionSeconds = target;
         SeekRequested?.Invoke(target);
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (_isDragging && !_hasDragged && ActualWidth > 1)
+        {
+            double playheadX = ActualWidth * 0.24;
+            double clickX = e.GetPosition(this).X;
+            double deltaBeats = (clickX - playheadX) / PixelsPerBeat;
+            double secPerBeat = 60.0 / Math.Max(40, Bpm);
+            double loop = Math.Max(8.0, LoopSeconds);
+            double target = (PositionSeconds + deltaBeats * secPerBeat) % loop;
+            if (target < 0) target += loop;
+            PositionSeconds = target;
+            SeekRequested?.Invoke(target);
+        }
+        EndDrag();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        EndDrag();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        double secPerBeat = 60.0 / Math.Max(40, Bpm);
+        double loop = Math.Max(8.0, LoopSeconds);
+        double stepBeats = e.Delta > 0 ? -2.0 : 2.0;
+        double target = (PositionSeconds + stepBeats * secPerBeat) % loop;
+        if (target < 0) target += loop;
+        PositionSeconds = target;
+        SeekRequested?.Invoke(target);
+        e.Handled = true;
+    }
+
+    private void EndDrag()
+    {
+        if (!_isDragging) return;
+        _isDragging = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        Cursor = Cursors.Hand;
+        ScrubStateChanged?.Invoke(false);
+        InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -290,12 +362,26 @@ public sealed class MixerRollControl : FrameworkElement
         }
 
         double totalH = laneCount > 0 ? laneCount * RowHeight + Math.Max(0, laneCount - 1) * RowGap : height;
-        var glowWide = dark ? GetPen(46, 226, 232, 240, 9) : GetPen(42, 14, 165, 233, 9);
-        var glowMid = dark ? GetPen(95, 45, 212, 191, 4) : GetPen(90, 2, 132, 199, 4);
+        var glowWide = _isDragging
+            ? (dark ? GetPen(80, 45, 212, 191, 11) : GetPen(70, 2, 132, 199, 11))
+            : (dark ? GetPen(46, 226, 232, 240, 9) : GetPen(42, 14, 165, 233, 9));
+        var glowMid = _isDragging
+            ? GetPen(170, 56, 189, 248, 4.5)
+            : (dark ? GetPen(95, 45, 212, 191, 4) : GetPen(90, 2, 132, 199, 4));
         var corePen = dark ? GetPen(255, 241, 245, 249, 2.0) : GetPen(255, 15, 23, 42, 2.0);
         dc.DrawLine(glowWide, new Point(playheadX, 0), new Point(playheadX, totalH));
         dc.DrawLine(glowMid, new Point(playheadX, 0), new Point(playheadX, totalH));
         dc.DrawLine(corePen, new Point(playheadX, 0), new Point(playheadX, totalH));
+
+        if (_isDragging)
+        {
+            var ts = TimeSpan.FromSeconds(Math.Max(0, PositionSeconds));
+            int beatNo = (int)Math.Floor(currentBeat) + 1;
+            var ft = GetLabelText($"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2} · #{beatNo}", 255, Color.FromRgb(248, 250, 252), dpi);
+            var pill = new Rect(playheadX + 8, 6, ft.Width + 14, ft.Height + 6);
+            dc.DrawRoundedRectangle(GetBrush(230, 12, 24, 34), GetPen(220, 45, 212, 191, 1), pill, 5, 5);
+            dc.DrawText(ft, new Point(pill.X + 7, pill.Y + 3));
+        }
     }
 
     private static Color ParseColor(string? hex, Color fallback)

@@ -458,7 +458,18 @@ public sealed partial class MetaMatchParticipantVm : ObservableObject
     public string ChampionKey => Model.ChampionKey;
     public string ChampionNameZh => Model.ChampionNameZh;
     public string KdaText => $"{Model.Kills}/{Model.Deaths}/{Model.Assists}";
-    public string DetailStats => $"CS {Model.Cs} · 伤害 {Model.Damage:N0} · OP {Model.OpScore:F1}";
+    public string HonorTag => Model.IsMvp ? "MVP" : Model.IsSvp ? "SVP" : Model.MultiKillLabel;
+    public string DetailStats
+    {
+        get
+        {
+            var sb = new List<string> { $"CS {Model.Cs} ({Model.CsPerMin:F1}/m)", $"伤 {Model.Damage:N0}" + (Model.DamageShare > 0 ? $" ({Model.DamageShare:F0}%)" : "") };
+            if (Model.KillParticipation > 0) sb.Add($"参团 {Model.KillParticipation:F0}%");
+            sb.Add($"视野 {Model.VisionScore}");
+            sb.Add($"OP {Model.OpScore:F1}");
+            return string.Join(" · ", sb);
+        }
+    }
 
     [ObservableProperty] private BitmapSource? _championIcon;
 
@@ -500,7 +511,24 @@ public sealed partial class MetaSummonerMatchVm : ObservableObject
     public string ChampionKey => Model.Focus.ChampionKey;
     public string ChampionName => Model.Focus.ChampionNameZh;
     public string KdaLine => $"{Model.Focus.Kills} / {Model.Focus.Deaths} / {Model.Focus.Assists}";
-    public string SubStatsLine => $"CS {Model.Focus.Cs} · 伤害 {Model.Focus.Damage:N0} · 经济 {Model.Focus.Gold:N0} · OP {Model.Focus.OpScore:F1} (#{Math.Max(1, Model.Focus.OpScoreRank)})";
+    public string HonorBadge => Model.Focus.IsMvp ? "MVP" : Model.Focus.IsSvp ? "SVP" : "";
+    public string MultiKillBadge => Model.Focus.MultiKillLabel;
+    public string SubStatsLine
+    {
+        get
+        {
+            var parts = new List<string>
+            {
+                $"CS {Model.Focus.Cs} ({Model.Focus.CsPerMin:F1}/m)",
+                Model.Focus.DamageShare > 0 ? $"伤害 {Model.Focus.Damage:N0} ({Model.Focus.DamageShare:F0}%)" : $"伤害 {Model.Focus.Damage:N0}"
+            };
+            if (Model.Focus.KillParticipation > 0) parts.Add($"参团 {Model.Focus.KillParticipation:F0}%");
+            parts.Add($"经济 {Model.Focus.Gold:N0}");
+            parts.Add($"视野 {Model.Focus.VisionScore}");
+            parts.Add($"OP {Model.Focus.OpScore:F1} (#{Math.Max(1, Model.Focus.OpScoreRank)})");
+            return string.Join(" · ", parts);
+        }
+    }
 
     [ObservableProperty] private BitmapSource? _heroIcon;
     [ObservableProperty] private bool _isExpanded;

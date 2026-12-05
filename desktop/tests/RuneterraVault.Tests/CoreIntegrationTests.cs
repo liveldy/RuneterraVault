@@ -609,6 +609,28 @@ public class CoreIntegrationTests
         Assert.Equal(5, demo.BlueTeam.Count);
         Assert.Equal(5, demo.RedTeam.Count);
         Assert.Contains(demo.RedTeam, p => p.Alerts.Any(a => a.Severity is "HighRisk" or "Premade"));
+        Assert.All(demo.BlueTeam.Concat(demo.RedTeam), p =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(p.MmrTierHint));
+            Assert.True(p.AvgKp > 0);
+            Assert.True(p.AvgDamageShare > 0);
+            Assert.True(p.AvgCsPerMin > 0);
+        });
+
+        var prof = new MetaSummonerProfileResponse
+        {
+            RiotId = "Test#KR1",
+            Ranks = demo.RedTeam[1].EloScore > 0
+                ? [new MetaSummonerRankEntry { QueueType = "单双排位", Tier = "超凡大师", Division = "I", Lp = 200 }]
+                : [],
+            RecentMatches = demo.RedTeam[1].RecentMatches
+        };
+        MatchEloAdvisor.ApplyProfileSummary(prof);
+        Assert.True(prof.EstimatedMmr >= 1800);
+        Assert.False(string.IsNullOrWhiteSpace(prof.MmrGrade));
+        Assert.False(string.IsNullOrWhiteSpace(prof.MmrTierHint));
+        Assert.True(prof.AvgKp > 0);
+        Assert.True(prof.AvgDmgShare > 0);
     }
 
     [Fact]

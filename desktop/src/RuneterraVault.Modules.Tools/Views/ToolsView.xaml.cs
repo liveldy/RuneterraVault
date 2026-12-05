@@ -13,5 +13,10 @@ public partial class ToolsView : UserControl
             if (DataContext is ToolsViewModel vm)
                 vm.Mixer.SeekSeconds(sec);
         };
+        RollCanvas.ScrubStateChanged += scrubbing =>
+        {
+            if (DataContext is ToolsViewModel vm)
+                vm.Mixer.IsScrubbing = scrubbing;
+        };
     }
 }

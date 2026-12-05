@@ -525,7 +525,7 @@
                                         <Button Content="全部赛程表" Style="{StaticResource VodLinkButton}"
                                                 Command="{Binding ToggleScheduleModeCommand}" CommandParameter="list" />
                                     </StackPanel>
-                                    <TextBlock Text="淘汰赛晋级树状图（支持横向滚动与视频检索）" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="淘汰赛晋级树状图" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                 </DockPanel>
 
                                 <!-- 树状图视图 -->
@@ -1192,12 +1192,12 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
 
-                                    <TextBlock Text="历届 Worlds / MSI 参赛履历（点击可直达对应届赛事）" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
+                                    <TextBlock Text="历届 Worlds / MSI 参赛履历" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
                                     <DataGrid ItemsSource="{Binding PlayerAppearances}" AutoGenerateColumns="False" IsReadOnly="True"
                                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="38">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="届别" Binding="{Binding Code}" Width="90" FontWeight="Bold" />
-                                            <DataGridTemplateColumn Header="赛事（点击跳转）" Width="245">
+                                            <DataGridTemplateColumn Header="赛事" Width="245">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <Button Style="{StaticResource RosterPillButton}" Margin="0" Padding="6,2"

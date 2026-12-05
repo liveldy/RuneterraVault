@@ -184,7 +184,7 @@ public sealed class SgpMatchClient : IDisposable
         }
         var topChamps = AggregateTopChampions(matches);
 
-        return new MetaSummonerProfileResponse
+        var profile = new MetaSummonerProfileResponse
         {
             RiotId = fullRiotId,
             GameName = gameName,
@@ -198,6 +198,8 @@ public sealed class SgpMatchClient : IDisposable
             RecentMatches = matches,
             UpdatedAt = DateTime.Now.ToString("HH:mm:ss")
         };
+        MatchEloAdvisor.ApplyProfileSummary(profile);
+        return profile;
     }
 
     public async Task<JsonElement?> FetchSgpSummonerSummaryAsync(string puuid, SgpServerDescriptor srv, CancellationToken ct = default)
@@ -462,6 +464,16 @@ public sealed class SgpMatchClient : IDisposable
                         }
                     }
 
+                    var penta = Int(p, "pentaKills");
+                    var quadra = Int(p, "quadraKills");
+                    var triple = Int(p, "tripleKills");
+                    var multiLabel = penta > 0 ? "五杀" : quadra > 0 ? "四杀" : triple > 0 ? "三杀" : "";
+                    var dmgShare = Math.Round(dmg * 100.0 / Math.Max(1.0, teamDmg.GetValueOrDefault(tid)), 1);
+                    var kpPct = Math.Round((k + a) * 100.0 / Math.Max(1.0, teamKills.GetValueOrDefault(tid)), 1);
+                    var csMin = Math.Round(cs / mins, 1);
+                    var dpm = (int)Math.Round(dmg / mins);
+                    var gpm = (int)Math.Round(gold / mins);
+
                     participants.Add(new MetaSummonerMatchParticipant
                     {
                         RiotId = riotId,
@@ -481,6 +493,14 @@ public sealed class SgpMatchClient : IDisposable
                         Cs = cs,
                         Damage = dmg,
                         Gold = gold,
+                        DamageTaken = Int(p, "totalDamageTaken"),
+                        VisionScore = Int(p, "visionScore"),
+                        KillParticipation = kpPct,
+                        DamageShare = dmgShare,
+                        CsPerMin = csMin,
+                        DamagePerMin = dpm,
+                        GoldPerMin = gpm,
+                        MultiKillLabel = multiLabel,
                         OpScore = Math.Round(akariScore, 1),
                         Result = win ? "WIN" : "LOSE",
                         Items = items,
@@ -488,10 +508,14 @@ public sealed class SgpMatchClient : IDisposable
                     });
                 }
 
-                // Assign relative rank #1..#10
+                // Assign relative rank #1..#10 plus MVP (win #1) and SVP (lose #1)
                 var rankedOrder = participants.OrderByDescending(x => x.OpScore).ToList();
                 for (int rIdx = 0; rIdx < rankedOrder.Count; rIdx++)
                     rankedOrder[rIdx].OpScoreRank = rIdx + 1;
+                var mvp = participants.Where(x => x.Result == "WIN").OrderByDescending(x => x.OpScore).FirstOrDefault();
+                if (mvp is not null) mvp.IsMvp = true;
+                var svp = participants.Where(x => x.Result == "LOSE").OrderByDescending(x => x.OpScore).FirstOrDefault();
+                if (svp is not null) svp.IsSvp = true;
             }
 
             MetaSummonerMatchParticipant? focus = null;
@@ -564,7 +588,19 @@ public sealed class SgpMatchClient : IDisposable
 
             if (g.TryGetProperty("participants", out var pArr) && pArr.ValueKind == JsonValueKind.Array)
             {
-                foreach (var p in pArr.EnumerateArray())
+                var lcuList = pArr.EnumerateArray().ToList();
+                var teamDmg = new Dictionary<int, double>();
+                var teamKills = new Dictionary<int, double>();
+                foreach (var p in lcuList)
+                {
+                    if (!p.TryGetProperty("stats", out var st) || st.ValueKind != JsonValueKind.Object) continue;
+                    var tid = Int(p, "teamId");
+                    teamDmg[tid] = teamDmg.GetValueOrDefault(tid) + Int(st, "totalDamageDealtToChampions");
+                    teamKills[tid] = teamKills.GetValueOrDefault(tid) + Int(st, "kills");
+                }
+                double mins = Math.Max(1.0, duration / 60.0);
+
+                foreach (var p in lcuList)
                 {
                     var pid = Int(p, "participantId");
                     var tid = Int(p, "teamId");
@@ -581,6 +617,10 @@ public sealed class SgpMatchClient : IDisposable
                     var cs = Int(st, "totalMinionsKilled") + Int(st, "neutralMinionsKilled");
                     var dmg = Int(st, "totalDamageDealtToChampions");
                     var gold = Int(st, "goldEarned");
+                    var penta = Int(st, "pentaKills");
+                    var quadra = Int(st, "quadraKills");
+                    var triple = Int(st, "tripleKills");
+                    var multiLabel = penta > 0 ? "五杀" : quadra > 0 ? "四杀" : triple > 0 ? "三杀" : "";
 
                     var items = new List<MetaEntityIconRef>();
                     for (int slot = 0; slot <= 5; slot++)
@@ -605,12 +645,24 @@ public sealed class SgpMatchClient : IDisposable
                         Cs = cs,
                         Damage = dmg,
                         Gold = gold,
+                        DamageTaken = Int(st, "totalDamageTaken"),
+                        VisionScore = Int(st, "visionScore"),
+                        KillParticipation = Math.Round((k + a) * 100.0 / Math.Max(1.0, teamKills.GetValueOrDefault(tid)), 1),
+                        DamageShare = Math.Round(dmg * 100.0 / Math.Max(1.0, teamDmg.GetValueOrDefault(tid)), 1),
+                        CsPerMin = Math.Round(cs / mins, 1),
+                        DamagePerMin = (int)Math.Round(dmg / mins),
+                        GoldPerMin = (int)Math.Round(gold / mins),
+                        MultiKillLabel = multiLabel,
                         OpScore = Math.Round((k + a * 0.7) / Math.Max(1.0, d) + (win ? 2.5 : 0.8), 1),
                         OpScoreRank = 1,
                         Result = win ? "WIN" : "LOSE",
                         Items = items
                     });
                 }
+                var mvp = participants.Where(x => x.Result == "WIN").OrderByDescending(x => x.OpScore).FirstOrDefault();
+                if (mvp is not null) mvp.IsMvp = true;
+                var svp = participants.Where(x => x.Result == "LOSE").OrderByDescending(x => x.OpScore).FirstOrDefault();
+                if (svp is not null) svp.IsSvp = true;
             }
 
             var focus = participants.FirstOrDefault() ?? new MetaSummonerMatchParticipant();

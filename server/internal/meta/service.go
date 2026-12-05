@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -1597,10 +1598,34 @@ func (s *Service) GetSummonerProfile(ctx context.Context, region, riotID string)
 			if len(partsSlice) == 0 {
 				continue
 			}
+			dur := asInt(gm["game_length_second"])
+			teamKillsFromMeta := map[string]int{}
+			teamDmgFromMeta := map[string]int{}
+			for _, tmRaw := range asSlice(gm["teams"]) {
+				tm := asMap(tmRaw)
+				tk := strings.ToUpper(asString(tm["key"]))
+				if tk == "" {
+					continue
+				}
+				gs := asMap(tm["game_stat"])
+				if gs != nil {
+					if k := asInt(gs["kill"]); k > 0 {
+						teamKillsFromMeta[tk] = k
+					}
+					if d := asInt(gs["total_damage_dealt_to_champions"]); d > 0 {
+						teamDmgFromMeta[tk] = d
+					}
+				}
+			}
+			var built []SummonerMatchParticipant
 			var focus SummonerMatchParticipant
 			for _, p := range partsSlice {
 				pm := asMap(p)
 				cand := buildParticipant(cat, ddVer, pm)
+				built = append(built, cand)
+			}
+			enrichParticipantsMetricsWithTeams(built, dur, teamKillsFromMeta, teamDmgFromMeta)
+			for _, cand := range built {
 				if focus.ChampionID == 0 || strings.EqualFold(cand.RiotID, out.RiotID) {
 					focus = cand
 				}
@@ -1614,7 +1639,7 @@ func (s *Service) GetSummonerProfile(ctx context.Context, region, riotID string)
 				CreatedAt:   asString(gm["created_at"]),
 				GameType:    asString(gm["game_type"]),
 				GameMap:     asString(gm["game_map"]),
-				DurationSec: asInt(gm["game_length_second"]),
+				DurationSec: dur,
 				AverageTier: avgTier,
 				Result:      focus.Result,
 				Focus:       focus,
@@ -1680,6 +1705,7 @@ func (s *Service) GetSummonerProfile(ctx context.Context, region, riotID string)
 		}
 	}
 
+	computeSummonerProfileStats(out)
 	return sanitizeSummonerProfile(out), nil
 }
 
@@ -1728,9 +1754,13 @@ func (s *Service) GetSummonerMatchDetail(ctx context.Context, region, gameID, cr
 	for _, p := range asSlice(gd["participants"]) {
 		pt := buildParticipant(cat, ddVer, asMap(p))
 		out.Participants = append(out.Participants, pt)
+	}
+	enrichParticipantsMetrics(out.Participants, out.DurationSec)
+	for _, pt := range out.Participants {
 		if strings.EqualFold(pt.RiotID, riotID) {
 			out.Focus = pt
 			out.Result = pt.Result
+			break
 		}
 	}
 	return sanitizeSummonerMatch(out), nil
@@ -1772,28 +1802,362 @@ func buildParticipant(cat *staticCatalog, ddVer string, pm map[string]any) Summo
 	}
 	cs := asInt(st["minion_kill"]) + asInt(st["neutral_minion_kill"])
 	pos := normalizePosition(asString(pm["position"]))
+	taken := asInt(st["total_damage_taken"])
+	if taken == 0 {
+		taken = asInt(st["damage_taken"])
+	}
+	vis := asInt(st["vision_score"])
+	if vis == 0 {
+		vis = asInt(st["ward_place"]) + asInt(st["ward_kill"])
+	}
+	multiLabel := ""
+	switch asInt(st["largest_multi_kill"]) {
+	case 5:
+		multiLabel = "五杀"
+	case 4:
+		multiLabel = "四杀"
+	case 3:
+		multiLabel = "三杀"
+	}
+	if multiLabel == "" {
+		if asInt(st["penta_kills"]) > 0 {
+			multiLabel = "五杀"
+		} else if asInt(st["quadra_kills"]) > 0 {
+			multiLabel = "四杀"
+		} else if asInt(st["triple_kills"]) > 0 {
+			multiLabel = "三杀"
+		}
+	}
+	isMvp := asBool(st["is_mvp"])
+	kpVal := asFloat(st["kill_participation"])
+	if kpVal > 0 && kpVal <= 1.0 {
+		kpVal *= 100.0
+	}
+	dmgShVal := asFloat(st["damage_share"])
+	if dmgShVal > 0 && dmgShVal <= 1.0 {
+		dmgShVal *= 100.0
+	}
 	return SummonerMatchParticipant{
-		RiotID:          rid,
-		TeamKey:         asString(pm["team_key"]),
-		Position:        pos,
-		PositionZh:      TranslatePosition(pos),
-		ChampionID:      cid,
-		ChampionKey:     cKey,
-		ChampionNameZh:  cName,
-		ChampionIconURL: cIcon,
-		Level:           asInt(st["champion_level"]),
-		Kills:           asInt(st["kill"]),
-		Deaths:          asInt(st["death"]),
-		Assists:         asInt(st["assist"]),
-		CS:              cs,
-		Damage:          asInt(st["total_damage_dealt_to_champions"]),
-		Gold:            asInt(st["gold_earned"]),
-		OpScore:         round2(asFloat(st["op_score"])),
-		OpScoreRank:     asInt(st["op_score_rank"]),
-		Result:          asString(st["result"]),
-		Items:           items,
-		Spells:          spells,
-		PrimaryRune:     primRune,
+		RiotID:            rid,
+		TeamKey:           asString(pm["team_key"]),
+		Position:          pos,
+		PositionZh:        TranslatePosition(pos),
+		ChampionID:        cid,
+		ChampionKey:       cKey,
+		ChampionNameZh:    cName,
+		ChampionIconURL:   cIcon,
+		Level:             asInt(st["champion_level"]),
+		Kills:             asInt(st["kill"]),
+		Deaths:            asInt(st["death"]),
+		Assists:           asInt(st["assist"]),
+		CS:                cs,
+		Damage:            asInt(st["total_damage_dealt_to_champions"]),
+		Gold:              asInt(st["gold_earned"]),
+		DamageTaken:       taken,
+		VisionScore:       vis,
+		KillParticipation: roundPct(kpVal),
+		DamageShare:       roundPct(dmgShVal),
+		MultiKillLabel:    multiLabel,
+		IsMvp:             isMvp,
+		OpScore:           round2(asFloat(st["op_score"])),
+		OpScoreRank:       asInt(st["op_score_rank"]),
+		Result:            asString(st["result"]),
+		Items:             items,
+		Spells:            spells,
+		PrimaryRune:       primRune,
+	}
+}
+
+func enrichParticipantsMetrics(parts []SummonerMatchParticipant, durSec int) {
+	enrichParticipantsMetricsWithTeams(parts, durSec, nil, nil)
+}
+
+func enrichParticipantsMetricsWithTeams(parts []SummonerMatchParticipant, durSec int, metaKills, metaDmg map[string]int) {
+	if len(parts) == 0 {
+		return
+	}
+	teamCounts := map[string]int{}
+	teamKills := map[string]int{}
+	teamDmg := map[string]int{}
+	for i := range parts {
+		tk := strings.ToUpper(parts[i].TeamKey)
+		teamCounts[tk]++
+		teamKills[tk] += parts[i].Kills
+		teamDmg[tk] += parts[i].Damage
+	}
+	for tk, k := range metaKills {
+		if k > teamKills[tk] {
+			teamKills[tk] = k
+		}
+	}
+	for tk, d := range metaDmg {
+		if d > teamDmg[tk] {
+			teamDmg[tk] = d
+		}
+	}
+
+	mins := math.Max(1.0, float64(durSec)/60.0)
+	mvpIdx, svpIdx := -1, -1
+	bestWinOp, bestLoseOp := -1.0, -1.0
+
+	for i := range parts {
+		p := &parts[i]
+		tk := strings.ToUpper(p.TeamKey)
+		// Only derive team ratios when full team data or team summary metadata is present
+		hasTeamContext := teamCounts[tk] >= 2 || (metaKills != nil && metaKills[tk] > 0)
+		if hasTeamContext && p.KillParticipation <= 0 && teamKills[tk] > 0 {
+			kp := math.Round(float64(p.Kills+p.Assists)*1000.0/float64(teamKills[tk])) / 10.0
+			if kp > 100.0 {
+				kp = 100.0
+			}
+			p.KillParticipation = kp
+		}
+		if (teamCounts[tk] >= 2 || (metaDmg != nil && metaDmg[tk] > 0)) && p.DamageShare <= 0 && teamDmg[tk] > 0 {
+			ds := math.Round(float64(p.Damage)*1000.0/float64(teamDmg[tk])) / 10.0
+			if ds > 100.0 {
+				ds = 100.0
+			}
+			p.DamageShare = ds
+		}
+		p.CsPerMin = math.Round(float64(p.CS)*10.0/mins) / 10.0
+		p.DamagePerMin = int(math.Round(float64(p.Damage) / mins))
+		p.GoldPerMin = int(math.Round(float64(p.Gold) / mins))
+
+		if len(parts) >= 2 {
+			if strings.EqualFold(p.Result, "WIN") && p.OpScore > bestWinOp {
+				bestWinOp = p.OpScore
+				mvpIdx = i
+			} else if strings.EqualFold(p.Result, "LOSE") && p.OpScore > bestLoseOp {
+				bestLoseOp = p.OpScore
+				svpIdx = i
+			}
+		} else {
+			if strings.EqualFold(p.Result, "WIN") && p.OpScoreRank == 1 {
+				p.IsMvp = true
+			} else if strings.EqualFold(p.Result, "LOSE") && p.OpScoreRank == 1 {
+				p.IsSvp = true
+			}
+		}
+	}
+	if mvpIdx >= 0 && !parts[mvpIdx].IsMvp {
+		parts[mvpIdx].IsMvp = true
+	}
+	if svpIdx >= 0 {
+		parts[svpIdx].IsSvp = true
+	}
+}
+
+func resolveTierBaselineMMR(tier, division string, lp int) float64 {
+	t := strings.ToUpper(strings.TrimSpace(tier))
+	base := 1350.0
+	switch {
+	case strings.Contains(t, "CHALLENGER") || strings.Contains(t, "王者"):
+		base = 2750
+	case strings.Contains(t, "GRANDMASTER") || strings.Contains(t, "宗师"):
+		base = 2480
+	case strings.Contains(t, "MASTER") || strings.Contains(t, "大师"):
+		base = 2220
+	case strings.Contains(t, "DIAMOND") || strings.Contains(t, "钻石"):
+		base = 1920
+	case strings.Contains(t, "EMERALD") || strings.Contains(t, "翡翠"):
+		base = 1710
+	case strings.Contains(t, "PLATINUM") || strings.Contains(t, "铂金"):
+		base = 1530
+	case strings.Contains(t, "GOLD") || strings.Contains(t, "黄金"):
+		base = 1360
+	case strings.Contains(t, "SILVER") || strings.Contains(t, "白银"):
+		base = 1210
+	case strings.Contains(t, "BRONZE") || strings.Contains(t, "黄铜"):
+		base = 1060
+	case strings.Contains(t, "IRON") || strings.Contains(t, "黑铁"):
+		base = 920
+	}
+	div := strings.ToUpper(strings.TrimSpace(division))
+	divOff := 0.0
+	switch div {
+	case "I", "1":
+		divOff = 90
+	case "II", "2":
+		divOff = 50
+	case "III", "3":
+		divOff = 20
+	}
+	lpBoost := math.Max(0, math.Min(260, float64(lp)*0.4))
+	return base + divOff + lpBoost
+}
+
+func computeSummonerProfileStats(out *SummonerProfileResponse) {
+	if out == nil {
+		return
+	}
+	baseline := 1350.0
+	if len(out.Ranks) > 0 {
+		solo := out.Ranks[0]
+		for _, r := range out.Ranks {
+			if strings.Contains(r.QueueType, "单双") {
+				solo = r
+				break
+			}
+		}
+		baseline = resolveTierBaselineMMR(solo.Tier, solo.Division, solo.LP)
+	}
+
+	var valid []SummonerMatchEntry
+	for _, m := range out.RecentMatches {
+		if !strings.EqualFold(m.Result, "REMAKE") {
+			valid = append(valid, m)
+		}
+	}
+
+	winRate, avgKda, avgOp := 50.0, 2.5, 9.0
+	isTenScale := false
+	streak := 0
+	if n := len(valid); n > 0 {
+		wins, sumK, sumD, sumA := 0, 0, 0, 0
+		sumOp, sumKp, kpCnt, sumDmgSh, dmgCnt, sumCsM, sumVis := 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0
+		sumDpm, sumGpm, mvpCnt, svpCnt, opCnt := 0, 0, 0, 0, 0
+		maxOp := 0.0
+		lobbySum, lobbyCnt := 0.0, 0
+		for _, m := range valid {
+			f := m.Focus
+			if strings.EqualFold(m.Result, "WIN") {
+				wins++
+			}
+			sumK += f.Kills
+			sumD += f.Deaths
+			sumA += f.Assists
+			if f.OpScore > 0 {
+				sumOp += f.OpScore
+				opCnt++
+				if f.OpScore > maxOp {
+					maxOp = f.OpScore
+				}
+			}
+			if f.KillParticipation > 0 {
+				sumKp += f.KillParticipation
+				kpCnt++
+			}
+			if f.DamageShare > 0 {
+				sumDmgSh += f.DamageShare
+				dmgCnt++
+			}
+			sumCsM += f.CsPerMin
+			sumDpm += f.DamagePerMin
+			sumGpm += f.GoldPerMin
+			sumVis += float64(f.VisionScore)
+			if f.IsMvp {
+				mvpCnt++
+			}
+			if f.IsSvp {
+				svpCnt++
+			}
+			if m.AverageTier != "" && (strings.Contains(m.GameType, "RANKED") || strings.Contains(m.GameType, "排位")) {
+				tp := strings.Fields(m.AverageTier)
+				tName := tp[0]
+				tDiv := ""
+				if len(tp) > 1 {
+					tDiv = tp[1]
+				}
+				lobbySum += resolveTierBaselineMMR(tName, tDiv, 50)
+				lobbyCnt++
+			}
+		}
+		if opCnt > 0 && maxOp <= 10.5 {
+			isTenScale = true
+		}
+		if lobbyCnt >= 2 {
+			lobbyAvg := lobbySum / float64(lobbyCnt)
+			if lobbyAvg > baseline {
+				baseline = baseline*0.35 + lobbyAvg*0.65
+			}
+		}
+		firstWin := strings.EqualFold(valid[0].Result, "WIN")
+		for _, m := range valid {
+			w := strings.EqualFold(m.Result, "WIN")
+			if w == firstWin {
+				if firstWin {
+					streak++
+				} else {
+					streak--
+				}
+			} else {
+				break
+			}
+		}
+		winRate = roundPct(float64(wins) * 100.0 / float64(n))
+		denD := math.Max(1.0, float64(sumD))
+		avgKda = round2(float64(sumK+sumA) / denD)
+		if opCnt > 0 {
+			avgOp = math.Round((sumOp/float64(opCnt))*10.0) / 10.0
+		} else if isTenScale {
+			avgOp = 5.0
+		}
+
+		out.RecentWinRate = winRate
+		out.AvgKdaRatio = avgKda
+		out.AvgKdaLine = fmt.Sprintf("%.1f / %.1f / %.1f", float64(sumK)/float64(n), float64(sumD)/float64(n), float64(sumA)/float64(n))
+		out.AvgOpScore = avgOp
+		if kpCnt > 0 {
+			out.AvgKp = math.Round((sumKp/float64(kpCnt))*10.0) / 10.0
+		}
+		if dmgCnt > 0 {
+			out.AvgDmgShare = math.Round((sumDmgSh/float64(dmgCnt))*10.0) / 10.0
+		}
+		out.AvgCsPerMin = math.Round((sumCsM/float64(n))*10.0) / 10.0
+		out.AvgDpm = sumDpm / n
+		out.AvgGpm = sumGpm / n
+		out.AvgVision = math.Round((sumVis/float64(n))*10.0) / 10.0
+		out.MvpCount = mvpCnt
+		out.SvpCount = svpCnt
+		out.CurrentStreak = streak
+	} else {
+		out.RecentWinRate = 50.0
+		out.AvgKdaRatio = 2.5
+		out.AvgKdaLine = "0.0 / 0.0 / 0.0"
+		out.AvgOpScore = 9.0
+	}
+
+	opDelta := (avgOp - 9.2) * 18.0
+	if isTenScale {
+		opDelta = (avgOp - 5.2) * 28.0
+	}
+	formDelta := (winRate-50.0)*3.8 + opDelta + float64(streak)*16.0 + math.Max(-1.5, math.Min(4.0, avgKda-2.4))*20.0
+	formDelta = math.Max(-240, math.Min(320, formDelta))
+	finalElo := math.Round(math.Max(750, math.Min(3200, baseline+formDelta)))
+	out.EstimatedMmr = int(finalElo)
+	switch {
+	case finalElo >= 2450:
+		out.MmrGrade = "S+"
+	case finalElo >= 2100:
+		out.MmrGrade = "S"
+	case finalElo >= 1800:
+		out.MmrGrade = "A"
+	case finalElo >= 1520:
+		out.MmrGrade = "B"
+	case finalElo >= 1280:
+		out.MmrGrade = "C"
+	default:
+		out.MmrGrade = "D"
+	}
+	switch {
+	case finalElo >= 2650:
+		out.MmrTierHint = "最强王者水准"
+	case finalElo >= 2420:
+		out.MmrTierHint = "傲世宗师水准"
+	case finalElo >= 2180:
+		out.MmrTierHint = "超凡大师水准"
+	case finalElo >= 1880:
+		out.MmrTierHint = "璀璨钻石水准"
+	case finalElo >= 1680:
+		out.MmrTierHint = "流光翡翠水准"
+	case finalElo >= 1500:
+		out.MmrTierHint = "华贵铂金水准"
+	case finalElo >= 1330:
+		out.MmrTierHint = "荣耀黄金水准"
+	case finalElo >= 1180:
+		out.MmrTierHint = "不屈白银水准"
+	default:
+		out.MmrTierHint = "黄铜及以下水准"
 	}
 }
 
@@ -2093,6 +2457,21 @@ func asFloat(v any) float64 {
 		return f
 	default:
 		return 0
+	}
+}
+
+func asBool(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case string:
+		return strings.EqualFold(x, "true") || x == "1"
+	case float64:
+		return x != 0
+	case int:
+		return x != 0
+	default:
+		return false
 	}
 }
 
