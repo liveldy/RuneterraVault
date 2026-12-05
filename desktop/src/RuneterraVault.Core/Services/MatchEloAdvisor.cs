@@ -14,6 +14,7 @@ public sealed class ScoutPlayerSummary
     public string AssignedChampionKey { get; init; } = "";
     public string AssignedChampionName { get; init; } = "";
     public string AssignedChampionIconUrl { get; init; } = "";
+    public string FallbackAvatarUrl { get; init; } = "";
     public double EloScore { get; init; }
     public string EloGrade { get; init; } = "B";
     public double RecentWinRate { get; init; }
@@ -132,7 +133,8 @@ public static class MatchEloAdvisor
         string assignedChampionName,
         string assignedChampionIconUrl,
         IReadOnlyList<MetaSummonerRankEntry> ranks,
-        IReadOnlyList<MetaSummonerMatchEntry> recentMatches)
+        IReadOnlyList<MetaSummonerMatchEntry> recentMatches,
+        string fallbackAvatarUrl = "")
     {
         var solo = ranks.FirstOrDefault(r => r.QueueType.Contains("单双")) ?? ranks.FirstOrDefault();
         var baseline = solo is not null ? ResolveTierBaseline(solo.Tier, solo.Division, solo.Lp) : 1350.0;
@@ -237,6 +239,7 @@ public static class MatchEloAdvisor
             AssignedChampionKey = assignedChampionKey,
             AssignedChampionName = assignedChampionName,
             AssignedChampionIconUrl = assignedChampionIconUrl,
+            FallbackAvatarUrl = fallbackAvatarUrl,
             EloScore = finalElo,
             EloGrade = grade,
             RecentWinRate = winRate,

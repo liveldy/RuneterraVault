@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -54,8 +55,12 @@ public sealed class SgpMatchClient : IDisposable
     public SgpMatchClient(LeagueClientLcuService lcu)
     {
         _lcu = lcu;
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("RuneterraVault/1.0 LeagueOfLegendsClient");
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All
+        };
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LeagueOfLegendsClient/16.23 (rcp-be-lol-match-history)");
     }
 
     public string? LastError { get; private set; }
@@ -72,50 +77,111 @@ public sealed class SgpMatchClient : IDisposable
         CancellationToken ct = default)
     {
         LastError = null;
-        var conn = await _lcu.TryConnectAsync(ct).ConfigureAwait(false);
-        if (conn is null)
+        var connected = await _lcu.TryConnectAnyAsync(ct).ConfigureAwait(false);
+        if (!connected)
         {
-            LastError = "未检测到运行中的英雄联盟客户端：国服 SGP 战绩接口需读取本地客户端会话令牌，请先启动并登录英雄联盟客户端后重试。";
+            LastError = "未检测到运行中的英雄联盟客户端或 Riot Client：国服 SGP 战绩接口需读取本地客户端会话令牌，请先启动并登录英雄联盟客户端后重试。";
             return null;
         }
 
         var platformId = await _lcu.GetPlatformIdAsync(ct).ConfigureAwait(false);
         var srv = ResolveServer(string.IsNullOrWhiteSpace(preferredSgpServerId) ? platformId : preferredSgpServerId);
+        var ver = NormalizeDDragonVersion(patchVersion);
 
-        JsonElement? summonerEl;
+        string puuid = "";
+        string gameName = "";
+        string tagLine = "";
+        int level = 0;
+        int iconId = 0;
         var query = (riotIdOrName ?? "").Trim();
-        if (string.IsNullOrEmpty(query) || string.Equals(query, "me", StringComparison.OrdinalIgnoreCase) || string.Equals(query, "self", StringComparison.OrdinalIgnoreCase))
+
+        // 1. Try LCU endpoints if direct LCU lockfile/cmdline is accessible
+        if (_lcu.IsLcuConnected)
         {
-            summonerEl = await _lcu.GetCurrentSummonerAsync(ct).ConfigureAwait(false);
-        }
-        else if (query.Contains('#'))
-        {
-            var idx = query.IndexOf('#');
-            summonerEl = await _lcu.ResolveSummonerAliasAsync(query[..idx].Trim(), query[(idx + 1)..].Trim(), ct).ConfigureAwait(false);
-        }
-        else
-        {
-            summonerEl = await _lcu.LookupSummonerAsync(query, ct).ConfigureAwait(false);
+            JsonElement? summonerEl = string.IsNullOrEmpty(query) || string.Equals(query, "me", StringComparison.OrdinalIgnoreCase) || string.Equals(query, "self", StringComparison.OrdinalIgnoreCase)
+                ? await _lcu.GetCurrentSummonerAsync(ct).ConfigureAwait(false)
+                : query.Contains('#')
+                    ? await _lcu.ResolveSummonerAliasAsync(query[..query.IndexOf('#')].Trim(), query[(query.IndexOf('#') + 1)..].Trim(), ct).ConfigureAwait(false)
+                    : await _lcu.LookupSummonerAsync(query, ct).ConfigureAwait(false);
+
+            if (summonerEl is { ValueKind: JsonValueKind.Object } sumObj)
+            {
+                puuid = Str(sumObj, "puuid");
+                gameName = Str(sumObj, "gameName");
+                tagLine = Str(sumObj, "tagLine");
+                if (string.IsNullOrWhiteSpace(gameName)) gameName = Str(sumObj, "displayName");
+                level = Int(sumObj, "summonerLevel");
+                if (level <= 0) level = Int(sumObj, "level");
+                iconId = Int(sumObj, "profileIconId");
+            }
         }
 
-        if (summonerEl is not { ValueKind: JsonValueKind.Object } sumObj)
+        // 2. Non-admin Riot Client + Tencent SGP resolution fallback (essential on WeGame elevated LCU)
+        if (string.IsNullOrWhiteSpace(puuid) && _lcu.IsRiotClientConnected)
         {
-            LastError = $"未在 {srv.NameZh} 客户端检索到召唤师「{riotIdOrName}」，请输入完整的 国服ID#数字标签（如 玩家名#12345）或输入「me」查询当前登录账号。";
+            if (string.IsNullOrEmpty(query) || string.Equals(query, "me", StringComparison.OrdinalIgnoreCase) || string.Equals(query, "self", StringComparison.OrdinalIgnoreCase))
+            {
+                var me = await _lcu.GetRiotClientAuthSummaryAsync(ct).ConfigureAwait(false);
+                if (me is not null)
+                {
+                    puuid = me.Puuid;
+                    gameName = me.GameName;
+                    tagLine = me.TagLine;
+                    if (string.IsNullOrWhiteSpace(preferredSgpServerId) && !string.IsNullOrWhiteSpace(me.PlatformId))
+                        srv = ResolveServer(me.PlatformId);
+                }
+            }
+            else if (query.Contains('#'))
+            {
+                var idx = query.IndexOf('#');
+                gameName = query[..idx].Trim();
+                tagLine = query[(idx + 1)..].Trim();
+                puuid = await _lcu.LookupPuuidByRiotIdViaRiotClientAsync(gameName, tagLine, ct).ConfigureAwait(false) ?? "";
+            }
+            else
+            {
+                // Fallback attempt: bare name without #tag or auto-resolve current user if matching name
+                var me = await _lcu.GetRiotClientAuthSummaryAsync(ct).ConfigureAwait(false);
+                if (me is not null && string.Equals(me.GameName, query, StringComparison.OrdinalIgnoreCase))
+                {
+                    puuid = me.Puuid;
+                    gameName = me.GameName;
+                    tagLine = me.TagLine;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(puuid))
+        {
+            LastError = $"未在 {srv.NameZh} 客户端检索到召唤师「{riotIdOrName}」，请输入完整的 国服ID#数字标签（如 奇迹行者还在刷野#45389）或输入「me」查询当前登录账号。";
             return null;
         }
 
-        var puuid = Str(sumObj, "puuid");
-        var gameName = Str(sumObj, "gameName");
-        var tagLine = Str(sumObj, "tagLine");
-        var displayName = Str(sumObj, "displayName");
-        if (string.IsNullOrWhiteSpace(gameName)) gameName = displayName;
-        var fullRiotId = !string.IsNullOrWhiteSpace(tagLine) ? $"{gameName}#{tagLine}" : gameName;
-        var level = Int(sumObj, "summonerLevel");
-        var iconId = Int(sumObj, "profileIconId");
-        var ver = NormalizeDDragonVersion(patchVersion);
+        if (level <= 0 || iconId <= 0)
+        {
+            var sgpInfo = await FetchSgpSummonerSummaryAsync(puuid, srv, ct).ConfigureAwait(false);
+            if (sgpInfo is { ValueKind: JsonValueKind.Object } infoObj)
+            {
+                if (level <= 0) level = Math.Max(Int(infoObj, "level"), Int(infoObj, "summonerLevel"));
+                if (iconId <= 0) iconId = Int(infoObj, "profileIconId");
+                if (string.IsNullOrWhiteSpace(gameName)) gameName = Str(infoObj, "name");
+            }
+        }
 
-        var ranks = await FetchRanksAsync(puuid, srv, ct).ConfigureAwait(false);
-        var matches = await FetchMatchEntriesAsync(puuid, srv, catalog, ver, 20, ct).ConfigureAwait(false);
+        var fullRiotId = !string.IsNullOrWhiteSpace(tagLine) ? $"{gameName}#{tagLine}" : gameName;
+        if (string.IsNullOrWhiteSpace(fullRiotId)) fullRiotId = puuid[..Math.Min(12, puuid.Length)];
+
+        var ranksTask = FetchRanksAsync(puuid, srv, ct);
+        var matchesTask = FetchMatchEntriesAsync(puuid, srv, catalog, ver, 20, ct);
+        await Task.WhenAll(ranksTask, matchesTask).ConfigureAwait(false);
+
+        var ranks = ranksTask.Result;
+        var matches = matchesTask.Result;
+        if (string.IsNullOrWhiteSpace(gameName) && matches.Count > 0)
+        {
+            var firstFocus = matches[0].Focus;
+            if (!string.IsNullOrWhiteSpace(firstFocus.RiotId)) fullRiotId = firstFocus.RiotId;
+        }
         var topChamps = AggregateTopChampions(matches);
 
         return new MetaSummonerProfileResponse
@@ -134,6 +200,17 @@ public sealed class SgpMatchClient : IDisposable
         };
     }
 
+    public async Task<JsonElement?> FetchSgpSummonerSummaryAsync(string puuid, SgpServerDescriptor srv, CancellationToken ct = default)
+    {
+        var tok = await _lcu.GetEntitlementsAccessTokenAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(tok)) return null;
+        var url = $"{srv.CommonBaseUrl}/summoner-ledge/v1/regions/{Uri.EscapeDataString(srv.SubId)}/summoners/puuids";
+        var arr = await PostSgpJsonAsync(url, tok, new[] { puuid }, ct).ConfigureAwait(false);
+        if (arr is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() > 0)
+            return list[0];
+        return null;
+    }
+
     public async Task<List<MetaSummonerMatchEntry>> FetchMatchEntriesAsync(
         string puuid,
         SgpServerDescriptor srv,
@@ -146,14 +223,17 @@ public sealed class SgpMatchClient : IDisposable
         var entitlements = await _lcu.GetEntitlementsAccessTokenAsync(ct).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(entitlements))
         {
-            var sgpUrl = $"{srv.MatchHistoryBaseUrl}/match-history-query/v1/products/lol/player/{Uri.EscapeDataString(puuid)}/SUMMARY?startIndex=0&count={count}";
-            var sgpJson = await GetSgpJsonAsync(sgpUrl, entitlements, ct).ConfigureAwait(false);
-            if (sgpJson is { ValueKind: JsonValueKind.Object } root &&
-                root.TryGetProperty("games", out var gamesArr) &&
-                gamesArr.ValueKind == JsonValueKind.Array &&
-                gamesArr.GetArrayLength() > 0)
+            foreach (var tryCount in count > 10 ? new[] { count, 10 } : new[] { count })
             {
-                return ParseSgpGamesArray(gamesArr, puuid, catalog, ver);
+                var sgpUrl = $"{srv.MatchHistoryBaseUrl}/match-history-query/v1/products/lol/player/{Uri.EscapeDataString(puuid)}/SUMMARY?startIndex=0&count={tryCount}";
+                var sgpJson = await GetSgpJsonAsync(sgpUrl, entitlements, ct).ConfigureAwait(false);
+                if (sgpJson is { ValueKind: JsonValueKind.Object } root &&
+                    root.TryGetProperty("games", out var gamesArr) &&
+                    gamesArr.ValueKind == JsonValueKind.Array &&
+                    gamesArr.GetArrayLength() > 0)
+                {
+                    return ParseSgpGamesArray(gamesArr, puuid, catalog, ver);
+                }
             }
         }
 
@@ -175,11 +255,16 @@ public sealed class SgpMatchClient : IDisposable
         SgpServerDescriptor srv,
         CancellationToken ct = default)
     {
+        var tokens = new List<string>();
+        var accessTok = await _lcu.GetEntitlementsAccessTokenAsync(ct).ConfigureAwait(false);
         var leagueTok = await _lcu.GetLeagueSessionTokenAsync(ct).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(leagueTok))
+        if (!string.IsNullOrWhiteSpace(accessTok)) tokens.Add(accessTok);
+        if (!string.IsNullOrWhiteSpace(leagueTok) && !tokens.Contains(leagueTok)) tokens.Add(leagueTok);
+
+        foreach (var tok in tokens)
         {
             var url = $"{srv.CommonBaseUrl}/leagues-ledge/v2/rankedStats/puuid/{Uri.EscapeDataString(puuid)}";
-            var json = await GetSgpJsonAsync(url, leagueTok, ct).ConfigureAwait(false);
+            var json = await GetSgpJsonAsync(url, tok, ct).ConfigureAwait(false);
             if (json is { ValueKind: JsonValueKind.Object } obj &&
                 obj.TryGetProperty("queues", out var qs) &&
                 qs.ValueKind == JsonValueKind.Array)
@@ -189,15 +274,36 @@ public sealed class SgpMatchClient : IDisposable
             }
         }
 
-        var lcuRanked = await _lcu.GetRankedStatsAsync(puuid, ct).ConfigureAwait(false);
-        if (lcuRanked is { ValueKind: JsonValueKind.Object } rObj &&
-            rObj.TryGetProperty("queues", out var rQs) &&
-            rQs.ValueKind == JsonValueKind.Array)
+        if (_lcu.IsLcuConnected)
         {
-            return ParseRankedQueues(rQs);
+            var lcuRanked = await _lcu.GetRankedStatsAsync(puuid, ct).ConfigureAwait(false);
+            if (lcuRanked is { ValueKind: JsonValueKind.Object } rObj &&
+                rObj.TryGetProperty("queues", out var rQs) &&
+                rQs.ValueKind == JsonValueKind.Array)
+            {
+                return ParseRankedQueues(rQs);
+            }
         }
 
         return new List<MetaSummonerRankEntry>();
+    }
+
+    private async Task<JsonElement?> PostSgpJsonAsync(string url, string bearerToken, object payload, CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            req.Content = JsonContent.Create(payload);
+            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+            return await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private async Task<JsonElement?> GetSgpJsonAsync(string url, string bearerToken, CancellationToken ct)
@@ -232,11 +338,14 @@ public sealed class SgpMatchClient : IDisposable
             var total = wins + losses;
             var wr = total > 0 ? Math.Round(wins * 100.0 / total, 1) : 0;
             var tierKey = tier.ToLowerInvariant();
+            var div = Str(q, "division");
+            if (string.IsNullOrWhiteSpace(div) || div == "NA") div = Str(q, "rank");
+            if (div == "NA" || div == "NONE") div = "";
             list.Add(new MetaSummonerRankEntry
             {
                 QueueType = TranslateQueueType(qt),
                 Tier = TranslateTierName(tier),
-                Division = Str(q, "division"),
+                Division = div,
                 Lp = Int(q, "leaguePoints"),
                 Wins = wins,
                 Losses = losses,
@@ -253,7 +362,9 @@ public sealed class SgpMatchClient : IDisposable
         IReadOnlyList<MetaChampionCatalogEntry> catalog,
         string ddVer)
     {
-        var champMap = catalog.ToDictionary(c => c.ChampionId, c => c);
+        var champMap = catalog
+            .GroupBy(c => c.ChampionId)
+            .ToDictionary(g => g.Key, g => g.First());
         var entries = new List<MetaSummonerMatchEntry>();
 
         foreach (var g in gamesArr.EnumerateArray())
@@ -296,7 +407,10 @@ public sealed class SgpMatchClient : IDisposable
                     var key = cEntry?.Key ?? Str(p, "championName");
                     var nameZh = cEntry?.NameZh ?? key;
 
-                    var riotId = $"{Str(p, "riotIdGameName")}#{Str(p, "riotIdTagline")}".Trim('#');
+                    var rName = Str(p, "riotIdGameName");
+                    var rTag = Str(p, "riotIdTagline");
+                    if (string.IsNullOrWhiteSpace(rTag)) rTag = Str(p, "riotIdTagLine");
+                    var riotId = $"{rName}#{rTag}".Trim('#');
                     if (string.IsNullOrWhiteSpace(riotId))
                         riotId = Str(p, "summonerName");
 
@@ -419,7 +533,9 @@ public sealed class SgpMatchClient : IDisposable
         IReadOnlyList<MetaChampionCatalogEntry> catalog,
         string ddVer)
     {
-        var champMap = catalog.ToDictionary(c => c.ChampionId, c => c);
+        var champMap = catalog
+            .GroupBy(c => c.ChampionId)
+            .ToDictionary(g => g.Key, g => g.First());
         var list = new List<MetaSummonerMatchEntry>();
 
         foreach (var g in lcuArr.EnumerateArray())

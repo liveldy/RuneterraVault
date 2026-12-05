@@ -8,7 +8,8 @@ using System.Text.RegularExpressions;
 namespace RuneterraVault.Core.Services;
 
 /// <summary>
-/// Read-only official LoL Client (LCU) &amp; Live Client Data API connector.
+/// Read-only official LoL Client (LCU), Riot Client Services, and Live Client Data (port 2999) connector.
+/// Supports both global Riot lockfiles and Tencent WeGame elevated clients (non-admin fallback via Riot Client lockfile + SGP).
 /// Strictly read-only GET queries; never automates queue accept, pick/ban, or memory hooks.
 /// </summary>
 public sealed partial class LeagueClientLcuService : IDisposable
@@ -21,10 +22,19 @@ public sealed partial class LeagueClientLcuService : IDisposable
         string? InstallDir,
         string LockfilePath);
 
+    public sealed record RiotClientAuthSummary(
+        string Puuid,
+        string PlatformId,
+        string GameName,
+        string TagLine,
+        string AccessToken);
+
     private readonly AppSettingsStore _settings;
     private readonly object _lock = new();
     private HttpClient? _lcuHttp;
     private LcuConnectionInfo? _conn;
+    private HttpClient? _rcHttp;
+    private LcuConnectionInfo? _rcConn;
     private readonly HttpClient _liveClientHttp;
 
     [GeneratedRegex(@"--app-port=(\d+)")]
@@ -59,14 +69,45 @@ public sealed partial class LeagueClientLcuService : IDisposable
         get { lock (_lock) return _conn; }
     }
 
-    public bool IsConnected => CurrentConnection is not null;
+    public LcuConnectionInfo? CurrentRiotClientConnection
+    {
+        get { lock (_lock) return _rcConn; }
+    }
+
+    public bool IsLcuConnected => CurrentConnection is not null;
+    public bool IsRiotClientConnected => CurrentRiotClientConnection is not null;
+    public bool IsConnected => IsLcuConnected || IsRiotClientConnected;
+
+    /// <summary>
+    /// True when LeagueClientUx.exe is running under higher privileges (common on WeGame),
+    /// hiding LCU commandline args from non-elevated processes while Riot Client IPC remains usable.
+    /// </summary>
+    public bool IsLeagueUxElevationRequired { get; private set; }
+
+    public async Task<bool> TryConnectAnyAsync(CancellationToken ct = default)
+    {
+        var lcuTask = TryConnectAsync(ct);
+        var rcTask = TryConnectRiotClientAsync(ct);
+        await Task.WhenAll(lcuTask, rcTask).ConfigureAwait(false);
+        return IsConnected;
+    }
 
     public async Task<LcuConnectionInfo?> TryConnectAsync(CancellationToken ct = default)
     {
-        var discovered = await Task.Run(DiscoverConnection, ct).ConfigureAwait(false);
+        IsLeagueUxElevationRequired = false;
+        var discovered = await Task.Run(DiscoverLcuConnection, ct).ConfigureAwait(false);
         if (discovered is null)
         {
-            ResetConnection();
+            ResetLcuConnection();
+            try
+            {
+                if (Process.GetProcessesByName("LeagueClientUx").Length > 0 ||
+                    Process.GetProcessesByName("LeagueClient").Length > 0)
+                {
+                    IsLeagueUxElevationRequired = true;
+                }
+            }
+            catch { }
             return null;
         }
 
@@ -81,39 +122,82 @@ public sealed partial class LeagueClientLcuService : IDisposable
             }
 
             _lcuHttp?.Dispose();
-            var handler = new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (msg, _, _, errors) =>
-                    errors == SslPolicyErrors.None ||
-                    (msg?.RequestUri?.IsLoopback == true && msg.RequestUri.Port == discovered.Port)
-            };
-            var client = new HttpClient(handler)
-            {
-                BaseAddress = new Uri($"https://127.0.0.1:{discovered.Port}"),
-                Timeout = TimeSpan.FromSeconds(6)
-            };
-            var authBytes = Encoding.ASCII.GetBytes($"riot:{discovered.Token}");
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(authBytes));
-            client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            _lcuHttp = client;
+            _lcuHttp = BuildLoopbackClient(discovered.Port, discovered.Token);
             _conn = discovered;
         }
 
-        // Verify live responsiveness with a fast read-only phase probe
         var phase = await GetStringRawAsync("/lol-gameflow/v1/gameflow-phase", ct).ConfigureAwait(false);
         if (phase is null)
         {
             var me = await GetJsonAsync("/lol-summoner/v1/current-summoner", ct).ConfigureAwait(false);
             if (me is null)
             {
-                ResetConnection();
+                ResetLcuConnection();
                 return null;
             }
         }
         return CurrentConnection;
     }
 
+    public async Task<LcuConnectionInfo?> TryConnectRiotClientAsync(CancellationToken ct = default)
+    {
+        var discovered = await Task.Run(DiscoverRiotClientConnection, ct).ConfigureAwait(false);
+        if (discovered is null)
+        {
+            ResetRiotClientConnection();
+            return null;
+        }
+
+        lock (_lock)
+        {
+            if (_rcConn is not null &&
+                _rcConn.Port == discovered.Port &&
+                string.Equals(_rcConn.Token, discovered.Token, StringComparison.Ordinal) &&
+                _rcHttp is not null)
+            {
+                return _rcConn;
+            }
+
+            _rcHttp?.Dispose();
+            _rcHttp = BuildLoopbackClient(discovered.Port, discovered.Token);
+            _rcConn = discovered;
+        }
+
+        var auth = await GetRiotClientJsonAsync("/rso-auth/v1/authorization", ct).ConfigureAwait(false);
+        if (auth is null)
+        {
+            ResetRiotClientConnection();
+            return null;
+        }
+        return CurrentRiotClientConnection;
+    }
+
+    private static HttpClient BuildLoopbackClient(int port, string token)
+    {
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (msg, _, _, errors) =>
+                errors == SslPolicyErrors.None ||
+                (msg?.RequestUri?.IsLoopback == true && msg.RequestUri.Port == port)
+        };
+        var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri($"https://127.0.0.1:{port}"),
+            Timeout = TimeSpan.FromSeconds(6)
+        };
+        var authBytes = Encoding.ASCII.GetBytes($"riot:{token}");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(authBytes));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return client;
+    }
+
     public void ResetConnection()
+    {
+        ResetLcuConnection();
+        ResetRiotClientConnection();
+    }
+
+    private void ResetLcuConnection()
     {
         lock (_lock)
         {
@@ -123,9 +207,41 @@ public sealed partial class LeagueClientLcuService : IDisposable
         }
     }
 
+    private void ResetRiotClientConnection()
+    {
+        lock (_lock)
+        {
+            _rcHttp?.Dispose();
+            _rcHttp = null;
+            _rcConn = null;
+        }
+    }
+
     public async Task<JsonElement?> GetJsonAsync(string path, CancellationToken ct = default)
     {
         var raw = await GetStringRawAsync(path, ct).ConfigureAwait(false);
+        return ParseJson(raw);
+    }
+
+    public async Task<JsonElement?> GetRiotClientJsonAsync(string path, CancellationToken ct = default)
+    {
+        HttpClient? http;
+        lock (_lock) http = _rcHttp;
+        if (http is null) return null;
+        try
+        {
+            using var resp = await http.GetAsync(path, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+            return ParseJson(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static JsonElement? ParseJson(string? raw)
+    {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         try
         {
@@ -154,6 +270,48 @@ public sealed partial class LeagueClientLcuService : IDisposable
             return null;
         }
     }
+
+    public async Task<RiotClientAuthSummary?> GetRiotClientAuthSummaryAsync(CancellationToken ct = default)
+    {
+        var authTask = GetRiotClientJsonAsync("/rso-auth/v1/authorization", ct);
+        var aliasTask = GetRiotClientJsonAsync("/player-account/aliases/v1/active", ct);
+        var tokTask = GetRiotClientJsonAsync("/entitlements/v1/token", ct);
+        await Task.WhenAll(authTask, aliasTask, tokTask).ConfigureAwait(false);
+
+        if (authTask.Result is not { ValueKind: JsonValueKind.Object } authObj) return null;
+        var puuid = authObj.TryGetProperty("subject", out var s) ? s.GetString() ?? "" : "";
+        var platform = authObj.TryGetProperty("currentPlatformId", out var p) ? p.GetString() ?? "" : "";
+
+        string gn = "", tl = "";
+        if (aliasTask.Result is { ValueKind: JsonValueKind.Object } alObj)
+        {
+            gn = alObj.TryGetProperty("game_name", out var g) ? g.GetString() ?? "" : "";
+            tl = alObj.TryGetProperty("tag_line", out var t) ? t.GetString() ?? "" : "";
+        }
+
+        string accessTok = "";
+        if (tokTask.Result is { ValueKind: JsonValueKind.Object } tkObj)
+            accessTok = tkObj.TryGetProperty("accessToken", out var at) ? at.GetString() ?? "" : "";
+
+        return string.IsNullOrWhiteSpace(puuid) ? null : new RiotClientAuthSummary(puuid, platform, gn, tl, accessTok);
+    }
+
+    public async Task<string?> LookupPuuidByRiotIdViaRiotClientAsync(string gameName, string tagLine, CancellationToken ct = default)
+    {
+        var res = await GetRiotClientJsonAsync(
+            $"/player-account/aliases/v1/lookup?gameName={Uri.EscapeDataString(gameName.Trim())}&tagLine={Uri.EscapeDataString(tagLine.Trim())}",
+            ct).ConfigureAwait(false);
+        if (res is { ValueKind: JsonValueKind.Array } arr && arr.GetArrayLength() > 0)
+        {
+            var first = arr[0];
+            if (first.TryGetProperty("puuid", out var p))
+                return p.GetString();
+        }
+        return null;
+    }
+
+    public Task<JsonElement?> GetRiotClientPresencesAsync(CancellationToken ct = default) =>
+        GetRiotClientJsonAsync("/chat/v4/presences", ct);
 
     public async Task<string?> GetGameflowPhaseAsync(CancellationToken ct = default) =>
         (await GetStringRawAsync("/lol-gameflow/v1/gameflow-phase", ct).ConfigureAwait(false))?.Trim().Trim('"');
@@ -202,8 +360,14 @@ public sealed partial class LeagueClientLcuService : IDisposable
     public async Task<string?> GetEntitlementsAccessTokenAsync(CancellationToken ct = default)
     {
         var el = await GetJsonAsync("/entitlements/v1/token", ct).ConfigureAwait(false);
-        if (el is not { ValueKind: JsonValueKind.Object } obj) return null;
-        return obj.TryGetProperty("accessToken", out var t) ? t.GetString() : null;
+        if (el is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("accessToken", out var t))
+            return t.GetString();
+
+        var rc = await GetRiotClientJsonAsync("/entitlements/v1/token", ct).ConfigureAwait(false);
+        if (rc is { ValueKind: JsonValueKind.Object } rcObj && rcObj.TryGetProperty("accessToken", out var rcTok))
+            return rcTok.GetString();
+
+        return null;
     }
 
     public async Task<string?> GetLeagueSessionTokenAsync(CancellationToken ct = default)
@@ -221,6 +385,10 @@ public sealed partial class LeagueClientLcuService : IDisposable
         if (!string.IsNullOrWhiteSpace(loginPlatform))
             return loginPlatform.Trim().Trim('"');
 
+        var rcAuth = await GetRiotClientJsonAsync("/rso-auth/v1/authorization", ct).ConfigureAwait(false);
+        if (rcAuth is { ValueKind: JsonValueKind.Object } rcObj && rcObj.TryGetProperty("currentPlatformId", out var cp))
+            return cp.GetString();
+
         var reg = await GetJsonAsync("/riotclient/region-locale", ct).ConfigureAwait(false);
         if (reg is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("region", out var r))
             return r.GetString();
@@ -229,7 +397,7 @@ public sealed partial class LeagueClientLcuService : IDisposable
     }
 
     /// <summary>
-    /// Official Riot Live Client Data API (port 2999, active only while a match is running in-game).
+    /// Official Riot Live Client Data API (port 2999, active only while a match is running in-game; zero admin needed).
     /// </summary>
     public async Task<JsonElement?> GetLiveClientAllGameDataAsync(CancellationToken ct = default)
     {
@@ -247,27 +415,22 @@ public sealed partial class LeagueClientLcuService : IDisposable
         }
     }
 
-    private LcuConnectionInfo? DiscoverConnection()
+    private LcuConnectionInfo? DiscoverLcuConnection()
     {
-        // 1. Check lockfiles near configured game data path & common Tencent/Riot install folders
-        foreach (var candidate in EnumerateLockfilePaths())
+        foreach (var candidate in EnumerateLcuLockfilePaths())
         {
             var parsed = TryReadLockfile(candidate);
             if (parsed is not null)
                 return parsed;
         }
 
-        // 2. Fallback: inspect LeagueClientUx.exe command line via WMI/PowerShell if lockfile lives in custom folder
         try
         {
             var procs = Process.GetProcessesByName("LeagueClientUx");
             if (procs.Length == 0) return null;
 
             string? mainModuleDir = null;
-            try
-            {
-                mainModuleDir = Path.GetDirectoryName(procs[0].MainModule?.FileName);
-            }
+            try { mainModuleDir = Path.GetDirectoryName(procs[0].MainModule?.FileName); }
             catch { }
 
             if (!string.IsNullOrWhiteSpace(mainModuleDir))
@@ -302,37 +465,71 @@ public sealed partial class LeagueClientLcuService : IDisposable
         return null;
     }
 
-    private IEnumerable<string> EnumerateLockfilePaths()
+    private LcuConnectionInfo? DiscoverRiotClientConnection()
+    {
+        foreach (var candidate in EnumerateRiotClientLockfilePaths())
+        {
+            var parsed = TryReadLockfile(candidate);
+            if (parsed is not null)
+                return parsed;
+        }
+        return null;
+    }
+
+    private IEnumerable<string> EnumerateInstallRoots()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void AddCandidate(List<string> list, string? p)
+        var roots = new List<string>();
+        void AddRoot(string? p)
         {
             if (string.IsNullOrWhiteSpace(p)) return;
             try
             {
                 var full = Path.GetFullPath(p);
-                if (seen.Add(full)) list.Add(full);
+                if (seen.Add(full)) roots.Add(full);
             }
             catch { }
         }
 
-        var list = new List<string>();
         var gameData = _settings.Current.DefaultGameDataPath;
         if (!string.IsNullOrWhiteSpace(gameData))
         {
-            var root = Directory.GetParent(gameData)?.Parent?.FullName ?? gameData;
-            AddCandidate(list, Path.Combine(root, "LeagueClient", "lockfile"));
-            AddCandidate(list, Path.Combine(root, "lockfile"));
+            AddRoot(Directory.GetParent(gameData)?.Parent?.FullName);
+            AddRoot(Directory.GetParent(gameData)?.FullName);
         }
 
-        AddCandidate(list, @"D:\WeGameApps\英雄联盟（含经典模式）\LeagueClient\lockfile");
-        AddCandidate(list, @"C:\WeGameApps\英雄联盟（含经典模式）\LeagueClient\lockfile");
-        AddCandidate(list, @"D:\WeGameApps\英雄联盟\LeagueClient\lockfile");
-        AddCandidate(list, @"C:\WeGameApps\英雄联盟\LeagueClient\lockfile");
-        AddCandidate(list, @"C:\Riot Games\League of Legends\lockfile");
-        AddCandidate(list, @"D:\Riot Games\League of Legends\lockfile");
-        AddCandidate(list, @"D:\Riot Games\League of Legends (PBE)\lockfile");
-        return list;
+        AddRoot(@"D:\WeGameApps\英雄联盟（含经典模式）");
+        AddRoot(@"C:\WeGameApps\英雄联盟（含经典模式）");
+        AddRoot(@"D:\WeGameApps\英雄联盟");
+        AddRoot(@"C:\WeGameApps\英雄联盟");
+        AddRoot(@"C:\Riot Games\League of Legends");
+        AddRoot(@"D:\Riot Games\League of Legends");
+        AddRoot(@"D:\Riot Games\League of Legends (PBE)");
+        return roots;
+    }
+
+    private IEnumerable<string> EnumerateLcuLockfilePaths()
+    {
+        foreach (var root in EnumerateInstallRoots())
+        {
+            yield return Path.Combine(root, "LeagueClient", "lockfile");
+            yield return Path.Combine(root, "lockfile");
+        }
+    }
+
+    private IEnumerable<string> EnumerateRiotClientLockfilePaths()
+    {
+        foreach (var root in EnumerateInstallRoots())
+        {
+            yield return Path.Combine(root, "Riot Client Data", "User Data", "Config", "lockfile");
+            yield return Path.Combine(root, "Riot Client Data", "Config", "lockfile");
+        }
+        var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localApp))
+        {
+            yield return Path.Combine(localApp, "Riot Games", "Riot Client", "Config", "lockfile");
+            yield return Path.Combine(localApp, "Riot Games", "Riot Client", "Data", "Config", "lockfile");
+        }
     }
 
     private static LcuConnectionInfo? TryReadLockfile(string lockfilePath)
@@ -343,7 +540,7 @@ public sealed partial class LeagueClientLcuService : IDisposable
             using var fs = new FileStream(lockfilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var sr = new StreamReader(fs, Encoding.UTF8);
             var line = sr.ReadToEnd().Trim();
-            // Format: processName:pid:port:token:protocol
+            if (string.IsNullOrWhiteSpace(line)) return null;
             var parts = line.Split(':');
             if (parts.Length < 5) return null;
             if (!int.TryParse(parts[1], out var pid)) return null;
@@ -355,7 +552,6 @@ public sealed partial class LeagueClientLcuService : IDisposable
             }
             catch
             {
-                // Stale lockfile from crashed/closed client
                 return null;
             }
             return new LcuConnectionInfo(port, parts[3], null, null, Path.GetDirectoryName(lockfilePath), lockfilePath);

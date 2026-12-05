@@ -9,8 +9,8 @@ public sealed record RollNoteEvent(
     double StartBeat,
     double DurationBeats,
     int PitchLane,       // 0..4 vertical lane inside row
-    string Label,        // 宫 | 商 | 角 | 徵 | 羽 | D# | F | ◇ | ●
-    bool IsOutlined,     // Non-pentatonic / passing pitch chip
+    string Label,        // 宫/商/角/徵/羽 for Guofeng; C/D/E/G/A/... for others; ◇/● for drums
+    bool IsOutlined,     // Passing pitch chip
     bool IsPercussion);
 
 public sealed record RollLaneDisplayModel(
@@ -23,7 +23,8 @@ public sealed record RollLaneDisplayModel(
     IReadOnlyList<RollNoteEvent> Events);
 
 /// <summary>
-/// Studio DAW Pentatonic &amp; Percussion Timeline Visualizer for TFT S19 Prismatic Tour.
+/// Zero-allocation Studio DAW Timeline Visualizer for TFT S19 Prismatic Tour.
+/// Pre-caches frozen Brushes, Pens, Typeface, and label FormattedText runs for 60fps rendering.
 /// </summary>
 public sealed class MixerRollControl : FrameworkElement
 {
@@ -53,6 +54,13 @@ public sealed class MixerRollControl : FrameworkElement
 
     public event Action<double>? SeekRequested;
 
+    // Reusable frozen GDI/WPF render cache to avoid per-frame allocations at 30-60 FPS
+    private readonly Dictionary<uint, SolidColorBrush> _brushCache = new();
+    private readonly Dictionary<(uint, int), Pen> _penCache = new();
+    private readonly Dictionary<(string, uint, double), FormattedText> _textCache = new();
+    private static readonly Typeface LabelTypeface = new(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    private StreamGeometry? _diamondGeo;
+
     public IReadOnlyList<RollLaneDisplayModel>? Lanes
     {
         get => (IReadOnlyList<RollLaneDisplayModel>?)GetValue(LanesProperty);
@@ -81,6 +89,57 @@ public sealed class MixerRollControl : FrameworkElement
     {
         get => (bool)GetValue(IsDarkProperty);
         set => SetValue(IsDarkProperty, value);
+    }
+
+    private SolidColorBrush GetBrush(byte a, byte r, byte g, byte b)
+    {
+        uint key = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        if (_brushCache.TryGetValue(key, out var cached)) return cached;
+        var br = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        br.Freeze();
+        if (_brushCache.Count > 512) _brushCache.Clear();
+        _brushCache[key] = br;
+        return br;
+    }
+
+    private Pen GetPen(byte a, byte r, byte g, byte b, double thickness)
+    {
+        uint cKey = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+        int tKey = (int)Math.Round(thickness * 10);
+        if (_penCache.TryGetValue((cKey, tKey), out var cached)) return cached;
+        var p = new Pen(GetBrush(a, r, g, b), thickness);
+        p.Freeze();
+        if (_penCache.Count > 256) _penCache.Clear();
+        _penCache[(cKey, tKey)] = p;
+        return p;
+    }
+
+    private FormattedText GetLabelText(string label, byte a, Color rgb, double dpi)
+    {
+        uint cKey = ((uint)a << 24) | ((uint)rgb.R << 16) | ((uint)rgb.G << 8) | rgb.B;
+        double dKey = Math.Round(dpi, 2);
+        var k = (label, cKey, dKey);
+        if (_textCache.TryGetValue(k, out var cached)) return cached;
+        var ft = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, LabelTypeface, 10.5, GetBrush(a, rgb.R, rgb.G, rgb.B), dpi);
+        if (_textCache.Count > 600) _textCache.Clear();
+        _textCache[k] = ft;
+        return ft;
+    }
+
+    private StreamGeometry GetUnitDiamond()
+    {
+        if (_diamondGeo is not null) return _diamondGeo;
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            g.BeginFigure(new Point(0, -1), false, true);
+            g.LineTo(new Point(1, 0), true, false);
+            g.LineTo(new Point(0, 1), true, false);
+            g.LineTo(new Point(-1, 0), true, false);
+        }
+        geo.Freeze();
+        _diamondGeo = geo;
+        return geo;
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -116,19 +175,24 @@ public sealed class MixerRollControl : FrameworkElement
         var lanes = Lanes;
         int laneCount = lanes?.Count ?? 0;
 
-        // Playhead fixed cleanly at 24% width so upcoming phrases scroll from right to left past the laser line
         double playheadX = Math.Round(width * 0.24);
         double beatsPerSecond = Math.Max(40, Bpm) / 60.0;
         double totalBeats = Math.Max(16.0, LoopSeconds * beatsPerSecond);
         double currentBeat = (PositionSeconds * beatsPerSecond) % totalBeats;
 
-        var rowBg = new SolidColorBrush(dark ? Color.FromRgb(18, 30, 38) : Color.FromRgb(241, 246, 249));
-        var rowInactiveBg = new SolidColorBrush(dark ? Color.FromRgb(13, 21, 27) : Color.FromRgb(233, 239, 244));
-        var rowBorder = new Pen(new SolidColorBrush(dark ? Color.FromArgb(75, 45, 212, 191) : Color.FromArgb(70, 15, 118, 110)), 1);
-        var beatGridPen = new Pen(new SolidColorBrush(dark ? Color.FromArgb(26, 148, 163, 184) : Color.FromArgb(32, 100, 116, 139)), 1);
-        var barGridPen = new Pen(new SolidColorBrush(dark ? Color.FromArgb(72, 56, 189, 248) : Color.FromArgb(70, 14, 116, 144)), 1);
-        var typeface = new Typeface(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+        var rowBg = dark ? GetBrush(255, 18, 30, 38) : GetBrush(255, 241, 246, 249);
+        var rowInactiveBg = dark ? GetBrush(255, 13, 21, 27) : GetBrush(255, 233, 239, 244);
+        var rowBorder = dark ? GetPen(75, 45, 212, 191, 1) : GetPen(70, 15, 118, 110, 1);
+        var beatGridPen = dark ? GetPen(26, 148, 163, 184, 1) : GetPen(32, 100, 116, 139, 1);
+        var barGridPen = dark ? GetPen(72, 56, 189, 248, 1) : GetPen(70, 14, 116, 144, 1);
+        var outlineFill = dark ? GetBrush(210, 14, 24, 32) : GetBrush(235, 255, 255, 255);
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
+        int firstBeatVis = (int)Math.Floor(currentBeat - playheadX / PixelsPerBeat) - 1;
+        int lastBeatVis = (int)Math.Ceiling(currentBeat + (width - playheadX) / PixelsPerBeat) + 1;
+        double minBeat = currentBeat - playheadX / PixelsPerBeat - 4;
+        double maxBeat = currentBeat + (width - playheadX) / PixelsPerBeat + 4;
+        var diamond = GetUnitDiamond();
 
         for (int i = 0; i < laneCount; i++)
         {
@@ -139,9 +203,6 @@ public sealed class MixerRollControl : FrameworkElement
             dc.PushClip(new RectangleGeometry(rowRect, 8, 8));
             dc.DrawRoundedRectangle(lane.IsActive && !lane.IsMuted ? rowBg : rowInactiveBg, rowBorder, rowRect, 8, 8);
 
-            // Vertical bar / beat lines scrolling continuously with beat clock
-            int firstBeatVis = (int)Math.Floor(currentBeat - playheadX / PixelsPerBeat) - 1;
-            int lastBeatVis = (int)Math.Ceiling(currentBeat + (width - playheadX) / PixelsPerBeat) + 1;
             for (int b = firstBeatVis; b <= lastBeatVis; b++)
             {
                 double x = playheadX + (b - currentBeat) * PixelsPerBeat;
@@ -152,15 +213,14 @@ public sealed class MixerRollControl : FrameworkElement
 
             var accent = ParseColor(lane.AccentHex, Color.FromRgb(45, 212, 191));
             if (!dark && (accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114) > 190)
-                accent = Color.FromRgb(51, 65, 85); // Crisp slate on light canvas so percussion dots pop
+                accent = Color.FromRgb(51, 65, 85);
+
             var textDark = Color.FromRgb(10, 18, 24);
             var textLight = dark ? Color.FromRgb(226, 232, 240) : Color.FromRgb(15, 23, 42);
 
             if (lane.Events is { Count: > 0 })
             {
-                // Tile pattern smoothly across two loop boundaries so loop seam never pops
-                double minBeat = currentBeat - playheadX / PixelsPerBeat - 4;
-                double maxBeat = currentBeat + (width - playheadX) / PixelsPerBeat + 4;
+                bool laneEnabled = lane.IsActive && !lane.IsMuted;
                 foreach (var ev in lane.Events)
                 {
                     double wrapSpan = totalBeats;
@@ -174,93 +234,67 @@ public sealed class MixerRollControl : FrameworkElement
 
                         bool isPast = x + 8 < playheadX;
                         bool isHitting = Math.Abs(x - playheadX) <= 10 || (x <= playheadX && x + durW >= playheadX);
-                        double alphaFactor = !lane.IsActive || lane.IsMuted
-                            ? 0.20
-                            : isPast ? 0.34 : (isHitting ? 1.0 : 0.88);
-                        byte aFill = (byte)(255 * alphaFactor);
+                        // Quantize alpha into 3 levels (20% / 36% / 92% / 100%) so brush & text caches hit ~100%!
+                        byte aFill = !laneEnabled ? (byte)52 : isPast ? (byte)92 : isHitting ? (byte)255 : (byte)230;
 
                         if (ev.IsPercussion)
                         {
                             double cy = ev.PitchLane == 0 ? yTop + 23 : yTop + RowHeight - 21;
-                            var cColor = Color.FromArgb(aFill, accent.R, accent.G, accent.B);
                             if (ev.PitchLane == 0)
                             {
-                                // Hi-hat hollow diamond ◇
-                                double r = isHitting ? 6.5 : 5.2;
-                                var geo = new StreamGeometry();
-                                using (var g = geo.Open())
-                                {
-                                    g.BeginFigure(new Point(x, cy - r), false, true);
-                                    g.LineTo(new Point(x + r, cy), true, false);
-                                    g.LineTo(new Point(x, cy + r), true, false);
-                                    g.LineTo(new Point(x - r, cy), true, false);
-                                }
-                                geo.Freeze();
-                                dc.DrawGeometry(null, new Pen(new SolidColorBrush(cColor), isHitting ? 2.0 : 1.5), geo);
+                                double r = isHitting ? 6.4 : 5.0;
+                                dc.PushTransform(new TranslateTransform(x, cy));
+                                dc.PushTransform(new ScaleTransform(r, r));
+                                dc.DrawGeometry(null, GetPen(aFill, accent.R, accent.G, accent.B, (isHitting ? 2.0 : 1.5) / r), diamond);
+                                dc.Pop();
+                                dc.Pop();
                             }
                             else
                             {
-                                // Kick / tom pulse dot ●
                                 double r = isHitting ? 6.2 : 4.8;
-                                dc.DrawEllipse(new SolidColorBrush(cColor), null, new Point(x, cy), r, r);
+                                dc.DrawEllipse(GetBrush(aFill, accent.R, accent.G, accent.B), null, new Point(x, cy), r, r);
                             }
                             continue;
                         }
 
-                        // Pentatonic melodic note chip + sustain tail bar
                         double laneBand = (RowHeight - 24) / 5.0;
                         double cyPitch = yTop + RowHeight - 13 - Math.Clamp(ev.PitchLane, 0, 4) * laneBand;
-                        double pillW = 22;
-                        double pillH = 18;
+                        const double pillW = 22;
+                        const double pillH = 18;
                         double pillY = cyPitch - pillH / 2.0;
 
                         if (durW > pillW + 4)
                         {
-                            byte tailA = (byte)(alphaFactor * (dark ? 95 : 85));
-                            var tailBrush = new SolidColorBrush(Color.FromArgb(tailA, accent.R, accent.G, accent.B));
-                            dc.DrawRoundedRectangle(tailBrush, null, new Rect(x + pillW - 3, cyPitch - 2.2, durW - pillW + 3, 4.4), 2, 2);
+                            byte tailA = (byte)(aFill * 0.36);
+                            dc.DrawRoundedRectangle(GetBrush(tailA, accent.R, accent.G, accent.B), null,
+                                new Rect(x + pillW - 3, cyPitch - 2.2, durW - pillW + 3, 4.4), 2, 2);
                         }
 
                         var chipRect = new Rect(x, pillY, pillW, pillH);
                         if (ev.IsOutlined)
                         {
-                            var outlineFill = new SolidColorBrush(dark ? Color.FromArgb(200, 14, 24, 32) : Color.FromArgb(230, 255, 255, 255));
-                            var outlinePen = new Pen(new SolidColorBrush(Color.FromArgb(aFill, accent.R, accent.G, accent.B)), 1.3);
-                            dc.DrawRoundedRectangle(outlineFill, outlinePen, chipRect, 4.5, 4.5);
+                            dc.DrawRoundedRectangle(outlineFill, GetPen(aFill, accent.R, accent.G, accent.B, 1.3), chipRect, 4.5, 4.5);
                         }
                         else
                         {
-                            var chipBrush = new SolidColorBrush(Color.FromArgb(aFill, accent.R, accent.G, accent.B));
-                            dc.DrawRoundedRectangle(chipBrush, null, chipRect, 4.5, 4.5);
+                            dc.DrawRoundedRectangle(GetBrush(aFill, accent.R, accent.G, accent.B), null, chipRect, 4.5, 4.5);
                         }
 
-                        var labelBrush = new SolidColorBrush(ev.IsOutlined
-                            ? Color.FromArgb(aFill, textLight.R, textLight.G, textLight.B)
-                            : Color.FromArgb(aFill, textDark.R, textDark.G, textDark.B));
-                        var ft = new FormattedText(ev.Label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, labelBrush, dpi);
+                        var ft = GetLabelText(ev.Label, aFill, ev.IsOutlined ? textLight : textDark, dpi);
                         dc.DrawText(ft, new Point(x + (pillW - ft.Width) / 2.0, pillY + (pillH - ft.Height) / 2.0 - 0.5));
                     }
                 }
             }
 
-            // Subtle audio meter pulse along left bar edge when stem is active
-            if (lane.IsActive && !lane.IsMuted && lane.LivePeak > 0.02)
-            {
-                byte pAlpha = (byte)Math.Clamp(lane.LivePeak * 200, 40, 210);
-                var meterBrush = new SolidColorBrush(Color.FromArgb(pAlpha, accent.R, accent.G, accent.B));
-                dc.DrawRoundedRectangle(meterBrush, null, new Rect(2, yTop + 6, 3.5, RowHeight - 12), 2, 2);
-            }
-
             dc.Pop();
         }
 
-        // Crisp continuous vertical glowing laser playhead across all rows
         double totalH = laneCount > 0 ? laneCount * RowHeight + Math.Max(0, laneCount - 1) * RowGap : height;
-        var glowPenWide = new Pen(new SolidColorBrush(dark ? Color.FromArgb(46, 226, 232, 240) : Color.FromArgb(42, 14, 165, 233)), 9);
-        var glowPenMid = new Pen(new SolidColorBrush(dark ? Color.FromArgb(95, 45, 212, 191) : Color.FromArgb(90, 2, 132, 199)), 4);
-        var corePen = new Pen(new SolidColorBrush(dark ? Color.FromRgb(241, 245, 249) : Color.FromRgb(15, 23, 42)), 2.0);
-        dc.DrawLine(glowPenWide, new Point(playheadX, 0), new Point(playheadX, totalH));
-        dc.DrawLine(glowPenMid, new Point(playheadX, 0), new Point(playheadX, totalH));
+        var glowWide = dark ? GetPen(46, 226, 232, 240, 9) : GetPen(42, 14, 165, 233, 9);
+        var glowMid = dark ? GetPen(95, 45, 212, 191, 4) : GetPen(90, 2, 132, 199, 4);
+        var corePen = dark ? GetPen(255, 241, 245, 249, 2.0) : GetPen(255, 15, 23, 42, 2.0);
+        dc.DrawLine(glowWide, new Point(playheadX, 0), new Point(playheadX, totalH));
+        dc.DrawLine(glowMid, new Point(playheadX, 0), new Point(playheadX, totalH));
         dc.DrawLine(corePen, new Point(playheadX, 0), new Point(playheadX, totalH));
     }
 

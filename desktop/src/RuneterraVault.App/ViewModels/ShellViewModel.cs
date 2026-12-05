@@ -192,7 +192,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         try
         {
-            await Task.WhenAll(lolTask, metaTask, esportsTask, mediaTask, toolsTask);
+            await Task.WhenAny(
+                Task.WhenAll(lolTask, metaTask, esportsTask, mediaTask, toolsTask),
+                Task.Delay(TimeSpan.FromSeconds(25), ct));
         }
         catch { }
 

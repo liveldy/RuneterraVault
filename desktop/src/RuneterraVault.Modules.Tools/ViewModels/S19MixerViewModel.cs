@@ -36,16 +36,21 @@ public sealed partial class MixerTraitPillVm : ObservableObject
 
 public sealed partial class MixerTrackRowVm : ObservableObject
 {
-    private readonly Action _onMixChanged;
+    private readonly Action<MixerTrackRowVm> _onActiveChanged;
+    private readonly Action<MixerTrackRowVm> _onMixParamChanged;
     public MixerUnitTrackDto Model { get; }
     public IReadOnlyList<RollNoteEvent> Events { get; }
 
-    public MixerTrackRowVm(MixerUnitTrackDto model, Action onMixChanged)
+    public MixerTrackRowVm(
+        MixerUnitTrackDto model,
+        Action<MixerTrackRowVm> onActiveChanged,
+        Action<MixerTrackRowVm> onMixParamChanged)
     {
         Model = model;
-        _onMixChanged = onMixChanged;
-        IsActive = model.DefaultActive;
-        Events = S19NotePatternBuilder.BuildPattern(model.Id, model.PitchMode, 32);
+        _onActiveChanged = onActiveChanged;
+        _onMixParamChanged = onMixParamChanged;
+        _isActive = model.DefaultActive;
+        Events = S19NotePatternBuilder.BuildPattern(model.Id, model.BandKey, model.PitchMode, 32);
     }
 
     public string Id => Model.Id;
@@ -65,9 +70,9 @@ public sealed partial class MixerTrackRowVm : ObservableObject
     [ObservableProperty] private BitmapSource? _championIcon;
     [ObservableProperty] private BitmapSource? _traitIcon;
 
-    partial void OnIsActiveChanged(bool value) => _onMixChanged();
-    partial void OnIsMutedChanged(bool value) => _onMixChanged();
-    partial void OnVolumeChanged(double value) => _onMixChanged();
+    partial void OnIsActiveChanged(bool value) => _onActiveChanged(this);
+    partial void OnIsMutedChanged(bool value) => _onMixParamChanged(this);
+    partial void OnVolumeChanged(double value) => _onMixParamChanged(this);
 
     public StemVariantDto? ResolveStem(string act, string phase, string tier)
     {
@@ -111,10 +116,12 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _uiClock;
     private readonly Dictionary<string, string> _cachedStemPaths = new(StringComparer.OrdinalIgnoreCase);
 
+    private CancellationTokenSource? _syncCts;
     private MixerCatalogResponse? _catalog;
     private bool _initialized;
     private bool _suppressMixSync;
     private bool _isDisposed;
+    private int _lastFormattedSecond = -1;
 
     public S19MixerViewModel(VaultShellContext shell, ToolsImageCache imgCache)
     {
@@ -188,7 +195,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
             _catalog = cat;
 
             var bands = cat.Bands.Select(b => new MixerTraitPillVm(b)).ToList();
-            var rows = cat.Tracks.Select(t => new MixerTrackRowVm(t, OnTrackMixStateChanged)).ToList();
+            var rows = cat.Tracks.Select(t => new MixerTrackRowVm(t, OnTrackActiveChanged, OnTrackMixParamChanged)).ToList();
 
             await Application.Current.Dispatcher.InvokeAsync(() =>
             {
@@ -218,7 +225,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
                 bands.Select(b => b.LoadIconAsync(_imgCache))
                     .Concat(VisibleTracks.Select(r => r.LoadIconsAsync(_imgCache)))).ConfigureAwait(false);
             _ = Task.WhenAll(rows.Except(VisibleTracks).Select(r => r.LoadIconsAsync(_imgCache)));
-            await SyncAndCacheActiveStemsAsync(ct).ConfigureAwait(false);
+            await TriggerSyncAndCacheActiveStemsAsync(ct).ConfigureAwait(false);
         }
         finally
         {
@@ -250,6 +257,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
             foreach (var r in AllTracks)
             {
                 r.IsActive = activeSet.Contains(r.Id);
+                _engine.UpdateTrackMix(r.Id, r.IsActive, r.IsMuted, (float)r.Volume);
                 if (r.IsActive) activeBands.Add(r.BandKey);
             }
             foreach (var b in TraitPills)
@@ -263,7 +271,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         {
             _suppressMixSync = false;
         }
-        _ = SyncAndCacheActiveStemsAsync();
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
@@ -275,14 +283,17 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         {
             pill.IsActivated = !pill.IsActivated;
             foreach (var t in AllTracks.Where(x => string.Equals(x.BandKey, pill.BandKey, StringComparison.OrdinalIgnoreCase)))
+            {
                 t.IsActive = pill.IsActivated;
+                _engine.UpdateTrackMix(t.Id, t.IsActive, t.IsMuted, (float)t.Volume);
+            }
             RebuildVisibleTracks();
         }
         finally
         {
             _suppressMixSync = false;
         }
-        _ = SyncAndCacheActiveStemsAsync();
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
@@ -291,7 +302,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         if (SelectedAct == act) return;
         SelectedAct = act;
         UpdateActMetaProps();
-        _ = SyncAndCacheActiveStemsAsync();
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
@@ -301,7 +312,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         SelectedPhase = phase;
         OnPropertyChanged(nameof(IsBattlePhase));
         OnPropertyChanged(nameof(IsPrepPhase));
-        _ = SyncAndCacheActiveStemsAsync();
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
@@ -310,11 +321,11 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         if (SelectedTier == tier) return;
         SelectedTier = tier;
         UpdateTierLabels();
-        _ = SyncAndCacheActiveStemsAsync();
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
-    private async Task TogglePlayAsync()
+    private void TogglePlay()
     {
         if (IsPlaying)
         {
@@ -325,14 +336,11 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await SyncAndCacheActiveStemsAsync().ConfigureAwait(false);
-        await Application.Current.Dispatcher.InvokeAsync(() =>
-        {
-            _engine.Play();
-            _uiClock.Start();
-            IsPlaying = true;
-            StatusBanner = $"正在实时混合播放 S19 分轨 · {SelectedAct} ({CurrentBpm} BPM · {MusicalKey})";
-        });
+        _engine.Play();
+        _uiClock.Start();
+        IsPlaying = true;
+        StatusBanner = $"正在实时混合播放 S19 分轨 · {SelectedAct} ({CurrentBpm} BPM · {MusicalKey})";
+        _ = TriggerSyncAndCacheActiveStemsAsync();
     }
 
     [RelayCommand]
@@ -342,6 +350,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         _engine.Seek(0);
         _uiClock.Stop();
         IsPlaying = false;
+        _lastFormattedSecond = 0;
         PositionSeconds = 0;
         ApplyPreset(Presets.FirstOrDefault());
         TimeDisplay = $"00:00 / {FormatTime(LoopSeconds)}";
@@ -351,21 +360,28 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
     {
         _engine.Seek(seconds);
         PositionSeconds = _engine.CurrentPositionSeconds;
+        _lastFormattedSecond = (int)PositionSeconds;
         TimeDisplay = $"{FormatTime(PositionSeconds)} / {FormatTime(LoopSeconds)}";
-        RefreshRollLanes();
     }
 
-    private void OnTrackMixStateChanged()
+    private void OnTrackActiveChanged(MixerTrackRowVm row)
     {
         if (_suppressMixSync) return;
         foreach (var b in TraitPills)
-        {
             b.IsActivated = AllTracks.Any(t => string.Equals(t.BandKey, b.BandKey, StringComparison.OrdinalIgnoreCase) && t.IsActive);
-        }
+
+        _engine.UpdateTrackMix(row.Id, row.IsActive, row.IsMuted, (float)row.Volume);
         RebuildVisibleTracks();
-        foreach (var t in AllTracks)
-            _engine.UpdateTrackMix(t.Id, t.IsActive, t.IsMuted, (float)t.Volume);
-        _ = SyncAndCacheActiveStemsAsync();
+        if (row.IsActive)
+            _ = TriggerSyncAndCacheActiveStemsAsync();
+    }
+
+    private void OnTrackMixParamChanged(MixerTrackRowVm row)
+    {
+        // Fast lock-free gain/mute update: NEVER rebuild VisibleTracks or re-sync stems on mute/volume!
+        _engine.UpdateTrackMix(row.Id, row.IsActive, row.IsMuted, (float)row.Volume);
+        if (!_suppressMixSync)
+            RefreshRollLanes();
     }
 
     private void UpdateActMetaProps()
@@ -414,56 +430,88 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         RefreshRollLanes();
     }
 
-    private async Task SyncAndCacheActiveStemsAsync(CancellationToken ct = default)
+    private async Task TriggerSyncAndCacheActiveStemsAsync(CancellationToken externalCt = default)
     {
-        var activeRows = AllTracks.Where(t => t.IsActive).ToList();
-        if (activeRows.Count == 0) return;
-
-        var cdnBase = _catalog?.StemBaseUrl;
-        var tasks = activeRows.Select(async row =>
+        CancellationTokenSource? newCts = null;
+        try
         {
-            var variant = row.ResolveStem(SelectedAct, SelectedPhase, SelectedTier);
-            if (variant is null)
+            var prev = Interlocked.Exchange(ref _syncCts, newCts = externalCt.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(externalCt)
+                : new CancellationTokenSource());
+            try { prev?.Cancel(); } catch { }
+            prev?.Dispose();
+
+            var ct = newCts.Token;
+            var activeRows = AllTracks.Where(t => t.IsActive).ToList();
+            if (activeRows.Count == 0)
             {
-                await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "合成伴奏");
+                foreach (var t in AllTracks) _engine.UpdateTrackMix(t.Id, false, t.IsMuted, (float)t.Volume);
                 return;
             }
-            if (!_cachedStemPaths.TryGetValue(variant.File, out var localPath) || !File.Exists(localPath))
+
+            foreach (var t in AllTracks.Where(x => !x.IsActive))
+                _engine.UpdateTrackMix(t.Id, false, t.IsMuted, (float)t.Volume);
+
+            var cdnBase = _catalog?.StemBaseUrl;
+            var tasks = activeRows.Select(async row =>
             {
-                await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "加载音轨...");
-                localPath = await _shell.ApiClient.EnsureMixerStemCachedAsync(variant.AudioPath, variant.File, cdnBase, ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) return;
+                var variant = row.ResolveStem(SelectedAct, SelectedPhase, SelectedTier);
+                if (variant is null)
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "合成伴奏");
+                    return;
+                }
+                if (!_cachedStemPaths.TryGetValue(variant.File, out var localPath) || !File.Exists(localPath))
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "加载音轨...");
+                    localPath = await _shell.ApiClient.EnsureMixerStemCachedAsync(variant.AudioPath, variant.File, cdnBase, ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(localPath))
+                        _cachedStemPaths[variant.File] = localPath;
+                }
+
+                if (ct.IsCancellationRequested) return;
+
                 if (!string.IsNullOrWhiteSpace(localPath))
-                    _cachedStemPaths[variant.File] = localPath;
-            }
+                {
+                    _engine.LoopSeconds = variant.LoopSeconds > 1 ? variant.LoopSeconds : LoopSeconds;
+                    await _engine.SetTrackStemAsync(row.Id, localPath, _engine.LoopSeconds, row.IsActive, row.IsMuted, (float)row.Volume, ct).ConfigureAwait(false);
+                    if (!ct.IsCancellationRequested)
+                        await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = $"{variant.Bpm} BPM · 就绪");
+                }
+                else
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "离线谱面");
+                }
+            });
 
-            if (!string.IsNullOrWhiteSpace(localPath))
-            {
-                _engine.LoopSeconds = variant.LoopSeconds > 1 ? variant.LoopSeconds : LoopSeconds;
-                _engine.SetTrackStem(row.Id, localPath, row.IsActive, row.IsMuted, (float)row.Volume);
-                await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = $"{variant.Bpm} BPM · 就绪");
-            }
-            else
-            {
-                await Application.Current.Dispatcher.InvokeAsync(() => row.StemStatusText = "离线谱面");
-            }
-        });
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            if (ct.IsCancellationRequested) return;
 
-        await Task.WhenAll(tasks).ConfigureAwait(false);
-        await Application.Current.Dispatcher.InvokeAsync(() =>
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                var readyCount = activeRows.Count(x => x.StemStatusText.Contains("就绪"));
+                if (!IsPlaying)
+                    StatusBanner = $"已装配 {activeRows.Count} 轨 S19 音源（{readyCount}/{activeRows.Count} 轨本地实音就绪 · {CurrentBpm} BPM {MusicalKey}）";
+            });
+        }
+        catch (OperationCanceledException)
         {
-            RefreshRollLanes();
-            var readyCount = activeRows.Count(x => x.StemStatusText.Contains("就绪"));
-            if (!IsPlaying)
-                StatusBanner = $"已装配 {activeRows.Count} 轨 S19 音源（{readyCount}/{activeRows.Count} 轨本地实音就绪 · {CurrentBpm} BPM {MusicalKey}）";
-        });
+            // Superseded by newer preset/act/tier selection
+        }
     }
 
     private void TickTimeline()
     {
         if (_isDisposed) return;
-        PositionSeconds = _engine.CurrentPositionSeconds;
-        TimeDisplay = $"{FormatTime(PositionSeconds)} / {FormatTime(LoopSeconds)}";
-        RefreshRollLanes();
+        double pos = _engine.CurrentPositionSeconds;
+        PositionSeconds = pos;
+        int sec = (int)pos;
+        if (sec != _lastFormattedSecond)
+        {
+            _lastFormattedSecond = sec;
+            TimeDisplay = $"{FormatTime(pos)} / {FormatTime(LoopSeconds)}";
+        }
     }
 
     private void RefreshRollLanes()
@@ -474,7 +522,7 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
             t.IsMuted,
             t.AccentHex,
             t.PitchMode,
-            _engine.GetTrackPeak(t.Id),
+            0,
             t.Events)).ToList();
     }
 
@@ -489,6 +537,8 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         if (_isDisposed) return;
         _isDisposed = true;
         _uiClock.Stop();
+        try { _syncCts?.Cancel(); } catch { }
+        _syncCts?.Dispose();
         _engine.Dispose();
     }
 }

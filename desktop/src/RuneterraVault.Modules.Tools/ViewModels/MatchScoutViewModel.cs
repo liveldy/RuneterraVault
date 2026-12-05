@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -82,6 +83,8 @@ public sealed partial class ScoutPlayerCardVm : ObservableObject
         var url = !string.IsNullOrWhiteSpace(Model.AssignedChampionIconUrl)
             ? Model.AssignedChampionIconUrl
             : Model.TopChampions.FirstOrDefault()?.IconUrl;
+        if (string.IsNullOrWhiteSpace(url))
+            url = Model.FallbackAvatarUrl;
         if (string.IsNullOrWhiteSpace(url)) return;
         var bmp = await cache.GetBitmapAsync(url, 84).ConfigureAwait(false);
         if (bmp is not null)
@@ -99,7 +102,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     private readonly SemaphoreSlim _scanLock = new(1, 1);
 
     private List<MetaChampionCatalogEntry> _championCatalog = new();
-    private string _patch = "15.22.1";
+    private string _patch = "16.23.1";
     private bool _disposed;
 
     public MatchScoutViewModel(VaultShellContext shell, ToolsImageCache imgCache)
@@ -124,9 +127,10 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _isAutoMonitorEnabled;
     [ObservableProperty] private bool _isScanning;
+    [ObservableProperty] private bool _showElevationButton;
     [ObservableProperty] private string _phaseBadge = "未接入客户端";
     [ObservableProperty] private string _queueLine = "等待检测英雄联盟对局 · 100% 官方只读安全接口";
-    [ObservableProperty] private string _eloSummaryBanner = "点击「立即检测本地对局」扫描正在运行中的 LCU/SGP 对局；无对局时也可点击「演示模拟对局」预览全量 ELO 与车队分析能力。";
+    [ObservableProperty] private string _eloSummaryBanner = "点击「立即检测本地对局」扫描正在运行中的 LCU/SGP 对局；无对局时也可点击「加载演示对局」预览全量 ELO 与车队分析能力。";
     [ObservableProperty] private string _blueAverageEloText = "--";
     [ObservableProperty] private string _redAverageEloText = "--";
     [ObservableProperty] private bool _hasActiveBoard;
@@ -162,7 +166,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         }
         catch { }
 
-        // If no local client match is active during initial load, show a helpful status cleanly (or live data if LoL is running)
         await ScanNowInternalAsync(silentIfOffline: true, ct: ct).ConfigureAwait(false);
     }
 
@@ -174,6 +177,22 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     {
         var demo = MatchEloAdvisor.BuildDemoScoutingSession(_patch);
         await ApplySnapshotAsync(demo).ConfigureAwait(false);
+    }
+
+    [RelayCommand]
+    private void RestartElevated()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe)) return;
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" });
+            Application.Current.Shutdown();
+        }
+        catch
+        {
+            // User declined UAC prompt cleanly
+        }
     }
 
     [RelayCommand]
@@ -192,16 +211,19 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         await Application.Current.Dispatcher.InvokeAsync(() => IsScanning = true);
         try
         {
-            var conn = await _lcu.TryConnectAsync(ct).ConfigureAwait(false);
-            if (conn is null)
+            var connected = await _lcu.TryConnectAnyAsync(ct).ConfigureAwait(false);
+            bool needElev = _lcu.IsLeagueUxElevationRequired && !_lcu.IsLcuConnected;
+            await Application.Current.Dispatcher.InvokeAsync(() => ShowElevationButton = needElev);
+
+            if (!connected)
             {
                 if (!silentIfOffline || !HasActiveBoard)
                 {
                     await Application.Current.Dispatcher.InvokeAsync(() =>
                     {
                         PhaseBadge = "未检测到游戏客户端";
-                        QueueLine = "本地无运行中的英雄联盟客户端（LeagueClientUx.exe）";
-                        EloSummaryBanner = "请先通过 WeGame 或 Riot Client 登录英雄联盟；进入匹配、选人（BP）或对局中将自动提取 10 人历史战绩并计算 ELO 风险标记。亦可直接点击「加载演示对局」预览界面效果。";
+                        QueueLine = "本地无运行中的英雄联盟客户端或 Riot Client";
+                        EloSummaryBanner = "请先通过 WeGame 或 Riot Client 登录英雄联盟；接入后将自动提取当前对局/大厅玩家 SGP 战绩并计算 ELO。亦可点击「加载演示对局」预览界面。";
                     });
                 }
                 return;
@@ -209,51 +231,141 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
 
             var platformId = await _lcu.GetPlatformIdAsync(ct).ConfigureAwait(false);
             var srv = SgpMatchClient.ResolveServer(platformId);
-            var phase = (await _lcu.GetGameflowPhaseAsync(ct).ConfigureAwait(false)) ?? "None";
-            var champById = _championCatalog.ToDictionary(c => c.ChampionId, c => c);
+            var champById = _championCatalog
+                .GroupBy(c => c.ChampionId)
+                .ToDictionary(g => g.Key, g => g.First());
+            var champByKey = _championCatalog
+                .Where(c => !string.IsNullOrWhiteSpace(c.Key))
+                .GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             var roster = new List<(string Puuid, string RiotId, string Team, int ChampId)>();
+            string phase = "None";
             string queueName = $"国服 · {srv.NameZh}";
 
-            if (phase is "InProgress" or "WaitingForStats" or "GameStart")
+            // Tier 1: Full LCU when accessible
+            if (_lcu.IsLcuConnected)
             {
-                var session = await _lcu.GetGameflowSessionAsync(ct).ConfigureAwait(false);
-                if (session is { ValueKind: JsonValueKind.Object } sessObj &&
-                    sessObj.TryGetProperty("gameData", out var gd))
+                phase = (await _lcu.GetGameflowPhaseAsync(ct).ConfigureAwait(false)) ?? "None";
+                if (phase is "InProgress" or "WaitingForStats" or "GameStart")
                 {
-                    if (gd.TryGetProperty("queue", out var qEl) && qEl.TryGetProperty("description", out var qd))
-                        queueName = qd.GetString() ?? queueName;
-                    CollectSessionTeam(gd, "teamOne", "BLUE", roster);
-                    CollectSessionTeam(gd, "teamTwo", "RED", roster);
-                }
-            }
-            else if (phase == "ChampSelect")
-            {
-                var cs = await _lcu.GetChampSelectSessionAsync(ct).ConfigureAwait(false);
-                if (cs is { ValueKind: JsonValueKind.Object } csObj)
-                {
-                    CollectChampSelectTeam(csObj, "myTeam", "BLUE", roster);
-                    CollectChampSelectTeam(csObj, "theirTeam", "RED", roster);
-                }
-            }
-            else if (phase is "Lobby" or "Matchmaking" or "ReadyCheck")
-            {
-                var lobby = await _lcu.GetLobbyAsync(ct).ConfigureAwait(false);
-                if (lobby is { ValueKind: JsonValueKind.Object } lobObj &&
-                    lobObj.TryGetProperty("members", out var members) &&
-                    members.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var m in members.EnumerateArray())
+                    var session = await _lcu.GetGameflowSessionAsync(ct).ConfigureAwait(false);
+                    if (session is { ValueKind: JsonValueKind.Object } sessObj &&
+                        sessObj.TryGetProperty("gameData", out var gd))
                     {
-                        var puuid = m.TryGetProperty("puuid", out var p) ? p.GetString() ?? "" : "";
-                        var name = m.TryGetProperty("summonerName", out var s) ? s.GetString() ?? "" : "";
-                        if (!string.IsNullOrWhiteSpace(puuid))
-                            roster.Add((puuid, name, "BLUE", 0));
+                        if (gd.TryGetProperty("queue", out var qEl) && qEl.TryGetProperty("description", out var qd))
+                            queueName = qd.GetString() ?? queueName;
+                        CollectSessionTeam(gd, "teamOne", "BLUE", roster);
+                        CollectSessionTeam(gd, "teamTwo", "RED", roster);
+                    }
+                }
+                else if (phase == "ChampSelect")
+                {
+                    var cs = await _lcu.GetChampSelectSessionAsync(ct).ConfigureAwait(false);
+                    if (cs is { ValueKind: JsonValueKind.Object } csObj)
+                    {
+                        CollectChampSelectTeam(csObj, "myTeam", "BLUE", roster);
+                        CollectChampSelectTeam(csObj, "theirTeam", "RED", roster);
+                    }
+                }
+                else if (phase is "Lobby" or "Matchmaking" or "ReadyCheck")
+                {
+                    var lobby = await _lcu.GetLobbyAsync(ct).ConfigureAwait(false);
+                    if (lobby is { ValueKind: JsonValueKind.Object } lobObj &&
+                        lobObj.TryGetProperty("members", out var members) &&
+                        members.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var m in members.EnumerateArray())
+                        {
+                            var puuid = m.TryGetProperty("puuid", out var p) ? p.GetString() ?? "" : "";
+                            var name = m.TryGetProperty("summonerName", out var s) ? s.GetString() ?? "" : "";
+                            if (!string.IsNullOrWhiteSpace(puuid))
+                                roster.Add((puuid, name, "BLUE", 0));
+                        }
                     }
                 }
             }
 
+            // Tier 2A: Port 2999 Official Live Client Data (when InProgress — zero Admin needed!)
             if (roster.Count == 0)
+            {
+                var liveGame = await _lcu.GetLiveClientAllGameDataAsync(ct).ConfigureAwait(false);
+                if (liveGame is { ValueKind: JsonValueKind.Object } lgObj &&
+                    lgObj.TryGetProperty("allPlayers", out var playersArr) &&
+                    playersArr.ValueKind == JsonValueKind.Array &&
+                    playersArr.GetArrayLength() > 0)
+                {
+                    phase = "InProgress";
+                    queueName = "对局进行中 (LiveClient 2999)";
+                    foreach (var pl in playersArr.EnumerateArray())
+                    {
+                        var gn = pl.TryGetProperty("riotIdGameName", out var g) ? g.GetString() ?? "" : "";
+                        var tl = pl.TryGetProperty("riotIdTagLine", out var t) ? t.GetString() ?? "" : "";
+                        var rid = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : (pl.TryGetProperty("summonerName", out var sn) ? sn.GetString() ?? "" : "");
+                        var team = pl.TryGetProperty("team", out var tm) && string.Equals(tm.GetString(), "CHAOS", StringComparison.OrdinalIgnoreCase) ? "RED" : "BLUE";
+                        var rawChamp = pl.TryGetProperty("rawChampionName", out var rc) ? rc.GetString() ?? "" : "";
+                        var key = rawChamp.StartsWith("game_character_displayname_", StringComparison.OrdinalIgnoreCase)
+                            ? rawChamp["game_character_displayname_".Length..]
+                            : "";
+                        int cid = !string.IsNullOrWhiteSpace(key) && champByKey.TryGetValue(key, out var ci) ? ci.ChampionId : 0;
+
+                        string puuid = "";
+                        if (_lcu.IsRiotClientConnected && !string.IsNullOrWhiteSpace(gn) && !string.IsNullOrWhiteSpace(tl))
+                            puuid = await _lcu.LookupPuuidByRiotIdViaRiotClientAsync(gn, tl, ct).ConfigureAwait(false) ?? "";
+
+                        roster.Add((puuid, rid, team, cid));
+                    }
+                }
+            }
+
+            // Tier 2B: Riot Client Presences + Current Self (Lobby / Idle on WeGame non-admin)
+            if (roster.Count == 0 && _lcu.IsRiotClientConnected)
+            {
+                var me = await _lcu.GetRiotClientAuthSummaryAsync(ct).ConfigureAwait(false);
+                var presences = await _lcu.GetRiotClientPresencesAsync(ct).ConfigureAwait(false);
+                string? myGameStatus = null;
+                if (presences is { ValueKind: JsonValueKind.Object } prRoot &&
+                    prRoot.TryGetProperty("presences", out var prArr) &&
+                    prArr.ValueKind == JsonValueKind.Array && me is not null)
+                {
+                    foreach (var p in prArr.EnumerateArray())
+                    {
+                        var pid = p.TryGetProperty("puuid", out var pe) ? pe.GetString() ?? "" : "";
+                        if (string.IsNullOrWhiteSpace(pid) && p.TryGetProperty("pid", out var pidEl))
+                            pid = (pidEl.GetString() ?? "").Split('@')[0];
+                        if (!string.Equals(pid, me.Puuid, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        if (p.TryGetProperty("private", out var privEl) && !string.IsNullOrWhiteSpace(privEl.GetString()))
+                        {
+                            try
+                            {
+                                using var privDoc = JsonDocument.Parse(privEl.GetString()!);
+                                if (privDoc.RootElement.TryGetProperty("gameStatus", out var gs))
+                                    myGameStatus = gs.GetString();
+                            }
+                            catch { }
+                        }
+                        break;
+                    }
+                }
+
+                phase = myGameStatus switch
+                {
+                    "inGame" => "InProgress",
+                    "championSelect" => "ChampSelect",
+                    "inQueue" => "Matchmaking",
+                    var s when s is not null && s.StartsWith("hosting", StringComparison.OrdinalIgnoreCase) => "Lobby",
+                    _ => "Connected"
+                };
+
+                if (me is not null)
+                {
+                    var rid = !string.IsNullOrWhiteSpace(me.TagLine) ? $"{me.GameName}#{me.TagLine}" : me.GameName;
+                    roster.Add((me.Puuid, rid, "BLUE", 0));
+                }
+            }
+
+            if (roster.Count == 0 && _lcu.IsLcuConnected)
             {
                 var me = await _lcu.GetCurrentSummonerAsync(ct).ConfigureAwait(false);
                 if (me is { ValueKind: JsonValueKind.Object } meObj)
@@ -268,7 +380,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 }
             }
 
-            // Enrich each participant safely via concurrent SGP/LCU read-only lookups
             using var gate = new SemaphoreSlim(4, 4);
             var tasks = roster.Select(async slot =>
             {
@@ -276,7 +387,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 try
                 {
                     string rid = slot.RiotId;
-                    if (string.IsNullOrWhiteSpace(rid) && !string.IsNullOrWhiteSpace(slot.Puuid))
+                    if (string.IsNullOrWhiteSpace(rid) && !string.IsNullOrWhiteSpace(slot.Puuid) && _lcu.IsLcuConnected)
                     {
                         var sum = await _lcu.GetSummonerByPuuidAsync(slot.Puuid, ct).ConfigureAwait(false);
                         if (sum is { ValueKind: JsonValueKind.Object } so)
@@ -289,20 +400,37 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     }
                     if (string.IsNullOrWhiteSpace(rid)) rid = "召唤师";
 
-                    var ranks = !string.IsNullOrWhiteSpace(slot.Puuid)
-                        ? await _sgp.FetchRanksAsync(slot.Puuid, srv, ct).ConfigureAwait(false)
-                        : new List<MetaSummonerRankEntry>();
-                    var matches = !string.IsNullOrWhiteSpace(slot.Puuid)
-                        ? await _sgp.FetchMatchEntriesAsync(slot.Puuid, srv, _championCatalog, _patch, 15, ct).ConfigureAwait(false)
-                        : new List<MetaSummonerMatchEntry>();
+                    var ranksTask = !string.IsNullOrWhiteSpace(slot.Puuid)
+                        ? _sgp.FetchRanksAsync(slot.Puuid, srv, ct)
+                        : Task.FromResult(new List<MetaSummonerRankEntry>());
+                    var matchesTask = !string.IsNullOrWhiteSpace(slot.Puuid)
+                        ? _sgp.FetchMatchEntriesAsync(slot.Puuid, srv, _championCatalog, _patch, 12, ct)
+                        : Task.FromResult(new List<MetaSummonerMatchEntry>());
+                    Task<JsonElement?> summaryTask = slot.ChampId <= 0 && !string.IsNullOrWhiteSpace(slot.Puuid)
+                        ? _sgp.FetchSgpSummonerSummaryAsync(slot.Puuid, srv, ct)
+                        : Task.FromResult<JsonElement?>(null);
+
+                    await Task.WhenAll(ranksTask, matchesTask, summaryTask).ConfigureAwait(false);
+                    var ranks = ranksTask.Result;
+                    var matches = matchesTask.Result;
+
+                    string fallbackAvatar = "";
+                    if (summaryTask.Result is { ValueKind: JsonValueKind.Object } sumJson &&
+                        sumJson.TryGetProperty("profileIconId", out var pidEl) &&
+                        pidEl.TryGetInt32(out var pid) && pid > 0)
+                    {
+                        fallbackAvatar = $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/profileicon/{pid}.png";
+                    }
 
                     champById.TryGetValue(slot.ChampId, out var cInfo);
                     var cKey = cInfo?.Key ?? "";
                     var cZh = cInfo?.NameZh ?? "";
-                    var cIcon = !string.IsNullOrWhiteSpace(cKey) ? $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/champion/{cKey}.png" : "";
+                    var cIcon = !string.IsNullOrWhiteSpace(cKey)
+                        ? $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/champion/{cKey}.png"
+                        : "";
 
                     return MatchEloAdvisor.EvaluatePlayer(
-                        slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon, ranks, matches);
+                        slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon, ranks, matches, fallbackAvatar);
                 }
                 finally
                 {
@@ -313,7 +441,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             var players = await Task.WhenAll(tasks).ConfigureAwait(false);
             var blue = players.Where(p => p.TeamKey == "BLUE").ToList();
             var red = players.Where(p => p.TeamKey == "RED").ToList();
-            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase), queueName, $"国服 · {srv.NameZh}", false, blue, red);
+            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase, needElev), queueName, $"国服 · {srv.NameZh}", false, blue, red);
             await ApplySnapshotAsync(snap).ConfigureAwait(false);
         }
         finally
@@ -373,13 +501,14 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static string TranslatePhase(string phase) => phase switch
+    private static string TranslatePhase(string phase, bool needElev) => phase switch
     {
+        "Connected" => needElev ? "已接入国服客户端（SGP + 对局内实时）" : "已接入客户端大厅",
         "None" => "客户端大厅空闲",
         "Lobby" => "组队房间中",
         "Matchmaking" => "正在匹配队列",
         "ReadyCheck" => "确认对局中",
-        "ChampSelect" => "英雄选择 (BP)",
+        "ChampSelect" => needElev ? "选人 BP（建议提权读全员）" : "英雄选择 (BP)",
         "InProgress" => "对局进行中",
         "WaitingForStats" => "对局结算中",
         "EndOfGame" => "对局已结束",
@@ -388,7 +517,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
 
     private static string NormalizeVer(string p)
     {
-        var t = (p ?? "15.22.1").Trim().TrimStart('v');
+        var t = (p ?? "16.23.1").Trim().TrimStart('v');
         return t.Count(c => c == '.') == 1 ? t + ".1" : t;
     }
 

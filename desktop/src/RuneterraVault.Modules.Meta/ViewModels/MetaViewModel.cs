@@ -548,9 +548,15 @@ public sealed partial class MetaViewModel : ObservableObject
     [RelayCommand]
     private async Task SearchSummonerAsync()
     {
-        var rid = (SummonerSearchInput ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(rid)) return;
         var reg = SelectedSummonerRegion?.Key ?? "kr";
+        var rid = (SummonerSearchInput ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(rid))
+        {
+            if (string.Equals(reg, "cn", StringComparison.OrdinalIgnoreCase))
+                rid = "me";
+            else
+                return;
+        }
 
         _summonerCts?.Cancel();
         _summonerCts = new CancellationTokenSource();

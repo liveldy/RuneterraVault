@@ -123,7 +123,7 @@ public static class UiVerifyRunner
                         await Task.Delay(500);
                         CaptureWindow(win, Path.Combine(outDir, "03_meta_mayhem_augments_dark.png"));
 
-                        // Summoner Lookup (Hide on bush#KR1) + Pro Account Dropdown
+                        // Summoner Lookup (Hide on bush#KR1) + Live CN SGP Client Lookup ("me")
                         Trace("Before Summoner lookup");
                         metaVm.SelectedSubTab = 3;
                         await Task.WhenAny(metaVm.SearchSummonerCommand.ExecuteAsync(null), Task.Delay(12000));
@@ -132,6 +132,21 @@ public static class UiVerifyRunner
                         await Task.Delay(400);
                         Trace("Capturing 04_meta_summoner_dark.png");
                         CaptureWindow(win, Path.Combine(outDir, "04_meta_summoner_dark.png"));
+
+                        var cnSumOpt = metaVm.SummonerRegionOptions.FirstOrDefault(r => r.Key == "cn");
+                        if (cnSumOpt is not null)
+                        {
+                            metaVm.SelectedSummonerRegion = cnSumOpt;
+                            metaVm.SummonerSearchInput = "me";
+                            await Task.WhenAny(metaVm.SearchSummonerCommand.ExecuteAsync(null), Task.Delay(18000));
+                            for (int i = 0; i < 20 && metaVm.IsSummonerLoading; i++)
+                                await Task.Delay(300);
+                            await Task.Delay(500);
+                            CaptureWindow(win, Path.Combine(outDir, "04b_meta_cn_summoner_live.png"));
+                            var krSumOpt = metaVm.SummonerRegionOptions.FirstOrDefault(r => r.Key == "kr");
+                            if (krSumOpt is not null) metaVm.SelectedSummonerRegion = krSumOpt;
+                            metaVm.SummonerSearchInput = "Hide on bush#KR1";
+                        }
 
                         // Verify TFT Analytics (SelectedGameIndex = 1)
                         metaVm.SelectedGameIndex = 1;
@@ -327,8 +342,14 @@ public static class UiVerifyRunner
 
                         toolsVm.ActiveToolIndex = 1;
                         await toolsVm.Mixer.EnsureInitializedAsync();
+                        toolsVm.Mixer.TogglePlayCommand.Execute(null);
+                        await Task.Delay(600);
+                        toolsVm.Mixer.SetActCommand.Execute("Act2");
+                        toolsVm.Mixer.SetTierCommand.Execute("Gold");
+                        await Task.Delay(500);
+                        toolsVm.Mixer.ResetMixCommand.Execute(null);
                         toolsVm.Mixer.SeekSeconds(14.5);
-                        await Task.Delay(700);
+                        await Task.Delay(600);
                         CaptureWindow(win, Path.Combine(outDir, "19b_tools_mixer_dark.png"));
 
                         if (shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
@@ -337,7 +358,20 @@ public static class UiVerifyRunner
                         if (!shell.IsDarkTheme) shell.ToggleThemeCommand.Execute(null);
                         await Task.Delay(350);
 
+                        var kdaPreset = toolsVm.Mixer.Presets.FirstOrDefault(p => p.Id == "kda-heartsteel");
+                        if (kdaPreset is not null)
+                        {
+                            toolsVm.Mixer.ApplyPresetCommand.Execute(kdaPreset);
+                            toolsVm.Mixer.SeekSeconds(10.0);
+                            await Task.Delay(700);
+                            CaptureWindow(win, Path.Combine(outDir, "19d_tools_mixer_kda_dark.png"));
+                        }
+
                         toolsVm.ActiveToolIndex = 2;
+                        await toolsVm.Scout.ScanNowCommand.ExecuteAsync(null);
+                        await Task.Delay(600);
+                        CaptureWindow(win, Path.Combine(outDir, "20b_tools_scout_live_cn.png"));
+
                         await toolsVm.Scout.LoadDemoMatchCommand.ExecuteAsync(null);
                         await Task.Delay(700);
                         CaptureWindow(win, Path.Combine(outDir, "20_tools_scout_dark.png"));

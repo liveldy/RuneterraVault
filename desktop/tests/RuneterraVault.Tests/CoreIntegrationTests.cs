@@ -612,6 +612,23 @@ public class CoreIntegrationTests
     }
 
     [Fact]
+    public void S19NotePattern_And_AudioEngine_Behave_Correctly()
+    {
+        var guofeng = RuneterraVault.Modules.Tools.Services.S19NotePatternBuilder.BuildPattern("gf-top", "Guofeng", "pentatonic", 16);
+        var kda = RuneterraVault.Modules.Tools.Services.S19NotePatternBuilder.BuildPattern("kda-top", "KDA", "pentatonic", 16);
+        Assert.Contains(guofeng, n => n.Label is "宫" or "商" or "角" or "徵" or "羽");
+        Assert.DoesNotContain(kda, n => n.Label is "宫" or "商" or "角" or "徵" or "羽");
+        Assert.Contains(kda, n => n.Label is "C" or "D" or "E" or "G" or "A");
+
+        using var engine = new RuneterraVault.Modules.Tools.Services.S19AudioMixerEngine();
+        engine.EnsureInitialized();
+        engine.Play();
+        engine.Seek(12.5);
+        Assert.InRange(engine.CurrentPositionSeconds, 12.0, 82.0);
+        engine.Pause();
+    }
+
+    [Fact]
     public void NavigationRequests_And_Settings_Persist_Safely()
     {
         var rootDir = Path.Combine(Path.GetTempPath(), $"rv-nav-settings-{Guid.NewGuid():N}");
