@@ -1,26 +1,26 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Obsidian & Hextech Cyan Palette (strictly zero yellow/brown/tan) -->
-    <Color x:Key="AppBgColor">#090D16</Color>
-    <Color x:Key="RailBgColor">#0D1320</Color>
-    <Color x:Key="SurfaceColor">#111927</Color>
-    <Color x:Key="SurfaceAltColor">#162033</Color>
-    <Color x:Key="SurfaceHoverColor">#1D2A42</Color>
-    <Color x:Key="BorderSubtleColor">#1E2B42</Color>
-    <Color x:Key="BorderStrongColor">#2B3E5E</Color>
+    <!-- League of Legends Hextech Client Midnight Palette (zero yellow/brown/muddy tones) -->
+    <Color x:Key="AppBgColor">#010A13</Color>
+    <Color x:Key="RailBgColor">#05101B</Color>
+    <Color x:Key="SurfaceColor">#0A1624</Color>
+    <Color x:Key="SurfaceAltColor">#0E1F32</Color>
+    <Color x:Key="SurfaceHoverColor">#152A40</Color>
+    <Color x:Key="BorderSubtleColor">#1C344D</Color>
+    <Color x:Key="BorderStrongColor">#295070</Color>
 
-    <Color x:Key="AccentColor">#22D3EE</Color>
-    <Color x:Key="AccentHoverColor">#38BDF8</Color>
-    <Color x:Key="AccentPressedColor">#0891B2</Color>
-    <Color x:Key="AccentSubtleColor">#163042</Color>
+    <Color x:Key="AccentColor">#0AC8B9</Color>
+    <Color x:Key="AccentHoverColor">#38E2D4</Color>
+    <Color x:Key="AccentPressedColor">#005A82</Color>
+    <Color x:Key="AccentSubtleColor">#0B2938</Color>
 
-    <Color x:Key="TextStrongColor">#F1F5F9</Color>
-    <Color x:Key="TextPrimaryColor">#E2E8F0</Color>
-    <Color x:Key="TextSecondaryColor">#94A3B8</Color>
-    <Color x:Key="TextMutedColor">#64748B</Color>
+    <Color x:Key="TextStrongColor">#F0F6FC</Color>
+    <Color x:Key="TextPrimaryColor">#DCE6F2</Color>
+    <Color x:Key="TextSecondaryColor">#8CA4BC</Color>
+    <Color x:Key="TextMutedColor">#5A7088</Color>
 
     <Color x:Key="SuccessColor">#10B981</Color>
-    <Color x:Key="DangerColor">#F43F5E</Color>
+    <Color x:Key="DangerColor">#E84057</Color>
 
     <SolidColorBrush x:Key="AppBgBrush" Color="{StaticResource AppBgColor}" />
     <SolidColorBrush x:Key="RailBgBrush" Color="{StaticResource RailBgColor}" />
@@ -34,7 +34,7 @@
     <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
     <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressedColor}" />
     <SolidColorBrush x:Key="AccentSubtleBrush" Color="{StaticResource AccentSubtleColor}" />
-    <SolidColorBrush x:Key="AccentForegroundBrush" Color="#06121A" />
+    <SolidColorBrush x:Key="AccentForegroundBrush" Color="#021018" />
 
     <SolidColorBrush x:Key="TextStrongBrush" Color="{StaticResource TextStrongColor}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
@@ -44,9 +44,28 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
 
-    <SolidColorBrush x:Key="IndigoSubtleBrush" Color="#0F263B" />
+    <SolidColorBrush x:Key="IndigoSubtleBrush" Color="#0A2336" />
     <SolidColorBrush x:Key="IndigoBrush" Color="#38BDF8" />
     <SolidColorBrush x:Key="IndigoBorderBrush" Color="#195A82" />
+
+    <LinearGradientBrush x:Key="HextechMetalBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#2B5C78" Offset="0" />
+        <GradientStop Color="#1A3A52" Offset="0.55" />
+        <GradientStop Color="#0E2436" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="HextechPlayBtnBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#0AC8B9" Offset="0" />
+        <GradientStop Color="#0397AB" Offset="0.6" />
+        <GradientStop Color="#005A82" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="HextechHeaderRuleBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#000AC8B9" Offset="0" />
+        <GradientStop Color="#AA0AC8B9" Offset="0.22" />
+        <GradientStop Color="#4438BDF8" Offset="0.7" />
+        <GradientStop Color="#000AC8B9" Offset="1" />
+    </LinearGradientBrush>
 
     <!-- HandyControl overrides -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource AccentColor}" />

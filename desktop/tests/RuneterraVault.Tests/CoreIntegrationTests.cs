@@ -638,10 +638,35 @@ public class CoreIntegrationTests
         Assert.True(botPlayer.BotConfidence >= 55);
         Assert.Contains(botPlayer.Alerts, a => a.Severity == "Bot");
 
-        Assert.InRange(demo.BlueWinProbability, 8.0, 92.0);
+        Assert.InRange(demo.BlueWinProbability, 5.0, 95.0);
         Assert.Equal(100.0, Math.Round(demo.BlueWinProbability + demo.RedWinProbability, 1));
         Assert.True(demo.RedWinProbability > demo.BlueWinProbability);
         Assert.False(string.IsNullOrWhiteSpace(demo.PredictionDetail));
+        Assert.True(demo.HasLiveTelemetry);
+        Assert.True(demo.BlueLive.TotalSpentGold > 10000);
+        Assert.All(demo.BlueTeam, p => Assert.True(p.Live.HasLiveData && p.Live.Items.Count > 0));
+
+        // Verify live 2999 JSON parser & live winrate shift when Blue gains a huge item/objective lead
+        const string sampleLiveJson = """
+        {
+          "gameData": { "gameMode": "KIWI", "gameTime": 960.0 },
+          "allPlayers": [
+            { "riotIdGameName": "艾欧剑圣", "riotIdTagLine": "2048", "summonerName": "艾欧剑圣", "team": "ORDER", "level": 15, "isDead": false, "respawnTimer": 0, "rawChampionName": "game_character_displayname_Aatrox", "scores": { "kills": 12, "deaths": 1, "assists": 6, "creepScore": 180, "wardScore": 20 }, "items": [ { "itemID": 6692, "displayName": "星蚀", "price": 2800, "count": 1, "slot": 0, "consumable": false }, { "itemID": 6610, "displayName": "焚天", "price": 3100, "count": 1, "slot": 1, "consumable": false }, { "itemID": 3071, "displayName": "黑切", "price": 3000, "count": 1, "slot": 2, "consumable": false } ], "playerAugment1": 212 },
+            { "riotIdGameName": "孤影上路", "riotIdTagLine": "9001", "summonerName": "孤影上路", "team": "CHAOS", "level": 11, "isDead": true, "respawnTimer": 25.0, "rawChampionName": "game_character_displayname_Jax", "scores": { "kills": 1, "deaths": 7, "assists": 2, "creepScore": 95, "wardScore": 8 }, "items": [ { "itemID": 3078, "displayName": "三相", "price": 3333, "count": 1, "slot": 0, "consumable": false } ] }
+          ],
+          "events": { "Events": [ { "EventName": "TurretKilled", "TurretKilled": "Turret_T2_L_01_A", "KillerName": "艾欧剑圣" }, { "EventName": "DragonKill", "KillerName": "艾欧剑圣" } ] }
+        }
+        """;
+        using var liveDoc = System.Text.Json.JsonDocument.Parse(sampleLiveJson);
+        var augLookup = new Dictionary<int, (string, string, string, double)> { [212] = ("狂徒快跑", "棱彩", "", 56.2) };
+        var parsedLive = MatchEloAdvisor.ParseLiveClientData(liveDoc.RootElement, "16.23.1", augLookup);
+        Assert.Equal(960.0, parsedLive.GameTimeSeconds);
+        Assert.Equal(1, parsedLive.BlueTeamState.TowersDestroyed);
+        Assert.Equal(1, parsedLive.BlueTeamState.DragonsSlain);
+        var updatedSnap = MatchEloAdvisor.FinalizeSnapshot("InProgress", "对局实时进行中", "海克斯大乱斗", "国服", true, demo.BlueTeam.ToList(), demo.RedTeam.ToList(), "mayhem", parsedLive);
+        Assert.True(updatedSnap.BlueWinProbability > demo.BlueWinProbability + 15.0,
+            $"Expected live swing in favor of Blue: base={demo.BlueWinProbability}, updated={updatedSnap.BlueWinProbability}");
+        Assert.Contains(updatedSnap.BlueTeam[0].Live.Augments, a => a.AugmentId == 212 && a.NameZh == "狂徒快跑");
     }
 
     [Fact]

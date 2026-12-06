@@ -4,7 +4,8 @@
              xmlns:hc="https://handyorg.github.io/handycontrol"
              xmlns:controls="clr-namespace:RuneterraVault.Modules.Lol.Controls"
              xmlns:lol="clr-namespace:RuneterraVault.Core.LoL;assembly=RuneterraVault.Core"
-             Background="Transparent">
+             Background="Transparent"
+             FontFamily="{DynamicResource LoLBodyFont}">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <Style TargetType="TabControl" x:Key="VaultTabControl">
@@ -28,6 +29,7 @@
             </Setter>
         </Style>
         <Style TargetType="TabItem" x:Key="VaultTabItem">
+            <Setter Property="FontFamily" Value="{DynamicResource LoLDisplayFont}" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Padding" Value="14,8" />
@@ -67,7 +69,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8" ClipToBounds="True" Padding="2">
+                                CornerRadius="2" ClipToBounds="True" Padding="2">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -144,7 +146,7 @@
                     <Button Content="扫描归档" Margin="6,0,0,0" Style="{DynamicResource VaultPrimaryButton}" Command="{Binding ScanGameDataCommand}" />
                     <CheckBox Content="读取 LeagueClient\Plugins" IsChecked="{Binding IncludeClientPlugins}"
                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
-                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding SourceDetectionStatus}" Foreground="{DynamicResource AccentBrush}" FontSize="11" />
                     </Border>
                 </StackPanel>
@@ -202,7 +204,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6"
+                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="2"
                                                     Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
                                                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -241,7 +243,7 @@
                                                 <ColumnDefinition Width="38" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6"
+                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="2"
                                                     Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
                                                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -256,18 +258,18 @@
                                                                 <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsMythicChroma}" Value="True">
-                                                                        <Setter Property="Background" Value="#312E81" />
+                                                                        <Setter Property="Background" Value="#0A3347" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold">
+                                                        <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="Bold">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding IsMythicChroma}" Value="True">
-                                                                            <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                            <Setter Property="Foreground" Value="#38E2D4" />
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
@@ -325,7 +327,7 @@
                                     <controls:Model3DViewport x:Name="CatalogModelViewport" />
                                 </TabItem>
                                 <TabItem Header="主贴图预览" Style="{StaticResource VaultTabItem}">
-                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12">
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="12">
                                         <Image Source="{Binding CatalogSkinTexture}" Stretch="Uniform"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
@@ -385,7 +387,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6"
+                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="2"
                                                     Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
                                                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -424,7 +426,7 @@
                                                 <ColumnDefinition Width="38" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6"
+                                            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="2"
                                                     Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
                                                 <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
                                                        RenderOptions.BitmapScalingMode="HighQuality" />
@@ -466,7 +468,7 @@
                                     <controls:Model3DViewport x:Name="CompanionModelViewport" />
                                 </TabItem>
                                 <TabItem Header="主贴图预览" Style="{StaticResource VaultTabItem}">
-                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12">
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="12">
                                         <Image Source="{Binding CompanionSkinTexture}" Stretch="Uniform"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
@@ -706,13 +708,13 @@
                                 <StackPanel DataContext="{Binding SelectedChampionRichDetail}" Margin="0,0,6,0">
                                     <!-- 英雄头部卡片 -->
                                     <DockPanel Margin="0,0,0,12">
-                                        <Border DockPanel.Dock="Left" Width="76" Height="76" CornerRadius="10"
+                                        <Border DockPanel.Dock="Left" Width="76" Height="76" CornerRadius="3"
                                                 Background="{DynamicResource AppBgBrush}" ClipToBounds="True">
                                             <Image Source="{Binding PortraitImage}" Stretch="UniformToFill"
                                                    RenderOptions.BitmapScalingMode="HighQuality" />
                                         </Border>
                                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding HeaderTitle}" FontSize="17" FontWeight="Bold"
+                                            <TextBlock Text="{Binding HeaderTitle}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold"
                                                        Foreground="{DynamicResource TextStrongBrush}" TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                                 <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
@@ -727,17 +729,17 @@
                                         </StackPanel>
                                     </DockPanel>
 
-                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="10" Margin="0,0,0,12">
                                         <TextBlock Text="{Binding ShortBio}" TextWrapping="Wrap" FontSize="12" LineHeight="18"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                                     </Border>
 
                                     <!-- 技能（被动 + QWER） -->
                                     <TextBlock Text="技能信息" Style="{DynamicResource SectionTitleText}" Margin="0,0,0,8" />
-                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="8" Margin="0,0,0,6"
+                                    <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="8" Margin="0,0,0,6"
                                             DataContext="{Binding Passive}">
                                         <DockPanel>
-                                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6"
+                                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="2"
                                                     Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True">
                                                 <Image Source="{Binding IconImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                                             </Border>
@@ -753,9 +755,9 @@
                                     <ItemsControl ItemsSource="{Binding Spells}" Margin="0,0,0,12">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="8" Margin="0,0,0,6">
+                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="8" Margin="0,0,0,6">
                                                     <DockPanel>
-                                                        <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="6"
+                                                        <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="2"
                                                                 Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True">
                                                             <Image Source="{Binding IconImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                                                         </Border>
@@ -781,14 +783,14 @@
                                     <ItemsControl ItemsSource="{Binding Skins}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                                                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="10" Margin="0,0,0,8">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="100" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
                                                         <!-- 竖屏皮肤立绘 (loadScreenPath) -->
-                                                        <Border Grid.Column="0" Width="92" Height="168" CornerRadius="6"
+                                                        <Border Grid.Column="0" Width="92" Height="168" CornerRadius="2"
                                                                 Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True" VerticalAlignment="Top">
                                                             <Image Source="{Binding VerticalPortrait}" Stretch="UniformToFill"
                                                                    RenderOptions.BitmapScalingMode="HighQuality" />
@@ -803,18 +805,18 @@
                                                                             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Binding="{Binding IsSpecial}" Value="True">
-                                                                                    <Setter Property="Background" Value="#312E81" />
+                                                                                    <Setter Property="Background" Value="#0A3347" />
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
                                                                     </Border.Style>
-                                                                    <TextBlock Text="{Binding RarityLabel}" FontSize="11" FontWeight="SemiBold">
+                                                                    <TextBlock Text="{Binding RarityLabel}" FontSize="11" FontWeight="Bold">
                                                                         <TextBlock.Style>
                                                                             <Style TargetType="TextBlock">
                                                                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                                                                 <Style.Triggers>
                                                                                     <DataTrigger Binding="{Binding IsSpecial}" Value="True">
-                                                                                        <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                                        <Setter Property="Foreground" Value="#38E2D4" />
                                                                                     </DataTrigger>
                                                                                 </Style.Triggers>
                                                                             </Style>
@@ -838,11 +840,11 @@
                                                                 </ItemsControl.ItemsPanel>
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6"
+                                                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="2"
                                                                                 Padding="6" Margin="0,0,6,6" MinWidth="175"
                                                                                 ToolTip="{Binding Description}">
                                                                             <StackPanel Orientation="Horizontal">
-                                                                                <Border Width="34" Height="34" CornerRadius="5"
+                                                                                <Border Width="34" Height="34" CornerRadius="2"
                                                                                         Background="{DynamicResource AppBgBrush}" ClipToBounds="True">
                                                                                     <Image Source="{Binding PreviewImage}" Stretch="UniformToFill"
                                                                                            RenderOptions.BitmapScalingMode="HighQuality" />
@@ -855,18 +857,18 @@
                                                                                                     <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
                                                                                                     <Style.Triggers>
                                                                                                         <DataTrigger Binding="{Binding IsMythic}" Value="True">
-                                                                                                            <Setter Property="Background" Value="#312E81" />
+                                                                                                            <Setter Property="Background" Value="#0A3347" />
                                                                                                         </DataTrigger>
                                                                                                     </Style.Triggers>
                                                                                                 </Style>
                                                                                             </Border.Style>
-                                                                                            <TextBlock Text="{Binding Badge}" FontSize="9.5" FontWeight="SemiBold">
+                                                                                            <TextBlock Text="{Binding Badge}" FontSize="9.5" FontWeight="Bold">
                                                                                                 <TextBlock.Style>
                                                                                                     <Style TargetType="TextBlock">
                                                                                                         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                                                                                         <Style.Triggers>
                                                                                                             <DataTrigger Binding="{Binding IsMythic}" Value="True">
-                                                                                                                <Setter Property="Foreground" Value="#DDD6FE" />
+                                                                                                                <Setter Property="Foreground" Value="#38E2D4" />
                                                                                                             </DataTrigger>
                                                                                                         </Style.Triggers>
                                                                                                     </Style>
@@ -914,13 +916,13 @@
                                 </Grid.RowDefinitions>
 
                                 <DockPanel Grid.Row="0" DataContext="{Binding SelectedBgmTrack}" Margin="0,0,0,12">
-                                    <Border DockPanel.Dock="Left" Width="64" Height="64" CornerRadius="10"
+                                    <Border DockPanel.Dock="Left" Width="64" Height="64" CornerRadius="3"
                                             Background="{DynamicResource AppBgBrush}" Padding="16">
                                         <Path Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
                                               Stretch="Uniform" Fill="{DynamicResource AccentBrush}" />
                                     </Border>
                                     <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold"
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextStrongBrush}" TextWrapping="Wrap" />
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
@@ -934,7 +936,7 @@
                                     </StackPanel>
                                 </DockPanel>
 
-                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="12" Margin="0,0,0,12"
                                         DataContext="{Binding SelectedBgmTrack}">
                                     <StackPanel>
                                         <TextBlock Text="使用时机与场景说明" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="0,0,0,6" />
@@ -943,7 +945,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Grid.Row="2" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                                <Border Grid.Row="2" Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="12" Margin="0,0,0,12"
                                         DataContext="{Binding SelectedBgmTrack}">
                                     <StackPanel>
                                         <TextBlock Text="源位置与音轨元数据" Style="{DynamicResource SectionTitleText}" FontSize="12" Margin="0,0,0,8" />
@@ -988,11 +990,11 @@
                                             Style="{DynamicResource VaultSecondaryButton}"
                                             Command="{Binding ExportSelectedEncyclopediaItemCommand}" />
                                     <StackPanel Orientation="Horizontal">
-                                        <Border Width="68" Height="68" CornerRadius="8" Background="{DynamicResource AppBgBrush}" Padding="4">
+                                        <Border Width="68" Height="68" CornerRadius="2" Background="{DynamicResource AppBgBrush}" Padding="4">
                                             <Image Source="{Binding EncyclopediaPreviewIcon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                                         </Border>
                                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding EncyclopediaDetailTitle}" FontSize="16" FontWeight="Bold"
+                                            <TextBlock Text="{Binding EncyclopediaDetailTitle}" FontSize="16" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold"
                                                        Foreground="{DynamicResource TextStrongBrush}" />
                                             <TextBlock Text="{Binding EncyclopediaDetailSubTitle}" FontSize="12"
                                                        Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
@@ -1000,7 +1002,7 @@
                                     </StackPanel>
                                 </DockPanel>
 
-                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="2" Padding="10" Margin="0,0,0,10">
                                     <TextBlock Text="{Binding EncyclopediaDetailDesc}" TextWrapping="Wrap" FontSize="12.5"
                                                LineHeight="19" Foreground="{DynamicResource TextPrimaryBrush}" MaxHeight="110" />
                                 </Border>
@@ -1092,7 +1094,7 @@
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="{Binding WadPreviewMeta}" Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="12" Margin="2,0,0,8" TextTrimming="CharacterEllipsis" />
-                            <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="8">
+                            <Border Grid.Row="1" Background="{DynamicResource AppBgBrush}" CornerRadius="2">
                                 <Grid>
                                     <Image Source="{Binding WadPreviewImage}" Stretch="Uniform"
                                            Visibility="{Binding ShowWadImagePreview, Converter={StaticResource BoolToVis}}"
@@ -1181,7 +1183,7 @@
         <Border Grid.Row="1" Panel.ZIndex="100" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="18"
                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
                 Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                BorderThickness="1" CornerRadius="10" Padding="16,12" MinWidth="340" MaxWidth="440">
+                BorderThickness="1" CornerRadius="3" Padding="16,12" MinWidth="340" MaxWidth="440">
             <Border.Effect>
                 <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.35" />
             </Border.Effect>

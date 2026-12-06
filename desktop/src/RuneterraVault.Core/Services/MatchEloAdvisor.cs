@@ -1,6 +1,49 @@
+using System.Text.Json;
+
 namespace RuneterraVault.Core.Services;
 
-public sealed record ScoutAlertTag(string Label, string Severity); // HighRisk | Carry | Tilt | Premade | Info
+public sealed record ScoutAlertTag(string Label, string Severity); // HighRisk | Carry | Tilt | Premade | Info | Bot
+
+public sealed record LiveItemInfo(int ItemId, string Name, int GoldValue, int Count, string IconUrl);
+
+public sealed record LiveAugmentInfo(int AugmentId, string NameZh, string TierLabel, string IconUrl, double WinRate);
+
+public sealed class LiveMatchPlayerTelemetry
+{
+    public bool HasLiveData { get; init; }
+    public int Level { get; init; }
+    public int Kills { get; init; }
+    public int Deaths { get; init; }
+    public int Assists { get; init; }
+    public int CreepScore { get; init; }
+    public int WardScore { get; init; }
+    public int SpentGold { get; init; }
+    public bool IsDead { get; init; }
+    public double RespawnTimer { get; init; }
+    public List<LiveItemInfo> Items { get; init; } = new();
+    public List<LiveAugmentInfo> Augments { get; init; } = new();
+    public string AugmentBadgeLabel { get; init; } = "";
+}
+
+public sealed class LiveMatchTeamState
+{
+    public int TotalKills { get; init; }
+    public int TotalSpentGold { get; init; }
+    public double AvgLevel { get; init; }
+    public int TowersDestroyed { get; init; }
+    public int DragonsSlain { get; init; }
+    public int BaronsSlain { get; init; }
+    public int VoidObjectivesSlain { get; init; }
+}
+
+public sealed class LiveMatchParseResult
+{
+    public double GameTimeSeconds { get; init; }
+    public string GameModeRaw { get; init; } = "";
+    public LiveMatchTeamState BlueTeamState { get; init; } = new();
+    public LiveMatchTeamState RedTeamState { get; init; } = new();
+    public Dictionary<string, LiveMatchPlayerTelemetry> PlayersByKey { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+}
 
 public sealed class ScoutPlayerSummary
 {
@@ -44,6 +87,7 @@ public sealed class ScoutPlayerSummary
     public List<ScoutAlertTag> Alerts { get; init; } = new();
     public List<MetaSummonerChampionStat> TopChampions { get; init; } = new();
     public List<MetaSummonerMatchEntry> RecentMatches { get; init; } = new();
+    public LiveMatchPlayerTelemetry Live { get; set; } = new();
 }
 
 public sealed class ScoutSessionSnapshot
@@ -54,6 +98,10 @@ public sealed class ScoutSessionSnapshot
     public string GameModeKey { get; init; } = "ranked";
     public string ServerNameZh { get; init; } = "国服 / 官方接口";
     public bool IsDemo { get; init; }
+    public double GameTimeSeconds { get; init; }
+    public bool HasLiveTelemetry { get; init; }
+    public LiveMatchTeamState BlueLive { get; init; } = new();
+    public LiveMatchTeamState RedLive { get; init; } = new();
     public double BlueAverageElo { get; init; }
     public double RedAverageElo { get; init; }
     public double BlueWinProbability { get; init; } = 50.0;
@@ -451,9 +499,233 @@ public static class MatchEloAdvisor
         return (score, "");
     }
 
+    public static LiveMatchParseResult ParseLiveClientData(
+        JsonElement root,
+        string? patchVersion = null,
+        IReadOnlyDictionary<int, (string NameZh, string TierLabel, string IconUrl, double WinRate)>? augmentLookup = null)
+    {
+        var ver = string.IsNullOrWhiteSpace(patchVersion) ? "16.23.1" : patchVersion.Trim().TrimStart('v');
+        if (ver.Count(c => c == '.') == 1) ver += ".1";
+
+        double gameTime = 0;
+        string gameMode = "";
+        if (root.TryGetProperty("gameData", out var gd))
+        {
+            if (gd.TryGetProperty("gameTime", out var gtEl) && gtEl.TryGetDouble(out var gt))
+                gameTime = Math.Max(0, gt);
+            if (gd.TryGetProperty("gameMode", out var gmEl))
+                gameMode = gmEl.GetString() ?? "";
+        }
+
+        var playerTeamByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var byKey = new Dictionary<string, LiveMatchPlayerTelemetry>(StringComparer.OrdinalIgnoreCase);
+
+        int bKills = 0, rKills = 0, bGold = 0, rGold = 0;
+        double bLvlSum = 0, rLvlSum = 0;
+        int bCount = 0, rCount = 0;
+
+        if (root.TryGetProperty("allPlayers", out var playersArr) && playersArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var pl in playersArr.EnumerateArray())
+            {
+                var team = pl.TryGetProperty("team", out var tm) &&
+                           string.Equals(tm.GetString(), "CHAOS", StringComparison.OrdinalIgnoreCase)
+                    ? "RED"
+                    : "BLUE";
+                var gn = pl.TryGetProperty("riotIdGameName", out var gnEl) ? gnEl.GetString() ?? "" : "";
+                var tl = pl.TryGetProperty("riotIdTagLine", out var tlEl) ? tlEl.GetString() ?? "" : "";
+                var sumName = pl.TryGetProperty("summonerName", out var snEl) ? snEl.GetString() ?? "" : "";
+                var fullRiotId = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : sumName;
+
+                if (!string.IsNullOrWhiteSpace(sumName)) playerTeamByName[sumName] = team;
+                if (!string.IsNullOrWhiteSpace(gn)) playerTeamByName[gn] = team;
+                if (!string.IsNullOrWhiteSpace(fullRiotId)) playerTeamByName[fullRiotId] = team;
+
+                int level = pl.TryGetProperty("level", out var lvEl) && lvEl.TryGetInt32(out var lv) ? lv : 1;
+                bool isDead = pl.TryGetProperty("isDead", out var deadEl) && deadEl.ValueKind == JsonValueKind.True;
+                double respawn = pl.TryGetProperty("respawnTimer", out var rtEl) && rtEl.TryGetDouble(out var rt) ? Math.Max(0, rt) : 0;
+
+                int k = 0, d = 0, a = 0, cs = 0, ws = 0;
+                if (pl.TryGetProperty("scores", out var sc))
+                {
+                    if (sc.TryGetProperty("kills", out var ke) && ke.TryGetInt32(out var kv)) k = kv;
+                    if (sc.TryGetProperty("deaths", out var de) && de.TryGetInt32(out var dv)) d = dv;
+                    if (sc.TryGetProperty("assists", out var ae) && ae.TryGetInt32(out var av)) a = av;
+                    if (sc.TryGetProperty("creepScore", out var ce) && ce.TryGetInt32(out var cv)) cs = cv;
+                    if (sc.TryGetProperty("wardScore", out var we) && we.TryGetInt32(out var wv)) ws = wv;
+                    else if (sc.TryGetProperty("wardScore", out var weD) && weD.TryGetDouble(out var wvd)) ws = (int)Math.Round(wvd);
+                }
+
+                var items = new List<LiveItemInfo>();
+                int spentGold = 0;
+                if (pl.TryGetProperty("items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var it in itemsArr.EnumerateArray())
+                    {
+                        int id = it.TryGetProperty("itemID", out var idEl) && idEl.TryGetInt32(out var iv) ? iv : 0;
+                        if (id <= 0) continue;
+                        string iName = it.TryGetProperty("displayName", out var dnEl) ? dnEl.GetString() ?? "" : "";
+                        int price = it.TryGetProperty("price", out var prEl) && prEl.TryGetInt32(out var pv) ? pv : 0;
+                        int cnt = it.TryGetProperty("count", out var cnEl) && cnEl.TryGetInt32(out var cv) ? Math.Max(1, cv) : 1;
+                        int slot = it.TryGetProperty("slot", out var slEl) && slEl.TryGetInt32(out var sv) ? sv : 0;
+                        bool consumable = it.TryGetProperty("consumable", out var cmEl) && cmEl.ValueKind == JsonValueKind.True;
+
+                        spentGold += price * cnt;
+                        // Keep up to 6 main item slots (ignore ward trinket slot 6 and potions when sorting)
+                        if (slot < 6 && (!consumable || price >= 400))
+                        {
+                            items.Add(new LiveItemInfo(
+                                id,
+                                iName,
+                                price * cnt,
+                                cnt,
+                                $"/api/v1/tools/img?u={Uri.EscapeDataString($"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{id}.png")}"));
+                        }
+                    }
+                }
+                items = items.OrderByDescending(x => x.GoldValue).Take(6).ToList();
+
+                // Parse optional direct augments / playerAugments nodes if exposed in JSON
+                var augList = new List<LiveAugmentInfo>();
+                void TryAddAugId(int aid)
+                {
+                    if (aid <= 0 || augList.Any(x => x.AugmentId == aid)) return;
+                    if (augmentLookup is not null && augmentLookup.TryGetValue(aid, out var meta))
+                        augList.Add(new LiveAugmentInfo(aid, meta.NameZh, meta.TierLabel, meta.IconUrl, meta.WinRate));
+                    else
+                        augList.Add(new LiveAugmentInfo(aid, $"海克斯 #{aid}", "", "", 50.0));
+                }
+
+                if (pl.TryGetProperty("augments", out var augArr) && augArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var ag in augArr.EnumerateArray())
+                    {
+                        if (ag.ValueKind == JsonValueKind.Number && ag.TryGetInt32(out var aid))
+                            TryAddAugId(aid);
+                        else if (ag.ValueKind == JsonValueKind.Object)
+                        {
+                            int aidObj = ag.TryGetProperty("id", out var aie) && aie.TryGetInt32(out var aiv) ? aiv : 0;
+                            if (aidObj > 0) TryAddAugId(aidObj);
+                        }
+                    }
+                }
+                for (int s = 1; s <= 6; s++)
+                {
+                    if (pl.TryGetProperty($"playerAugment{s}", out var paEl) && paEl.TryGetInt32(out var paId))
+                        TryAddAugId(paId);
+                }
+
+                var rawChamp = pl.TryGetProperty("rawChampionName", out var rcEl) ? rcEl.GetString() ?? "" : "";
+                var champKey = rawChamp.StartsWith("game_character_displayname_", StringComparison.OrdinalIgnoreCase)
+                    ? rawChamp["game_character_displayname_".Length..]
+                    : "";
+
+                var tel = new LiveMatchPlayerTelemetry
+                {
+                    HasLiveData = true,
+                    Level = level,
+                    Kills = k,
+                    Deaths = d,
+                    Assists = a,
+                    CreepScore = cs,
+                    WardScore = ws,
+                    SpentGold = spentGold,
+                    IsDead = isDead,
+                    RespawnTimer = respawn,
+                    Items = items,
+                    Augments = augList,
+                    AugmentBadgeLabel = augList.Count > 0 ? "实时海克斯" : ""
+                };
+
+                if (!string.IsNullOrWhiteSpace(fullRiotId)) byKey[$"id:{fullRiotId}"] = tel;
+                if (!string.IsNullOrWhiteSpace(sumName)) byKey[$"sum:{sumName}"] = tel;
+                if (!string.IsNullOrWhiteSpace(champKey)) byKey[$"champ:{team}:{champKey}"] = tel;
+
+                if (team == "BLUE")
+                {
+                    bKills += k;
+                    bGold += spentGold;
+                    bLvlSum += level;
+                    bCount++;
+                }
+                else
+                {
+                    rKills += k;
+                    rGold += spentGold;
+                    rLvlSum += level;
+                    rCount++;
+                }
+            }
+        }
+
+        int bTowers = 0, rTowers = 0, bDragons = 0, rDragons = 0, bBarons = 0, rBarons = 0, bVoid = 0, rVoid = 0;
+        if (root.TryGetProperty("events", out var evRoot) &&
+            evRoot.TryGetProperty("Events", out var evArr) &&
+            evArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var ev in evArr.EnumerateArray())
+            {
+                var evName = ev.TryGetProperty("EventName", out var enEl) ? enEl.GetString() ?? "" : "";
+                var killer = ev.TryGetProperty("KillerName", out var klEl) ? klEl.GetString() ?? "" : "";
+                string killerTeam = playerTeamByName.TryGetValue(killer, out var kt) ? kt : "";
+
+                if (evName == "TurretKilled")
+                {
+                    var tur = ev.TryGetProperty("TurretKilled", out var tkEl) ? tkEl.GetString() ?? "" : "";
+                    if (tur.StartsWith("Turret_T1", StringComparison.OrdinalIgnoreCase)) rTowers++;
+                    else if (tur.StartsWith("Turret_T2", StringComparison.OrdinalIgnoreCase)) bTowers++;
+                    else if (killerTeam == "BLUE") bTowers++;
+                    else if (killerTeam == "RED") rTowers++;
+                }
+                else if (evName == "DragonKill")
+                {
+                    if (killerTeam == "BLUE") bDragons++;
+                    else if (killerTeam == "RED") rDragons++;
+                }
+                else if (evName == "BaronKill")
+                {
+                    if (killerTeam == "BLUE") bBarons++;
+                    else if (killerTeam == "RED") rBarons++;
+                }
+                else if (evName is "HeraldKill" or "HordeKill" or "AtakhanKill")
+                {
+                    if (killerTeam == "BLUE") bVoid++;
+                    else if (killerTeam == "RED") rVoid++;
+                }
+            }
+        }
+
+        return new LiveMatchParseResult
+        {
+            GameTimeSeconds = gameTime,
+            GameModeRaw = gameMode,
+            PlayersByKey = byKey,
+            BlueTeamState = new LiveMatchTeamState
+            {
+                TotalKills = bKills,
+                TotalSpentGold = bGold,
+                AvgLevel = bCount > 0 ? Math.Round(bLvlSum / bCount, 1) : 0,
+                TowersDestroyed = bTowers,
+                DragonsSlain = bDragons,
+                BaronsSlain = bBarons,
+                VoidObjectivesSlain = bVoid
+            },
+            RedTeamState = new LiveMatchTeamState
+            {
+                TotalKills = rKills,
+                TotalSpentGold = rGold,
+                AvgLevel = rCount > 0 ? Math.Round(rLvlSum / rCount, 1) : 0,
+                TowersDestroyed = rTowers,
+                DragonsSlain = rDragons,
+                BaronsSlain = rBarons,
+                VoidObjectivesSlain = rVoid
+            }
+        };
+    }
+
     /// <summary>
     /// Detects pre-made teammates/enemies that shared 2+ recent games with each other, relative ELO outliers,
-    /// and comprehensive match outcome probability across ELO/MMR, selected champion mode winrate, proficiency, and bot risk.
+    /// and comprehensive match outcome probability across pre-game ELO/champ winrates + real-time 2999 telemetry.
     /// </summary>
     public static ScoutSessionSnapshot FinalizeSnapshot(
         string phase,
@@ -463,26 +735,82 @@ public static class MatchEloAdvisor
         bool isDemo,
         List<ScoutPlayerSummary> blue,
         List<ScoutPlayerSummary> red,
-        string gameModeKey = "ranked")
+        string gameModeKey = "ranked",
+        LiveMatchParseResult? liveData = null)
     {
         TagPremadesAndOutliers(blue);
         TagPremadesAndOutliers(red);
 
+        LiveMatchTeamState blueLive = liveData?.BlueTeamState ?? new LiveMatchTeamState();
+        LiveMatchTeamState redLive = liveData?.RedTeamState ?? new LiveMatchTeamState();
+        double gameTime = liveData?.GameTimeSeconds ?? 0;
+
+        if (liveData is not null)
+        {
+            void AttachPlayerLive(ScoutPlayerSummary p)
+            {
+                if (liveData.PlayersByKey.TryGetValue($"id:{p.RiotId}", out var t) ||
+                    liveData.PlayersByKey.TryGetValue($"sum:{p.RiotId.Split('#')[0]}", out t) ||
+                    (!string.IsNullOrWhiteSpace(p.AssignedChampionKey) &&
+                     liveData.PlayersByKey.TryGetValue($"champ:{p.TeamKey}:{p.AssignedChampionKey}", out t)))
+                {
+                    p.Live = t;
+                }
+            }
+            foreach (var p in blue) AttachPlayerLive(p);
+            foreach (var p in red) AttachPlayerLive(p);
+        }
+
         double blueAvg = blue.Count > 0 ? Math.Round(blue.Average(p => p.EloScore), 0) : 0;
         double redAvg = red.Count > 0 ? Math.Round(red.Average(p => p.EloScore), 0) : 0;
         double diff = blueAvg - redAvg;
+        bool hasLive = liveData is not null || blue.Any(p => p.Live.HasLiveData) || red.Any(p => p.Live.HasLiveData);
 
-        var (blueProb, redProb, predDetail) = ComputeMatchWinProbability(blue, red, gameModeKey, queueNameZh);
+        if (liveData is null && hasLive)
+        {
+            blueLive = new LiveMatchTeamState
+            {
+                TotalKills = blue.Sum(p => p.Live.Kills),
+                TotalSpentGold = blue.Sum(p => p.Live.SpentGold),
+                AvgLevel = blue.Count > 0 ? Math.Round(blue.Average(p => (double)p.Live.Level), 1) : 0
+            };
+            redLive = new LiveMatchTeamState
+            {
+                TotalKills = red.Sum(p => p.Live.Kills),
+                TotalSpentGold = red.Sum(p => p.Live.SpentGold),
+                AvgLevel = red.Count > 0 ? Math.Round(red.Average(p => (double)p.Live.Level), 1) : 0
+            };
+        }
 
-        string summary = blue.Count == 0 && red.Count == 0
-            ? "等待接入对局成员数据"
-            : blue.Count == 0 || red.Count == 0
-                ? "客户端已就绪 · 进入选人或对局后综合评估十人胜率与隐分"
-                : blueProb >= 55.0
-                    ? $"我方综合胜率 {blueProb:F1}%（优势 +{diff:F0} ELO）"
-                    : redProb >= 55.0
-                        ? $"敌方综合胜率 {redProb:F1}%（落后 {Math.Abs(diff):F0} ELO，重点防范高隐分）"
-                        : $"双方五五开 · 我方 {blueProb:F1}% / 敌方 {redProb:F1}%";
+        var (blueProb, redProb, predDetail) = ComputeMatchWinProbability(blue, red, gameModeKey, queueNameZh, blueLive, redLive, gameTime, hasLive);
+
+        string summary;
+        if (blue.Count == 0 && red.Count == 0)
+        {
+            summary = "等待接入对局成员数据";
+        }
+        else if (blue.Count == 0 || red.Count == 0)
+        {
+            summary = "客户端已就绪 · 进入选人或对局后综合评估十人胜率与隐分";
+        }
+        else if (hasLive)
+        {
+            int goldDiff = blueLive.TotalSpentGold - redLive.TotalSpentGold;
+            string gdStr = Math.Abs(goldDiff) >= 1000 ? $"{(goldDiff >= 0 ? "+" : "-")}{Math.Abs(goldDiff) / 1000.0:F1}k" : $"{goldDiff:+0;-0;0}";
+            summary = blueProb >= 55.0
+                ? $"我方实时胜率 {blueProb:F1}% · 经济 {gdStr} · 比分 {blueLive.TotalKills}:{redLive.TotalKills}"
+                : redProb >= 55.0
+                    ? $"敌方实时胜率 {redProb:F1}% · 经济 {gdStr} · 比分 {blueLive.TotalKills}:{redLive.TotalKills}"
+                    : $"局势胶着 {blueProb:F1}% / {redProb:F1}% · 经济 {gdStr} · 比分 {blueLive.TotalKills}:{redLive.TotalKills}";
+        }
+        else
+        {
+            summary = blueProb >= 55.0
+                ? $"我方综合胜率 {blueProb:F1}%（优势 +{diff:F0} ELO）"
+                : redProb >= 55.0
+                    ? $"敌方综合胜率 {redProb:F1}%（落后 {Math.Abs(diff):F0} ELO，重点防范高隐分）"
+                    : $"双方五五开 · 我方 {blueProb:F1}% / 敌方 {redProb:F1}%";
+        }
 
         return new ScoutSessionSnapshot
         {
@@ -492,6 +820,10 @@ public static class MatchEloAdvisor
             GameModeKey = gameModeKey,
             ServerNameZh = serverNameZh,
             IsDemo = isDemo,
+            GameTimeSeconds = gameTime,
+            HasLiveTelemetry = hasLive,
+            BlueLive = blueLive,
+            RedLive = redLive,
             BlueAverageElo = blueAvg,
             RedAverageElo = redAvg,
             BlueWinProbability = blueProb,
@@ -508,7 +840,11 @@ public static class MatchEloAdvisor
         List<ScoutPlayerSummary> blue,
         List<ScoutPlayerSummary> red,
         string modeKey,
-        string queueNameZh)
+        string queueNameZh,
+        LiveMatchTeamState? blueLive = null,
+        LiveMatchTeamState? redLive = null,
+        double gameTimeSec = 0,
+        bool hasLiveTelemetry = false)
     {
         if (blue.Count == 0 || red.Count == 0)
             return (50.0, 50.0, "");
@@ -542,18 +878,57 @@ public static class MatchEloAdvisor
         double bForm = blue.Average(p => (p.RecentWinRate - 50.0) * 0.025 + (p.AvgAkariScore - 9.0) * 0.12);
         double rForm = red.Average(p => (p.RecentWinRate - 50.0) * 0.025 + (p.AvgAkariScore - 9.0) * 0.12);
 
-        double logit = ((bElo - rElo) / 115.0) * eloW
-                       + (bHeroWr - rHeroWr) * heroW
-                       + (bMastery - rMastery) * masteryW
-                       + (bForm - rForm) * formW;
+        double preLogit = ((bElo - rElo) / 115.0) * eloW
+                          + (bHeroWr - rHeroWr) * heroW
+                          + (bMastery - rMastery) * masteryW
+                          + (bForm - rForm) * formW;
 
-        double blueProb = Math.Round(Math.Clamp(100.0 / (1.0 + Math.Exp(-logit)), 8.0, 92.0), 1);
-        double redProb = Math.Round(100.0 - blueProb, 1);
-
+        double totalLogit = preLogit;
         int bBots = blue.Count(p => p.IsBotSuspected);
         int rBots = red.Count(p => p.IsBotSuspected);
         string botTxt = bBots + rBots > 0 ? $" · 人机疑点 蓝{bBots}/红{rBots}" : "";
-        string detail = $"{queueNameZh}模型 · 隐分差 {(bElo - rElo):+0;-0;0} · 英雄均值 {bHeroWr:F1}% vs {rHeroWr:F1}%{botTxt}";
+
+        string detail;
+        if (hasLiveTelemetry && blueLive is not null && redLive is not null)
+        {
+            double goldDiff = blueLive.TotalSpentGold - redLive.TotalSpentGold;
+            double killDiff = blueLive.TotalKills - redLive.TotalKills;
+            double lvlDiff = blueLive.AvgLevel - redLive.AvgLevel;
+            double objDiff = (blueLive.TowersDestroyed - redLive.TowersDestroyed) * 0.42
+                             + (blueLive.DragonsSlain - redLive.DragonsSlain) * 0.28
+                             + (blueLive.BaronsSlain - redLive.BaronsSlain) * 0.65
+                             + (blueLive.VoidObjectivesSlain - redLive.VoidObjectivesSlain) * 0.22;
+
+            double bAugWr = blue.Average(p => p.Live.Augments.Count > 0 ? p.Live.Augments.Average(a => a.WinRate) - 50.0 : 0.0);
+            double rAugWr = red.Average(p => p.Live.Augments.Count > 0 ? p.Live.Augments.Average(a => a.WinRate) - 50.0 : 0.0);
+
+            int bDead = blue.Count(p => p.Live.IsDead);
+            int rDead = red.Count(p => p.Live.IsDead);
+            double deathTempo = gameTimeSec >= 600 ? (rDead - bDead) * 0.22 : (rDead - bDead) * 0.08;
+
+            double denomGold = Math.Max(2200.0, 1800.0 + gameTimeSec * 2.2);
+            double liveLogit = (goldDiff / denomGold) * 2.15
+                               + (killDiff / 8.0) * 0.65
+                               + (lvlDiff * 0.48)
+                               + objDiff
+                               + (bAugWr - rAugWr) * 0.12
+                               + deathTempo;
+
+            double liveWeight = Math.Clamp(gameTimeSec / 1080.0, 0.14, 0.86);
+            totalLogit = preLogit * (1.0 - liveWeight) + liveLogit * liveWeight;
+
+            int min = (int)(gameTimeSec / 60);
+            int sec = (int)(gameTimeSec % 60);
+            string gdTxt = Math.Abs(goldDiff) >= 1000 ? $"{(goldDiff >= 0 ? "+" : "-")}{Math.Abs(goldDiff) / 1000.0:F1}k" : $"{goldDiff:+0;-0;0}";
+            detail = $"实时 {min:D2}:{sec:D2} · 实时权重 {liveWeight * 100:F0}% · 经济差 {gdTxt} · 推塔 {blueLive.TowersDestroyed}-{redLive.TowersDestroyed} · 史诗野怪 {blueLive.DragonsSlain + blueLive.BaronsSlain}-{redLive.DragonsSlain + redLive.BaronsSlain}{botTxt}";
+        }
+        else
+        {
+            detail = $"{queueNameZh}模型 · 隐分差 {(bElo - rElo):+0;-0;0} · 英雄均值 {bHeroWr:F1}% vs {rHeroWr:F1}%{botTxt}";
+        }
+
+        double blueProb = Math.Round(Math.Clamp(100.0 / (1.0 + Math.Exp(-totalLogit)), 5.0, 95.0), 1);
+        double redProb = Math.Round(100.0 - blueProb, 1);
         return (blueProb, redProb, detail);
     }
 
@@ -596,7 +971,12 @@ public static class MatchEloAdvisor
         var ver = string.IsNullOrWhiteSpace(patchVersion) ? "16.23.1" : patchVersion.Trim().TrimStart('v');
         if (ver.Count(c => c == '.') == 1) ver += ".1";
 
-        ScoutPlayerSummary MakePlayer(string name, string team, string tier, string div, int lp, string champKey, string champZh, string secKey, string secZh, double eloDelta, double wr, int streak, double heroMetaWr, string heroTier, string? tag = null)
+        string ItemUrl(int id) => $"/api/v1/tools/img?u={Uri.EscapeDataString($"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{id}.png")}";
+
+        ScoutPlayerSummary MakePlayer(
+            string name, string team, string tier, string div, int lp, string champKey, string champZh,
+            string secKey, string secZh, double eloDelta, double wr, int streak, double heroMetaWr, string heroTier,
+            int lv, int lk, int ld, int la, int lcs, int gold, int[] itemIds, string? tag = null)
         {
             var stats = new MetaSummonerRankEntry { QueueType = "单双排位", Tier = tier, Division = div, Lp = lp };
             int targetWins = Math.Clamp((int)Math.Round(8 * wr / 100.0), 1, 7);
@@ -652,26 +1032,42 @@ public static class MatchEloAdvisor
                 [stats], matches, "", false, 180, heroMetaWr, heroTier, false);
             if (!string.IsNullOrWhiteSpace(tag))
                 p.Alerts.Insert(0, new ScoutAlertTag(tag, eloDelta > 0 ? "HighRisk" : "Tilt"));
+
+            p.Live = new LiveMatchPlayerTelemetry
+            {
+                HasLiveData = true,
+                Level = lv,
+                Kills = lk,
+                Deaths = ld,
+                Assists = la,
+                CreepScore = lcs,
+                SpentGold = gold,
+                Items = itemIds.Select(id => new LiveItemInfo(id, $"装备 #{id}", 0, 1, ItemUrl(id))).ToList()
+            };
             return p;
         }
 
         var blue = new List<ScoutPlayerSummary>
         {
-            MakePlayer("艾欧剑圣#2048", "BLUE", "璀璨钻石", "II", 68, "Aatrox", "亚托克斯", "Jax", "贾克斯", 90, 60.0, 2, 51.8, "T1"),
-            MakePlayer("野区节奏王#8812", "BLUE", "流光翡翠", "I", 45, "Viego", "佛耶戈", "Graves", "格雷福斯", 55, 56.0, 1, 50.9, "T2"),
-            MakePlayer("九尾狐本命#1109", "BLUE", "璀璨钻石", "IV", 19, "Ahri", "阿狸", "Syndra", "辛德拉", 70, 58.0, 2, 52.3, "T1"),
-            MakePlayer("稳健下路#3390", "BLUE", "流光翡翠", "III", 22, "Kaisa", "卡莎", "Ezreal", "伊泽瑞尔", -160, 35.0, -4, 49.4, "T3", "4连败心态波动"),
-            MakePlayer("峡谷锤石#5521", "BLUE", "流光翡翠", "II", 51, "Thresh", "锤石", "Nautilus", "诺提勒斯", 20, 51.0, 1, 51.1, "T2")
+            MakePlayer("艾欧剑圣#2048", "BLUE", "璀璨钻石", "II", 68, "Aatrox", "亚托克斯", "Jax", "贾克斯", 90, 60.0, 2, 51.8, "T1", 12, 4, 2, 3, 148, 7600, [6692, 6610, 3047]),
+            MakePlayer("野区节奏王#8812", "BLUE", "流光翡翠", "I", 45, "Viego", "佛耶戈", "Graves", "格雷福斯", 55, 56.0, 1, 50.9, "T2", 11, 5, 3, 6, 126, 7400, [6672, 6610, 3047]),
+            MakePlayer("九尾狐本命#1109", "BLUE", "璀璨钻石", "IV", 19, "Ahri", "阿狸", "Syndra", "辛德拉", 70, 58.0, 2, 52.3, "T1", 12, 3, 1, 7, 152, 7200, [6655, 4645, 3020]),
+            MakePlayer("稳健下路#3390", "BLUE", "流光翡翠", "III", 22, "Kaisa", "卡莎", "Ezreal", "伊泽瑞尔", -160, 35.0, -4, 49.4, "T3", 10, 2, 5, 4, 134, 6500, [6672, 3124, 3006], "4连败心态波动"),
+            MakePlayer("峡谷锤石#5521", "BLUE", "流光翡翠", "II", 51, "Thresh", "锤石", "Nautilus", "诺提勒斯", 20, 51.0, 1, 51.1, "T2", 9, 0, 3, 10, 24, 4100, [3877, 3190, 3117])
         };
         var red = new List<ScoutPlayerSummary>
         {
-            MakePlayer("孤影上路#9001", "RED", "流光翡翠", "I", 74, "Jax", "贾克斯", "Camille", "卡蜜尔", 30, 53.0, 1, 51.6, "T2"),
-            MakePlayer("盲僧绝活哥#001", "RED", "超凡大师", "I", 215, "LeeSin", "李青", "Nidalee", "奈德丽", 290, 74.0, 6, 52.1, "T1", "6连胜超高 ELO 威胁"),
-            MakePlayer("中单塞拉斯#002", "RED", "璀璨钻石", "I", 89, "Sylas", "塞拉斯", "Akali", "阿卡丽", 240, 69.0, 5, 51.9, "T1", "双排高威胁中野"),
-            MakePlayer("厄斐琉斯#6612", "RED", "流光翡翠", "IV", 14, "Aphelios", "厄斐琉斯", "Jinx", "金克丝", -120, 38.0, -3, 48.7, "T3"),
-            MakePlayer("泰坦辅助#7731", "RED", "流光翡翠", "III", 39, "Nautilus", "诺提勒斯", "Leona", "蕾欧娜", 15, 50.0, 1, 51.2, "T2")
+            MakePlayer("孤影上路#9001", "RED", "流光翡翠", "I", 74, "Jax", "贾克斯", "Camille", "卡蜜尔", 30, 53.0, 1, 51.6, "T2", 12, 2, 4, 2, 139, 7100, [3078, 6610, 3111]),
+            MakePlayer("盲僧绝活哥#001", "RED", "超凡大师", "I", 215, "LeeSin", "李青", "Nidalee", "奈德丽", 290, 74.0, 6, 52.1, "T1", 13, 8, 1, 5, 141, 8950, [6692, 6610, 3071, 3047], "6连胜超高 ELO 威胁"),
+            MakePlayer("中单塞拉斯#002", "RED", "璀璨钻石", "I", 89, "Sylas", "塞拉斯", "Akali", "阿卡丽", 240, 69.0, 5, 51.9, "T1", 12, 5, 2, 4, 146, 8100, [3152, 4645, 3158], "双排高威胁中野"),
+            MakePlayer("厄斐琉斯#6612", "RED", "流光翡翠", "IV", 14, "Aphelios", "厄斐琉斯", "Jinx", "金克丝", -120, 38.0, -3, 48.7, "T3", 11, 3, 4, 3, 142, 7050, [3031, 6676, 3006]),
+            MakePlayer("泰坦辅助#7731", "RED", "流光翡翠", "III", 39, "Nautilus", "诺提勒斯", "Leona", "蕾欧娜", 15, 50.0, 1, 51.2, "T2", 9, 1, 4, 11, 22, 4300, [3877, 3109, 3117])
         };
 
-        return FinalizeSnapshot("InProgress", "对局进行中（演示数据）", "单双排位 · 召唤师峡谷", "国服 · 艾欧尼亚", true, blue, red, "ranked");
+        var bLive = new LiveMatchTeamState { TotalKills = blue.Sum(p => p.Live.Kills), TotalSpentGold = blue.Sum(p => p.Live.SpentGold), AvgLevel = 10.8, TowersDestroyed = 2, DragonsSlain = 1 };
+        var rLive = new LiveMatchTeamState { TotalKills = red.Sum(p => p.Live.Kills), TotalSpentGold = red.Sum(p => p.Live.SpentGold), AvgLevel = 11.4, TowersDestroyed = 3, DragonsSlain = 2 };
+
+        return FinalizeSnapshot("InProgress", "对局进行中（演示数据）", "单双排位 · 召唤师峡谷", "国服 · 艾欧尼亚", true, blue, red, "ranked",
+            new LiveMatchParseResult { GameTimeSeconds = 1002, BlueTeamState = bLive, RedTeamState = rLive });
     }
 }

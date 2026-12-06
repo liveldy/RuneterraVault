@@ -36,6 +36,8 @@
     <Resource Include="Assets\RuneterraVault.ico" />
     <Resource Include="Assets\logo-256.png" />
     <Resource Include="Assets\logo-64.png" />
+    <Resource Include="Assets\Lol\*.png" />
+    <Resource Include="Fonts\*.otf" />
   </ItemGroup>
 
   <ItemGroup>

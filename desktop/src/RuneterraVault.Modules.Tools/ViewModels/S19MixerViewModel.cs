@@ -85,7 +85,12 @@ public sealed partial class MixerTrackRowVm : ObservableObject
                    string.Equals(s.Act, act, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(s.Phase, phase, StringComparison.OrdinalIgnoreCase))
                ?? Model.Stems.FirstOrDefault(s =>
+                   string.Equals(s.Act, act, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(s.Tier, tier, StringComparison.OrdinalIgnoreCase))
+               ?? Model.Stems.FirstOrDefault(s =>
                    string.Equals(s.Act, act, StringComparison.OrdinalIgnoreCase))
+               ?? Model.Stems.FirstOrDefault(s =>
+                   string.Equals(s.Phase, phase, StringComparison.OrdinalIgnoreCase))
                ?? Model.Stems[0];
     }
 
@@ -225,7 +230,16 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
             await Task.WhenAll(
                 bands.Select(b => b.LoadIconAsync(_imgCache))
                     .Concat(VisibleTracks.Select(r => r.LoadIconsAsync(_imgCache)))).ConfigureAwait(false);
-            _ = Task.WhenAll(rows.Except(VisibleTracks).Select(r => r.LoadIconsAsync(_imgCache)));
+            _ = Task.Run(async () =>
+            {
+                using var sem = new SemaphoreSlim(6, 6);
+                await Task.WhenAll(rows.Except(VisibleTracks).Select(async r =>
+                {
+                    await sem.WaitAsync(ct).ConfigureAwait(false);
+                    try { await r.LoadIconsAsync(_imgCache).ConfigureAwait(false); }
+                    finally { sem.Release(); }
+                })).ConfigureAwait(false);
+            }, ct);
             await TriggerSyncAndCacheActiveStemsAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -427,7 +441,12 @@ public sealed partial class S19MixerViewModel : ObservableObject, IDisposable
         var active = AllTracks.Where(t => t.IsActive).ToList();
         var list = ShowOnlyActiveTracks && active.Count > 0 ? active : AllTracks.ToList();
         VisibleTracks.Clear();
-        foreach (var item in list) VisibleTracks.Add(item);
+        foreach (var item in list)
+        {
+            VisibleTracks.Add(item);
+            if (item.ChampionIcon is null || item.TraitIcon is null)
+                _ = item.LoadIconsAsync(_imgCache);
+        }
         RefreshRollLanes();
     }
 

@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:RuneterraVault.Modules.Esports.Views"
              xmlns:vm="clr-namespace:RuneterraVault.Modules.Esports.ViewModels"
-             Background="Transparent">
+             Background="Transparent"
+             FontFamily="{DynamicResource LoLBodyFont}">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <views:InvertedBoolToVisConverter x:Key="InvBoolToVis" />
@@ -12,6 +13,7 @@
         <views:EqualityToBoolConverter x:Key="EqBool" />
 
         <Style x:Key="EsportsTabRadio" TargetType="RadioButton">
+            <Setter Property="FontFamily" Value="{DynamicResource LoLDisplayFont}" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="FontSize" Value="13" />
@@ -24,7 +26,7 @@
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                CornerRadius="2" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -92,6 +94,7 @@
         </Style>
 
         <Style x:Key="RosterPillButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="{DynamicResource LoLDisplayFont}" />
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
@@ -104,7 +107,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                CornerRadius="2" Padding="{TemplateBinding Padding}">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -132,7 +135,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                CornerRadius="2" Padding="{TemplateBinding Padding}">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -147,6 +150,7 @@
         </Style>
 
         <Style x:Key="VodLinkButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="{DynamicResource LoLDisplayFont}" />
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
@@ -159,7 +163,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                CornerRadius="2" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -181,8 +185,8 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <!-- Worlds / MSI 官方图标容器（深底靛蓝边框保证深浅色主题均清晰锐利） -->
-                <Border Grid.Column="0" Width="46" Height="46" VerticalAlignment="Top" CornerRadius="9"
-                        Background="#0F172A" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1"
+                <Border Grid.Column="0" Width="46" Height="46" VerticalAlignment="Top" CornerRadius="2"
+                        Background="#05101B" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1"
                         Margin="0,2,10,0" ClipToBounds="True">
                     <Grid>
                         <Image Source="{Binding LeagueLogo}" Margin="5" Stretch="Uniform"
@@ -201,7 +205,7 @@
                     <TextBlock Text="{Binding MetaLine}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal" Visibility="{Binding HasChampion, Converter={StaticResource BoolToVis}}">
-                        <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="5" Padding="5,2" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="2" Padding="5,2" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="{Binding ChampionLogo}" Width="14" Height="14" Margin="0,0,4,0"
                                        Visibility="{Binding ChampionLogo, Converter={StaticResource NotNullToVis}}" />
@@ -210,7 +214,7 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="5" Padding="5,2"
+                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="2" Padding="5,2"
                                 Visibility="{Binding HasRunnerUp, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="{Binding RunnerUpLogo}" Width="14" Height="14" Margin="0,0,4,0"
@@ -238,7 +242,7 @@
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <!-- 游戏切换：英雄联盟 / 云顶之弈 -->
                     <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,10,0">
+                            BorderThickness="1" CornerRadius="2" Padding="3" Margin="0,0,10,0">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton Style="{StaticResource EsportsTabRadio}" GroupName="EsportsGameSwitch" Height="28" Padding="10,0" Margin="0,0,2,0"
                                          Content="英雄联盟"
@@ -255,7 +259,7 @@
                                      IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=0}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="全球总决赛 (Worlds)" />
-                                <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="2" Padding="6,1" Margin="6,0,0,0">
                                     <TextBlock Text="{Binding WorldsList.Count}" FontSize="11" Foreground="{DynamicResource IndigoBrush}" />
                                 </Border>
                             </StackPanel>
@@ -264,7 +268,7 @@
                                      IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=1}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="季中冠军赛 (MSI)" />
-                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="6,1" Margin="6,0,0,0">
                                     <TextBlock Text="{Binding MsiList.Count}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
                                 </Border>
                             </StackPanel>
@@ -273,7 +277,7 @@
                                      IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=2}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="职业选手" />
-                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="6,1" Margin="6,0,0,0">
                                     <TextBlock Text="{Binding TotalMatchedPlayers}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
                                 </Border>
                             </StackPanel>
@@ -282,7 +286,7 @@
                                      IsChecked="{Binding SelectedSectionIndex, Converter={StaticResource EqBool}, ConverterParameter=3}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="战队俱乐部" />
-                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0">
+                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="6,1" Margin="6,0,0,0">
                                     <TextBlock Text="{Binding ClubsList.Count}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
                                 </Border>
                             </StackPanel>
@@ -291,7 +295,7 @@
 
                     <!-- TFT 赛事标签提示 -->
                     <StackPanel Orientation="Horizontal" Visibility="{Binding IsTftGameMode, Converter={StaticResource BoolToVis}}">
-                        <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="12,5">
+                        <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="2" Padding="12,5">
                             <TextBlock Text="TFT 全球总决赛（棋手皇冠杯） · 国际公开赛档案" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                         </Border>
                     </StackPanel>
@@ -352,7 +356,7 @@
 
                     <!-- 赛事顶栏概括 -->
                     <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12"
+                            BorderThickness="1" CornerRadius="3" Padding="16,14" Margin="0,0,0,12"
                             DataContext="{Binding ActiveTournamentSummary}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -362,15 +366,15 @@
                             <StackPanel Grid.Column="0">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <Border Background="#0F172A" BorderBrush="{DynamicResource IndigoBorderBrush}"
-                                            BorderThickness="1" CornerRadius="7" Width="32" Height="32" Padding="4" Margin="0,0,10,0"
+                                            BorderThickness="1" CornerRadius="2" Width="32" Height="32" Padding="4" Margin="0,0,10,0"
                                             Visibility="{Binding LeagueLogo, Converter={StaticResource NotNullToVis}}">
                                         <Image Source="{Binding LeagueLogo}" Stretch="Uniform" />
                                     </Border>
                                     <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
-                                            BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            BorderThickness="1" CornerRadius="2" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Code}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
                                     </Border>
-                                    <TextBlock Text="{Binding NameZh}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding NameZh}" FontSize="18" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
                                     <Run Text="主办地区：" /><Run Text="{Binding CountryDisplay, Mode=OneWay}" />
@@ -385,7 +389,7 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                                         Visibility="{Binding HasChampion, Converter={StaticResource BoolToVis}}">
                                 <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
-                                        BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,8,0">
+                                        BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,8,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Image Source="{Binding ChampionLogo}" Width="30" Height="30" Margin="0,0,8,0"
                                                Visibility="{Binding ChampionLogo, Converter={StaticResource NotNullToVis}}" />
@@ -397,7 +401,7 @@
                                 </Border>
 
                                 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,8,0"
+                                        BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,8,0"
                                         Visibility="{Binding HasRunnerUp, Converter={StaticResource BoolToVis}}">
                                     <StackPanel Orientation="Horizontal">
                                         <Image Source="{Binding RunnerUpLogo}" Width="26" Height="26" Margin="0,0,8,0"
@@ -410,7 +414,7 @@
                                 </Border>
 
                                 <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                                        BorderThickness="1" CornerRadius="8" Padding="10,8"
+                                        BorderThickness="1" CornerRadius="2" Padding="10,8"
                                         Visibility="{Binding HasMvp, Converter={StaticResource BoolToVis}}">
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="FINALS MVP" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
@@ -430,7 +434,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:StandingRowVm}">
                                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                                    BorderThickness="1" CornerRadius="2" Padding="12,10" Margin="0,0,0,8">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="72" />
@@ -441,13 +445,13 @@
 
                                                     <!-- 冠军/亚军/四强/八强 名次徽章 -->
                                                     <Border Grid.Column="0" Height="30" Width="62" VerticalAlignment="Top" HorizontalAlignment="Left"
-                                                            CornerRadius="6" Background="{DynamicResource IndigoSubtleBrush}"
+                                                            CornerRadius="2" Background="{DynamicResource IndigoSubtleBrush}"
                                                             BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1">
                                                         <TextBlock Text="{Binding PlaceLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}"
                                                                    VerticalAlignment="Center" HorizontalAlignment="Center" />
                                                     </Border>
 
-                                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="2" Background="{DynamicResource SurfaceBrush}"
                                                             VerticalAlignment="Top" HorizontalAlignment="Left">
                                                         <Image Source="{Binding TeamLogo}" Width="30" Height="30" Stretch="Uniform" />
                                                     </Border>
@@ -538,7 +542,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type vm:BracketTreeSectionVm}">
                                                     <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                            BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                                                            BorderThickness="1" CornerRadius="3" Padding="14,12" Margin="0,0,0,12">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Bold"
                                                                        Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
@@ -555,7 +559,7 @@
                                                                         </ItemsControl.ItemContainerStyle>
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="{x:Type vm:BracketRoundHeaderVm}">
-                                                                                <Border Width="{Binding Width}" Height="24" CornerRadius="6"
+                                                                                <Border Width="{Binding Width}" Height="24" CornerRadius="2"
                                                                                         Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1">
                                                                                     <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}"
                                                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -585,7 +589,7 @@
                                                                         </ItemsControl.ItemContainerStyle>
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="{x:Type vm:BracketNodeVm}">
-                                                                                <Border Width="{Binding Width}" Height="{Binding Height}" CornerRadius="8"
+                                                                                <Border Width="{Binding Width}" Height="{Binding Height}" CornerRadius="2"
                                                                                         Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" Padding="8,5">
                                                                                     <Grid DataContext="{Binding Match}">
                                                                                         <Grid.RowDefinitions>
@@ -646,7 +650,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type vm:MatchStageGroupVm}">
                                                     <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                            BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                                                            BorderThickness="1" CornerRadius="3" Padding="12,10" Margin="0,0,0,10">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding StageTitle}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
                                                             <ItemsControl ItemsSource="{Binding Matches}">
@@ -654,7 +658,7 @@
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate DataType="{x:Type vm:MatchRowVm}">
                                                                         <Border Width="252" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                                                BorderThickness="1" CornerRadius="8" Padding="9,7" Margin="0,0,8,8">
+                                                                                BorderThickness="1" CornerRadius="2" Padding="9,7" Margin="0,0,8,8">
                                                                             <StackPanel>
                                                                                 <DockPanel Margin="0,0,0,4">
                                                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
@@ -779,7 +783,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:GameRowVm}">
                                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                                    BorderThickness="1" CornerRadius="2" Padding="12,10" Margin="0,0,0,8">
                                                 <StackPanel>
                                                     <DockPanel Margin="0,0,0,8">
                                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -799,7 +803,7 @@
                                                                     ToolTip="在浏览器中打开 YouTube 官方录像或检索" />
                                                         </StackPanel>
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="5" Padding="6,2" Margin="0,0,8,0">
+                                                            <Border Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="2" Padding="6,2" Margin="0,0,8,0">
                                                                 <TextBlock Text="{Binding GameBadge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
                                                             </Border>
                                                             <TextBlock Text="{Binding Matchup}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
@@ -821,7 +825,7 @@
                                                                                 Command="{Binding DataContext.OpenMetaChampionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 CommandParameter="{Binding MetaLookupKey}"
                                                                                 ToolTip="{Binding DisplayName}">
-                                                                            <Border Padding="3" CornerRadius="5" Background="{DynamicResource SurfaceBrush}">
+                                                                            <Border Padding="3" CornerRadius="2" Background="{DynamicResource SurfaceBrush}">
                                                                                 <Image Source="{Binding Icon}" Width="26" Height="26" />
                                                                             </Border>
                                                                         </Button>
@@ -854,7 +858,7 @@
                                                                                 Command="{Binding DataContext.OpenMetaChampionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 CommandParameter="{Binding MetaLookupKey}"
                                                                                 ToolTip="{Binding DisplayName}">
-                                                                            <Border Padding="3" CornerRadius="5" Background="{DynamicResource SurfaceBrush}">
+                                                                            <Border Padding="3" CornerRadius="2" Background="{DynamicResource SurfaceBrush}">
                                                                                 <Image Source="{Binding Icon}" Width="26" Height="26" />
                                                                             </Border>
                                                                         </Button>
@@ -888,7 +892,7 @@
                     </TabControl>
 
                     <!-- 加载遮罩提示 -->
-                    <Border Grid.RowSpan="2" CornerRadius="8"
+                    <Border Grid.RowSpan="2" CornerRadius="2"
                             Visibility="{Binding IsTournamentLoading, Converter={StaticResource BoolToVis}}">
                         <Border.Background>
                             <SolidColorBrush Color="#64748B" Opacity="0.22" />
@@ -980,7 +984,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
 
-                                    <Border Grid.Column="0" Width="46" Height="46" CornerRadius="8" ClipToBounds="True"
+                                    <Border Grid.Column="0" Width="46" Height="46" CornerRadius="2" ClipToBounds="True"
                                             Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
                                         <Grid>
                                             <TextBlock Text="{Binding Initials}" FontSize="14" FontWeight="Bold"
@@ -1046,7 +1050,7 @@
 
                     <!-- 选手个人资料头卡 -->
                     <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10">
+                            BorderThickness="1" CornerRadius="3" Padding="16" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="108" />
@@ -1054,10 +1058,10 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Width="108" Height="134" CornerRadius="10" ClipToBounds="True"
+                            <Border Grid.Column="0" Width="108" Height="134" CornerRadius="3" ClipToBounds="True"
                                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
                                 <Grid>
-                                    <TextBlock Text="{Binding PlayerHeaderId}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                    <TextBlock Text="{Binding PlayerHeaderId}" FontSize="16" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
                                                Visibility="{Binding PlayerHeroPortrait, Converter={StaticResource NullToVis}}" />
                                     <Image Source="{Binding PlayerHeroPortrait}" Stretch="UniformToFill"
@@ -1074,8 +1078,8 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Image Source="{Binding PlayerHeroTeamLogo}" Width="28" Height="28" Margin="0,0,8,0"
                                                Visibility="{Binding PlayerHeroTeamLogo, Converter={StaticResource NotNullToVis}}" />
-                                        <TextBlock Text="{Binding PlayerHeaderId}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
-                                        <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="6" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding PlayerHeaderId}" FontSize="22" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                                        <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding PlayerHeaderZh}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                                         </Border>
                                     </StackPanel>
@@ -1102,7 +1106,7 @@
                                                         CommandParameter="{Binding MetaLookupKey}"
                                                         ToolTip="点击在「数据」查看该英雄全服数据分析">
                                                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                                                            CornerRadius="6" Padding="5,2">
+                                                            CornerRadius="2" Padding="5,2">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,4,0" />
                                                             <TextBlock Text="{Binding ShortZh}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
@@ -1119,17 +1123,17 @@
 
                     <!-- 6 项 Worlds / MSI 生涯数据卡 -->
                     <UniformGrid Grid.Row="1" Columns="6" Margin="0,0,0,10">
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,6,0">
                             <StackPanel>
                                 <TextBlock Text="Worlds/MSI 总局数" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding PlayerStats.Games}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.Games}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
                                 <TextBlock Text="{Binding PlayerWinLossSummary}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,6,0">
                             <StackPanel>
                                 <TextBlock Text="国际赛总胜率" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock FontSize="17" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}">
+                                <TextBlock FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}">
                                     <Run Text="{Binding PlayerStats.WinRate, StringFormat={}{0:F1}%}" />
                                 </TextBlock>
                                 <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}">
@@ -1137,31 +1141,31 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,6,0">
                             <StackPanel>
                                 <TextBlock Text="综合 KDA" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding PlayerStats.Kda, StringFormat={}{0:F2}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.Kda, StringFormat={}{0:F2}}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
                                 <TextBlock Text="{Binding PlayerAvgKdaSummary}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,6,0">
                             <StackPanel>
                                 <TextBlock Text="场均补刀 CS" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding PlayerStats.AvgCs, StringFormat={}{0:F1}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgCs, StringFormat={}{0:F1}}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
                                 <TextBlock Text="Worlds &amp; MSI 统计" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,6,0">
                             <StackPanel>
                                 <TextBlock Text="场均经济 Gold" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding PlayerStats.AvgGold, StringFormat={}{0:F0}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgGold, StringFormat={}{0:F0}}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
                                 <TextBlock Text="每局平均资源" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8">
                             <StackPanel>
                                 <TextBlock Text="场均对英雄伤害" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding PlayerStats.AvgDamage, StringFormat={}{0:F0}}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
+                                <TextBlock Text="{Binding PlayerStats.AvgDamage, StringFormat={}{0:F0}}" FontSize="17" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
                                 <TextBlock Text="每局输出均值" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
                             </StackPanel>
                         </Border>
@@ -1178,7 +1182,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type vm:PlayerHonorCardVm}">
                                                 <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}"
-                                                        BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,8,8">
+                                                        BorderThickness="1" CornerRadius="2" Padding="10,7" Margin="0,0,8,8">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Image Source="{Binding TeamLogo}" Width="24" Height="24" Margin="0,0,8,0"
                                                                Visibility="{Binding TeamLogo, Converter={StaticResource NotNullToVis}}" />
@@ -1315,9 +1319,9 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:PlayerPhotoVm}">
                                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Width="138" Margin="0,0,10,10" Padding="6">
+                                                    BorderThickness="1" CornerRadius="2" Width="138" Margin="0,0,10,10" Padding="6">
                                                 <StackPanel>
-                                                    <Border Height="140" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
+                                                    <Border Height="140" CornerRadius="2" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
                                                         <Image Source="{Binding Photo}" Stretch="UniformToFill"
                                                                HorizontalAlignment="Center" VerticalAlignment="Top" />
                                                     </Border>
@@ -1335,7 +1339,7 @@
                     </TabControl>
 
                     <!-- 选手加载遮罩 -->
-                    <Border Grid.RowSpan="3" CornerRadius="8"
+                    <Border Grid.RowSpan="3" CornerRadius="2"
                             Visibility="{Binding IsPlayerLoading, Converter={StaticResource BoolToVis}}">
                         <Border.Background>
                             <SolidColorBrush Color="#64748B" Opacity="0.22" />
@@ -1384,7 +1388,7 @@
                                         <ColumnDefinition Width="46" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" Background="#0F172A"
+                                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="2" Background="#0F172A"
                                             BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,8,0">
                                         <Grid>
                                             <TextBlock Text="{Binding Initials}" FontSize="11" FontWeight="Bold" Foreground="#E2E8F0"
@@ -1395,7 +1399,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <DockPanel>
-                                            <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="5" Padding="6,1" Margin="4,0,0,0">
+                                            <Border DockPanel.Dock="Right" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="2" Padding="6,1" Margin="4,0,0,0">
                                                 <TextBlock Text="{Binding HonorBadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                                             </Border>
                                             <TextBlock Text="{Binding DisplayName}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis" />
@@ -1419,13 +1423,13 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
+                            BorderThickness="1" CornerRadius="3" Padding="14,12" Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal">
-                            <Border Width="54" Height="54" CornerRadius="10" Background="#0F172A" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,14,0">
+                            <Border Width="54" Height="54" CornerRadius="3" Background="#0F172A" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,14,0">
                                 <Image Source="{Binding ClubHeroLogo}" Width="40" Height="40" Stretch="Uniform" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding ClubDetailName}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding ClubDetailName}" FontSize="20" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
                                 <TextBlock Text="{Binding ClubDetailMeta}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,2" />
                                 <TextBlock Text="{Binding ClubCoachLine}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
                             </StackPanel>
@@ -1444,7 +1448,7 @@
                                                 <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,8,8" Cursor="Hand"
                                                         Command="{Binding DataContext.OpenTournamentByPageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding TournamentPage}">
-                                                    <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                                                    <Border Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1" CornerRadius="2" Padding="10,7">
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" />
                                                             <TextBlock Text="{Binding SubText}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -1459,9 +1463,9 @@
                                     <ItemsControl ItemsSource="{Binding ClubHistory}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                                <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,0,6">
                                                     <DockPanel>
-                                                        <Border DockPanel.Dock="Left" Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="6" Padding="8,3" Width="76" Margin="0,0,12,0">
+                                                        <Border DockPanel.Dock="Left" Background="{DynamicResource IndigoSubtleBrush}" CornerRadius="2" Padding="8,3" Width="76" Margin="0,0,12,0">
                                                             <TextBlock Text="{Binding PlaceLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" HorizontalAlignment="Center" />
                                                         </Border>
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding PrizeUsd}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
@@ -1511,7 +1515,7 @@
                                 <ItemsControl ItemsSource="{Binding ClubChampStats}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:ChampionStatRowVm}">
-                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,7" Margin="0,0,0,6">
                                                 <DockPanel>
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding WinRateText}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding PickCount, StringFormat={}{0} 局}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
@@ -1536,7 +1540,7 @@
                                 <ItemsControl ItemsSource="{Binding ClubRecentMatches}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:MatchRowVm}">
-                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,0,6">
                                                 <DockPanel>
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="B站实况" Style="{StaticResource VodLinkButton}" Margin="0,0,6,0" Command="{Binding DataContext.OpenVideoUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding BilibiliUrl}" />
@@ -1559,7 +1563,7 @@
                         </TabItem>
                     </TabControl>
 
-                    <Border Grid.RowSpan="2" CornerRadius="8" Visibility="{Binding IsClubLoading, Converter={StaticResource BoolToVis}}">
+                    <Border Grid.RowSpan="2" CornerRadius="2" Visibility="{Binding IsClubLoading, Converter={StaticResource BoolToVis}}">
                         <Border.Background><SolidColorBrush Color="#64748B" Opacity="0.22" /></Border.Background>
                         <Border Style="{DynamicResource VaultCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,14">
                             <ProgressBar IsIndeterminate="True" Width="180" Height="4" />
@@ -1590,7 +1594,7 @@
                                     <ColumnDefinition Width="54" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="46" Height="44" CornerRadius="8" Background="#0F172A"
+                                <Border Grid.Column="0" Width="46" Height="44" CornerRadius="2" Background="#0F172A"
                                         BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,8,0">
                                     <TextBlock Text="{Binding YearBadge}" FontSize="12" FontWeight="Bold" Foreground="#38BDF8"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1615,7 +1619,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10" DataContext="{Binding ActiveTftSummary}">
+                            BorderThickness="1" CornerRadius="3" Padding="14,12" Margin="0,0,0,10" DataContext="{Binding ActiveTftSummary}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="B站实况" Style="{StaticResource VodLinkButton}" Margin="0,0,6,0"
@@ -1626,7 +1630,7 @@
                                         CommandParameter="{Binding YouTubeUrl}" />
                             </StackPanel>
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
+                                <TextBlock Text="{Binding Name}" FontSize="18" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" />
                                 <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0">
                                     <Run Text="{Binding Location, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding StartDate, Mode=OneWay}" /><Run Text=" · 奖金池 " /><Run Text="{Binding PrizePoolUsd, Mode=OneWay}" /><Run Text=" · Patch " /><Run Text="{Binding Patch, Mode=OneWay}" />
                                 </TextBlock>
@@ -1641,15 +1645,15 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+                                                    BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,6">
                                                 <DockPanel>
-                                                    <Border DockPanel.Dock="Left" Width="74" Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,3" Margin="0,0,12,0">
+                                                    <Border DockPanel.Dock="Left" Width="74" Background="{DynamicResource IndigoSubtleBrush}" BorderBrush="{DynamicResource IndigoBorderBrush}" BorderThickness="1" CornerRadius="2" Padding="6,3" Margin="0,0,12,0">
                                                         <TextBlock Text="{Binding PlaceLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource IndigoBrush}" HorizontalAlignment="Center" />
                                                     </Border>
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding PrizeUsd}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Player}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" Width="180" />
-                                                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="6,2" Margin="0,0,8,0">
+                                                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="6,2" Margin="0,0,8,0">
                                                             <TextBlock Text="{Binding CountryZh}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                         </Border>
                                                         <TextBlock Text="{Binding Team}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
@@ -1668,7 +1672,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+                                                    BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,6">
                                                 <DockPanel>
                                                     <TextBlock DockPanel.Dock="Left" Text="{Binding Rank, StringFormat=#{0}}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Width="38" VerticalAlignment="Center" />
                                                     <TextBlock DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource SuccessBrush}" FontWeight="SemiBold" VerticalAlignment="Center">
@@ -1688,7 +1692,7 @@
                         </TabItem>
                     </TabControl>
 
-                    <Border Grid.RowSpan="2" CornerRadius="8" Visibility="{Binding IsTftLoading, Converter={StaticResource BoolToVis}}">
+                    <Border Grid.RowSpan="2" CornerRadius="2" Visibility="{Binding IsTftLoading, Converter={StaticResource BoolToVis}}">
                         <Border.Background><SolidColorBrush Color="#64748B" Opacity="0.22" /></Border.Background>
                         <Border Style="{DynamicResource VaultCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,14">
                             <ProgressBar IsIndeterminate="True" Width="180" Height="4" />

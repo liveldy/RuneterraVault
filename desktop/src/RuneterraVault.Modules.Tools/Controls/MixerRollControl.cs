@@ -252,12 +252,12 @@ public sealed class MixerRollControl : FrameworkElement
         double totalBeats = Math.Max(16.0, LoopSeconds * beatsPerSecond);
         double currentBeat = (PositionSeconds * beatsPerSecond) % totalBeats;
 
-        var rowBg = dark ? GetBrush(255, 18, 30, 38) : GetBrush(255, 241, 246, 249);
-        var rowInactiveBg = dark ? GetBrush(255, 13, 21, 27) : GetBrush(255, 233, 239, 244);
-        var rowBorder = dark ? GetPen(75, 45, 212, 191, 1) : GetPen(70, 15, 118, 110, 1);
-        var beatGridPen = dark ? GetPen(26, 148, 163, 184, 1) : GetPen(32, 100, 116, 139, 1);
-        var barGridPen = dark ? GetPen(72, 56, 189, 248, 1) : GetPen(70, 14, 116, 144, 1);
-        var outlineFill = dark ? GetBrush(210, 14, 24, 32) : GetBrush(235, 255, 255, 255);
+        var rowBg = dark ? GetBrush(255, 10, 22, 36) : GetBrush(255, 241, 246, 249);
+        var rowInactiveBg = dark ? GetBrush(255, 5, 16, 27) : GetBrush(255, 233, 239, 244);
+        var rowBorder = dark ? GetPen(88, 10, 200, 185, 1) : GetPen(75, 0, 139, 154, 1);
+        var beatGridPen = dark ? GetPen(28, 140, 164, 188, 1) : GetPen(32, 100, 116, 139, 1);
+        var barGridPen = dark ? GetPen(80, 56, 226, 212, 1) : GetPen(72, 0, 139, 154, 1);
+        var outlineFill = dark ? GetBrush(220, 8, 18, 28) : GetBrush(235, 255, 255, 255);
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         int firstBeatVis = (int)Math.Floor(currentBeat - playheadX / PixelsPerBeat) - 1;
@@ -272,8 +272,8 @@ public sealed class MixerRollControl : FrameworkElement
             double yTop = i * (RowHeight + RowGap);
             var rowRect = new Rect(0, yTop, width, RowHeight);
 
-            dc.PushClip(new RectangleGeometry(rowRect, 8, 8));
-            dc.DrawRoundedRectangle(lane.IsActive && !lane.IsMuted ? rowBg : rowInactiveBg, rowBorder, rowRect, 8, 8);
+            dc.PushClip(new RectangleGeometry(rowRect, 2, 2));
+            dc.DrawRoundedRectangle(lane.IsActive && !lane.IsMuted ? rowBg : rowInactiveBg, rowBorder, rowRect, 2, 2);
 
             for (int b = firstBeatVis; b <= lastBeatVis; b++)
             {
@@ -345,11 +345,11 @@ public sealed class MixerRollControl : FrameworkElement
                         var chipRect = new Rect(x, pillY, pillW, pillH);
                         if (ev.IsOutlined)
                         {
-                            dc.DrawRoundedRectangle(outlineFill, GetPen(aFill, accent.R, accent.G, accent.B, 1.3), chipRect, 4.5, 4.5);
+                            dc.DrawRoundedRectangle(outlineFill, GetPen(aFill, accent.R, accent.G, accent.B, 1.3), chipRect, 2, 2);
                         }
                         else
                         {
-                            dc.DrawRoundedRectangle(GetBrush(aFill, accent.R, accent.G, accent.B), null, chipRect, 4.5, 4.5);
+                            dc.DrawRoundedRectangle(GetBrush(aFill, accent.R, accent.G, accent.B), null, chipRect, 2, 2);
                         }
 
                         var ft = GetLabelText(ev.Label, aFill, ev.IsOutlined ? textLight : textDark, dpi);
@@ -379,7 +379,7 @@ public sealed class MixerRollControl : FrameworkElement
             int beatNo = (int)Math.Floor(currentBeat) + 1;
             var ft = GetLabelText($"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2} · #{beatNo}", 255, Color.FromRgb(248, 250, 252), dpi);
             var pill = new Rect(playheadX + 8, 6, ft.Width + 14, ft.Height + 6);
-            dc.DrawRoundedRectangle(GetBrush(230, 12, 24, 34), GetPen(220, 45, 212, 191, 1), pill, 5, 5);
+            dc.DrawRoundedRectangle(GetBrush(230, 5, 16, 27), GetPen(220, 10, 200, 185, 1), pill, 2, 2);
             dc.DrawText(ft, new Point(pill.X + 7, pill.Y + 3));
         }
     }

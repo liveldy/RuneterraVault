@@ -2,10 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="关于 符文藏馆RuneterraVault"
-        Width="480" Height="440" ResizeMode="NoResize"
+        Width="490" Height="440" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/Assets/RuneterraVault.ico"
-        Background="{DynamicResource AppBgBrush}">
+        Background="{DynamicResource AppBgBrush}"
+        FontFamily="{DynamicResource LoLBodyFont}">
     <Border Margin="18" Style="{DynamicResource VaultCard}" Padding="22">
         <Grid>
             <Grid.RowDefinitions>
@@ -15,25 +16,29 @@
             </Grid.RowDefinitions>
 
             <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,16">
-                <Image Source="pack://application:,,,/Assets/logo-256.png" Width="64" Height="64"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <Grid Width="68" Height="68">
+                    <Image Source="pack://application:,,,/Assets/Lol/hashes.png" Width="68" Height="68" Opacity="0.65"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Image Source="pack://application:,,,/Assets/logo-256.png" Width="54" Height="54"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
                 <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="符文藏馆RuneterraVault" FontSize="20" FontWeight="Bold"
+                    <TextBlock Text="符文藏馆 RuneterraVault" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="20" FontWeight="Bold"
                                Foreground="{DynamicResource TextStrongBrush}" />
-                    <TextBlock Text="{Binding VersionBadge, StringFormat='版本 {0} · Windows 桌面端'}"
-                               FontSize="12.5" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding VersionBadge, StringFormat='HEXTECH EDITION {0} · Windows 桌面端'}"
+                               FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" />
                 </StackPanel>
             </StackPanel>
 
             <StackPanel Grid.Row="1">
-                <TextBlock Text="模块化的符文大陆游戏资源研究与语音转文字工作台。当前内置英雄联盟 WAD/BIN/Plugins 多源解析、3D 骨骼动画检视、Wwise 语音事件映射与 faster-whisper 转文字备注引擎，服务端部署于 4015 端口并提供哈希镜像与云端账号同步。"
+                <TextBlock Text="英雄联盟全栈桌面工作台：集成全服英雄与海克斯大数据、WAD/BIN 3D 模型与语音解析、全球职业赛事档案、官方纯 CG 影库、S19 棱彩音乐盛典多轨调音器与官方只读对局实时战术引擎。"
                            TextWrapping="Wrap" FontSize="12.5" LineHeight="20"
                            Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
 
-                <Border Background="{DynamicResource AppBgBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,14">
+                <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2" Padding="12" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="致谢与开源技术栈" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,6" />
-                        <TextBlock Text="· LeagueToolkit (Fantome.Libraries.League) &amp; Zstandard&#x0a;· HandyControl &amp; HelixToolkit.Wpf &amp; BCnEncoder.Net&#x0a;· Virace / lol_extract_voice (HIRC 语音事件映射架构)&#x0a;· SYSTRAN / faster-whisper &amp; vgmstream &amp; NAudio"
+                        <TextBlock Text="致谢与开源技术栈" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,6" />
+                        <TextBlock Text="· LeagueToolkit (Fantome.Libraries.League) &amp; Zstandard&#x0a;· CommunityDragon UI &amp; Beaufort / Spiegel Typography&#x0a;· HelixToolkit.Wpf &amp; BCnEncoder.Net &amp; NVorbis &amp; NAudio&#x0a;· Virace / lol_extract_voice &amp; SYSTRAN / faster-whisper"
                                    FontSize="11.5" LineHeight="18" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </Border>

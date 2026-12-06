@@ -39,6 +39,7 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMixerVisible));
         OnPropertyChanged(nameof(IsScoutVisible));
         if (value == 1) Mixer.RefreshThemeBindings();
+        Scout.SetViewActive(value == 2);
     }
 
     public Task EnsureInitializedAsync() =>

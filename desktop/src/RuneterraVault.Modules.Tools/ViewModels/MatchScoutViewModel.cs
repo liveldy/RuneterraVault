@@ -21,42 +21,91 @@ public sealed partial class ScoutAlertChipVm : ObservableObject
 
     public Brush BackgroundBrush => Model.Severity switch
     {
-        "Bot" => new SolidColorBrush(Color.FromArgb(55, 244, 63, 94)),
-        "HighRisk" => new SolidColorBrush(Color.FromArgb(45, 244, 63, 94)),
-        "Carry" => new SolidColorBrush(Color.FromArgb(40, 16, 185, 129)),
-        "Tilt" => new SolidColorBrush(Color.FromArgb(42, 249, 115, 22)),
-        "Premade" => new SolidColorBrush(Color.FromArgb(42, 14, 165, 233)),
-        _ => new SolidColorBrush(Color.FromArgb(32, 148, 163, 184))
+        "Bot" => new SolidColorBrush(Color.FromArgb(65, 232, 64, 87)),
+        "HighRisk" => new SolidColorBrush(Color.FromArgb(50, 232, 64, 87)),
+        "Carry" => new SolidColorBrush(Color.FromArgb(45, 10, 200, 185)),
+        "Tilt" => new SolidColorBrush(Color.FromArgb(48, 249, 115, 22)),
+        "Premade" => new SolidColorBrush(Color.FromArgb(48, 56, 189, 248)),
+        _ => new SolidColorBrush(Color.FromArgb(36, 148, 163, 184))
     };
 
     public Brush ForegroundBrush => Model.Severity switch
     {
-        "Bot" => new SolidColorBrush(Color.FromRgb(253, 164, 175)),
+        "Bot" => new SolidColorBrush(Color.FromRgb(255, 179, 190)),
         "HighRisk" => new SolidColorBrush(Color.FromRgb(251, 113, 133)),
-        "Carry" => new SolidColorBrush(Color.FromRgb(52, 211, 153)),
+        "Carry" => new SolidColorBrush(Color.FromRgb(56, 226, 212)),
         "Tilt" => new SolidColorBrush(Color.FromRgb(251, 146, 60)),
-        "Premade" => new SolidColorBrush(Color.FromRgb(56, 189, 248)),
+        "Premade" => new SolidColorBrush(Color.FromRgb(125, 211, 252)),
         _ => new SolidColorBrush(Color.FromRgb(203, 213, 225))
     };
+}
+
+public sealed partial class ScoutItemSlotVm : ObservableObject
+{
+    public LiveItemInfo Model { get; }
+    public ScoutItemSlotVm(LiveItemInfo model) => Model = model;
+    public string Name => Model.Name;
+    public int Count => Model.Count;
+    public bool ShowCount => Model.Count > 1;
+    public string TooltipText => Model.GoldValue > 0 ? $"{Model.Name} ({Model.GoldValue}G)" : Model.Name;
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(ToolsImageCache cache)
+    {
+        if (string.IsNullOrWhiteSpace(Model.IconUrl)) return;
+        var bmp = await cache.GetBitmapAsync(Model.IconUrl, 48).ConfigureAwait(false);
+        if (bmp is not null)
+            await Application.Current.Dispatcher.InvokeAsync(() => Icon = bmp);
+    }
+}
+
+public sealed partial class ScoutAugmentChipVm : ObservableObject
+{
+    public LiveAugmentInfo Model { get; }
+    public ScoutAugmentChipVm(LiveAugmentInfo model) => Model = model;
+    public string NameZh => Model.NameZh;
+    public string TierLabel => Model.TierLabel;
+    public string TooltipText => Model.WinRate > 1 ? $"{Model.NameZh} ({Model.TierLabel} · {Model.WinRate:F1}%)" : Model.NameZh;
+
+    public Brush TierBorderBrush => (Model.TierLabel ?? "").Contains("棱彩")
+        ? new SolidColorBrush(Color.FromRgb(10, 200, 185))
+        : (Model.TierLabel ?? "").Contains("黄金")
+            ? new SolidColorBrush(Color.FromRgb(56, 189, 248))
+            : new SolidColorBrush(Color.FromRgb(148, 163, 184));
+
+    [ObservableProperty] private BitmapSource? _icon;
+
+    public async Task LoadIconAsync(ToolsImageCache cache)
+    {
+        if (string.IsNullOrWhiteSpace(Model.IconUrl)) return;
+        var bmp = await cache.GetBitmapAsync(Model.IconUrl, 36).ConfigureAwait(false);
+        if (bmp is not null)
+            await Application.Current.Dispatcher.InvokeAsync(() => Icon = bmp);
+    }
 }
 
 public sealed partial class ScoutPlayerCardVm : ObservableObject
 {
     public ScoutPlayerSummary Model { get; }
     public List<ScoutAlertChipVm> Alerts { get; }
+    public List<ScoutItemSlotVm> LiveItems { get; }
+    public List<ScoutAugmentChipVm> Augments { get; }
 
     public ScoutPlayerCardVm(ScoutPlayerSummary model)
     {
         Model = model;
         Alerts = model.Alerts.Select(a => new ScoutAlertChipVm(a)).ToList();
+        LiveItems = model.Live.Items.Select(x => new ScoutItemSlotVm(x)).ToList();
+        Augments = model.Live.Augments.Select(x => new ScoutAugmentChipVm(x)).ToList();
         TopChampLine = model.TopChampions.Count > 0
             ? string.Join(" · ", model.TopChampions.Select(c => $"{c.NameZh} {c.WinRate:F0}%"))
             : "暂无近场英雄统计";
         StreakText = model.CurrentStreak switch
         {
-            >= 2 => $"{model.CurrentStreak} 连胜",
-            <= -2 => $"{Math.Abs(model.CurrentStreak)} 连败",
-            _ => "胜负交替"
+            >= 2 => $"{model.CurrentStreak}连胜",
+            <= -2 => $"{Math.Abs(model.CurrentStreak)}连败",
+            _ => "均势"
         };
     }
 
@@ -65,42 +114,83 @@ public sealed partial class ScoutPlayerCardVm : ObservableObject
     public string ChampName => string.IsNullOrWhiteSpace(Model.AssignedChampionName)
         ? "待锁定"
         : Model.AssignedChampionMetaWinRate > 1.0 && !string.IsNullOrWhiteSpace(Model.AssignedChampionTier)
-            ? $"{Model.AssignedChampionName} ({Model.AssignedChampionTier} · {Model.AssignedChampionMetaWinRate:F1}%)"
+            ? $"{Model.AssignedChampionName} ({Model.AssignedChampionTier}·{Model.AssignedChampionMetaWinRate:F1}%)"
             : Model.AssignedChampionMetaWinRate > 1.0
                 ? $"{Model.AssignedChampionName} ({Model.AssignedChampionMetaWinRate:F1}%)"
                 : Model.AssignedChampionName;
     public string EloText => $"{Model.EloScore:F0}";
     public string EloGrade => Model.EloGrade;
-    public string MmrSubText => string.IsNullOrWhiteSpace(Model.MmrTierHint) ? $"{Model.EloGrade} 级" : $"{Model.EloGrade} · {Model.MmrTierHint}";
+    public string MmrSubText => string.IsNullOrWhiteSpace(Model.MmrTierHint) ? $"{Model.EloGrade}级" : $"{Model.EloGrade}·{Model.MmrTierHint}";
     public string StatsLine => Model.RecentGames > 0
-        ? $"{Model.RankLabel} · 近{Model.RecentGames}场 {Model.RecentWins}胜{Model.RecentLosses}负 ({Model.RecentWinRate:F0}%) · {StreakText}"
+        ? $"{Model.RankLabel} · 近{Model.RecentGames}场 {Model.RecentWins}W{Model.RecentLosses}L ({Model.RecentWinRate:F0}%) · {StreakText}"
         : $"{Model.RankLabel} · {StreakText}";
     public string DetailMetricsLine => $"KDA {Model.AvgKda:F2} · Akari {Model.AvgAkariScore:F1} · 参团 {Model.AvgKp:F0}% · 伤占 {Model.AvgDamageShare:F0}% · CS/m {Model.AvgCsPerMin:F1} · 视野 {Model.AvgVision:F0} · MVP {Model.MvpCount}";
     public string TopChampLine { get; }
     public string StreakText { get; }
 
-    public Brush EloBadgeBrush => Model.EloScore switch
+    public bool HasLiveStats => Model.Live.HasLiveData;
+    public bool HasLiveItems => LiveItems.Count > 0;
+    public bool HasAugments => Augments.Count > 0;
+    public bool IsDead => Model.Live.HasLiveData && Model.Live.IsDead && Model.Live.RespawnTimer > 0.5;
+    public string LevelBadge => Model.Live.HasLiveData && Model.Live.Level > 0 ? $"Lv.{Model.Live.Level}" : "";
+    public string RespawnText => IsDead ? $"{Model.Live.RespawnTimer:F0}s" : "";
+    public string SpentGoldText => Model.Live.SpentGold >= 1000
+        ? $"{Model.Live.SpentGold / 1000.0:F1}k"
+        : $"{Model.Live.SpentGold}";
+
+    public string CompactTelemetryLine
     {
-        >= 2100 => new SolidColorBrush(Color.FromRgb(244, 63, 94)),
-        >= 1800 => new SolidColorBrush(Color.FromRgb(16, 185, 129)),
-        >= 1520 => new SolidColorBrush(Color.FromRgb(14, 165, 233)),
-        >= 1280 => new SolidColorBrush(Color.FromRgb(100, 116, 139)),
-        _ => new SolidColorBrush(Color.FromRgb(249, 115, 22))
-    };
+        get
+        {
+            if (Model.Live.HasLiveData)
+            {
+                string formPart = Model.RecentGames > 0 ? $" | 近{Model.RecentWinRate:F0}%胜率 KDA {Model.AvgKda:F1}" : "";
+                return $"局内 {Model.Live.Kills}/{Model.Live.Deaths}/{Model.Live.Assists} · {Model.Live.CreepScore}刀 · 装备 {SpentGoldText}{formPart}";
+            }
+            return Model.RecentGames > 0
+                ? $"KDA {Model.AvgKda:F2} · Akari {Model.AvgAkariScore:F1} · 近{Model.RecentGames}场{Model.RecentWinRate:F0}% · 常用: {TopChampLine}"
+                : $"近场无排位记录 · {Model.RankLabel}";
+        }
+    }
+
+    public Brush EloBadgeBrush => Model.IsBotSuspected
+        ? new SolidColorBrush(Color.FromRgb(232, 64, 87))
+        : Model.EloScore switch
+        {
+            >= 2100 => new SolidColorBrush(Color.FromRgb(232, 64, 87)),
+            >= 1800 => new SolidColorBrush(Color.FromRgb(10, 200, 185)),
+            >= 1520 => new SolidColorBrush(Color.FromRgb(56, 189, 248)),
+            >= 1280 => new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+            _ => new SolidColorBrush(Color.FromRgb(249, 115, 22))
+        };
 
     [ObservableProperty] private BitmapSource? _championIcon;
 
-    public async Task LoadIconAsync(ToolsImageCache cache)
+    public async Task LoadIconsAsync(ToolsImageCache cache)
     {
+        var tasks = new List<Task>();
         var url = !string.IsNullOrWhiteSpace(Model.AssignedChampionIconUrl)
             ? Model.AssignedChampionIconUrl
             : Model.TopChampions.FirstOrDefault()?.IconUrl;
         if (string.IsNullOrWhiteSpace(url))
             url = Model.FallbackAvatarUrl;
-        if (string.IsNullOrWhiteSpace(url)) return;
-        var bmp = await cache.GetBitmapAsync(url, 84).ConfigureAwait(false);
-        if (bmp is not null)
-            await Application.Current.Dispatcher.InvokeAsync(() => ChampionIcon = bmp);
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            tasks.Add(Task.Run(async () =>
+            {
+                var bmp = await cache.GetBitmapAsync(url, 84).ConfigureAwait(false);
+                if (bmp is not null)
+                    await Application.Current.Dispatcher.InvokeAsync(() => ChampionIcon = bmp);
+            }));
+        }
+
+        foreach (var item in LiveItems)
+            tasks.Add(item.LoadIconAsync(cache));
+        foreach (var aug in Augments)
+            tasks.Add(aug.LoadIconAsync(cache));
+
+        if (tasks.Count > 0)
+            await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 }
 
@@ -115,7 +205,12 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, Dictionary<int, (double WinRate, string Tier)>> _modeMetaCache = new(StringComparer.OrdinalIgnoreCase);
 
     private List<MetaChampionCatalogEntry> _championCatalog = new();
+    private Dictionary<int, (string NameZh, string TierLabel, string IconUrl, double WinRate)> _augmentLookup = new();
+    private readonly Dictionary<int, List<LiveAugmentInfo>> _mayhemChampAugCache = new();
     private string _patch = "16.23.1";
+    private string _cachedRosterKey = "";
+    private List<ScoutPlayerSummary> _cachedRosterEvaluations = new();
+    private bool _viewActive;
     private bool _disposed;
 
     public MatchScoutViewModel(VaultShellContext shell, ToolsImageCache imgCache)
@@ -126,11 +221,11 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         _sgp = new SgpMatchClient(_lcu);
         _pollTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(4)
+            Interval = TimeSpan.FromSeconds(4.5)
         };
         _pollTimer.Tick += async (_, _) =>
         {
-            if (IsAutoMonitorEnabled)
+            if (IsAutoMonitorEnabled && _viewActive)
                 await ScanNowInternalAsync(silentIfOffline: true).ConfigureAwait(false);
         };
     }
@@ -138,14 +233,20 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     public ObservableCollection<ScoutPlayerCardVm> BluePlayers { get; } = new();
     public ObservableCollection<ScoutPlayerCardVm> RedPlayers { get; } = new();
 
-    [ObservableProperty] private bool _isAutoMonitorEnabled;
+    [ObservableProperty] private bool _isAutoMonitorEnabled = true;
     [ObservableProperty] private bool _isScanning;
     [ObservableProperty] private bool _showElevationButton;
     [ObservableProperty] private string _phaseBadge = "未接入客户端";
-    [ObservableProperty] private string _queueLine = "等待检测英雄联盟对局 · 100% 官方只读安全接口";
-    [ObservableProperty] private string _eloSummaryBanner = "点击「立即检测本地对局」扫描正在运行中的 LCU/SGP 对局；无对局时也可点击「加载演示对局」预览全量 ELO 与车队分析能力。";
+    [ObservableProperty] private string _queueLine = "等待检测英雄联盟对局 · 官方只读 LCU / SGP / 2999";
+    [ObservableProperty] private string _eloSummaryBanner = "开启自动监测或点击「检测对局」，实时追踪局内战绩、装备、经济、海克斯并动态刷新胜率。";
     [ObservableProperty] private string _blueAverageEloText = "--";
     [ObservableProperty] private string _redAverageEloText = "--";
+    [ObservableProperty] private string _blueTotalGoldText = "";
+    [ObservableProperty] private string _redTotalGoldText = "";
+    [ObservableProperty] private string _blueLiveObjText = "";
+    [ObservableProperty] private string _redLiveObjText = "";
+    [ObservableProperty] private string _matchClockText = "";
+    [ObservableProperty] private bool _hasLiveTelemetry;
     [ObservableProperty] private string _blueWinProbText = "";
     [ObservableProperty] private string _redWinProbText = "";
     [ObservableProperty] private GridLength _blueProbWidth = new(50, GridUnitType.Star);
@@ -153,14 +254,31 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hasWinProbability;
     [ObservableProperty] private string _predictionDetailText = "";
     [ObservableProperty] private bool _hasActiveBoard;
-    [ObservableProperty] private string _safetyNotice = "安全合规声明：仅读取官方只读本地端口（LCU REST / SGP / LiveClient 2999），无内存读写与自动化宏操作。";
+    [ObservableProperty] private ScoutPlayerCardVm? _selectedPlayerDetail;
+    public bool IsDetailModalOpen => SelectedPlayerDetail is not null;
+
+    partial void OnSelectedPlayerDetailChanged(ScoutPlayerCardVm? value) => OnPropertyChanged(nameof(IsDetailModalOpen));
 
     partial void OnIsAutoMonitorEnabledChanged(bool value)
     {
-        if (value)
+        if (value && _viewActive)
         {
             _pollTimer.Start();
-            _ = ScanNowAsync();
+            _ = ScanNowInternalAsync(silentIfOffline: true);
+        }
+        else if (!value)
+        {
+            _pollTimer.Stop();
+        }
+    }
+
+    public void SetViewActive(bool active)
+    {
+        _viewActive = active;
+        if (active && IsAutoMonitorEnabled)
+        {
+            _pollTimer.Start();
+            _ = ScanNowInternalAsync(silentIfOffline: true);
         }
         else
         {
@@ -172,10 +290,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var rules = await _shell.ApiClient.GetScoutingRulesAsync(ct).ConfigureAwait(false);
-            if (rules is not null && !string.IsNullOrWhiteSpace(rules.SafetySpec))
-                await Application.Current.Dispatcher.InvokeAsync(() => SafetyNotice = "安全基线：官方只读 LCU REST + SGP JWT + 2999 实时数据口（无内存注入 / 无自动化脚本）");
-
             var boot = await _shell.ApiClient.GetMetaBootstrapAsync(false, ct).ConfigureAwait(false);
             if (boot is not null)
             {
@@ -199,6 +313,12 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void OpenPlayerDetail(ScoutPlayerCardVm? card) => SelectedPlayerDetail = card;
+
+    [RelayCommand]
+    private void ClosePlayerDetail() => SelectedPlayerDetail = null;
+
+    [RelayCommand]
     private void RestartElevated()
     {
         try
@@ -208,20 +328,82 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" });
             Application.Current.Shutdown();
         }
-        catch
-        {
-            // User declined UAC prompt cleanly
-        }
+        catch { }
     }
 
     [RelayCommand]
     private void OpenPlayerInMeta(ScoutPlayerCardVm? card)
     {
         if (card is null || string.IsNullOrWhiteSpace(card.RiotId)) return;
+        SelectedPlayerDetail = null;
         _shell.NavigateToModule?.Invoke("data-meta", new MetaNavigationRequest(
             SummonerRiotId: card.RiotId,
             Region: "cn",
             SubTabIndex: 3));
+    }
+
+    private async Task EnsureAugmentCatalogAsync(CancellationToken ct)
+    {
+        if (_augmentLookup.Count > 0) return;
+        try
+        {
+            var cat = await _shell.ApiClient.GetMetaAugmentsAsync(false, ct).ConfigureAwait(false);
+            if (cat?.Items is { Count: > 0 })
+            {
+                var map = new Dictionary<int, (string, string, string, double)>();
+                foreach (var a in cat.Items)
+                {
+                    if (a.Id > 0 && !map.ContainsKey(a.Id))
+                        map[a.Id] = (a.Name, a.RarityLabel, a.IconUrl, a.EstWinRate);
+                }
+                _augmentLookup = map;
+            }
+        }
+        catch { }
+    }
+
+    private async Task EnrichMayhemAugmentHintsAsync(IEnumerable<ScoutPlayerSummary> players, string gameModeKey, CancellationToken ct)
+    {
+        if (!string.Equals(gameModeKey, "mayhem", StringComparison.OrdinalIgnoreCase)) return;
+        foreach (var p in players)
+        {
+            if (p.Live.Augments.Count > 0 || p.AssignedChampionId <= 0) continue;
+            if (!_mayhemChampAugCache.TryGetValue(p.AssignedChampionId, out var hints))
+            {
+                try
+                {
+                    var detail = await _shell.ApiClient.GetMetaChampionDetailAsync(
+                        p.AssignedChampionId.ToString(), "global", "mayhem", "all", "all", ct).ConfigureAwait(false);
+                    hints = detail?.Augments
+                        .OrderByDescending(a => a.WinRate)
+                        .Take(2)
+                        .Select(a => new LiveAugmentInfo(a.Id, a.Name, a.RarityLabel, a.IconUrl, a.WinRate))
+                        .ToList() ?? new();
+                    if (hints.Count > 0)
+                        _mayhemChampAugCache[p.AssignedChampionId] = hints;
+                }
+                catch { hints = new(); }
+            }
+            if (hints.Count > 0)
+            {
+                p.Live = new LiveMatchPlayerTelemetry
+                {
+                    HasLiveData = p.Live.HasLiveData,
+                    Level = p.Live.Level,
+                    Kills = p.Live.Kills,
+                    Deaths = p.Live.Deaths,
+                    Assists = p.Live.Assists,
+                    CreepScore = p.Live.CreepScore,
+                    WardScore = p.Live.WardScore,
+                    SpentGold = p.Live.SpentGold,
+                    IsDead = p.Live.IsDead,
+                    RespawnTimer = p.Live.RespawnTimer,
+                    Items = p.Live.Items,
+                    Augments = hints,
+                    AugmentBadgeLabel = "模式优选强化"
+                };
+            }
+        }
     }
 
     private async Task ScanNowInternalAsync(bool silentIfOffline, CancellationToken ct = default)
@@ -234,21 +416,29 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             bool needElev = _lcu.IsLeagueUxElevationRequired && !_lcu.IsLcuConnected;
             await Application.Current.Dispatcher.InvokeAsync(() => ShowElevationButton = needElev);
 
-            if (!connected)
+            // Also probe Port 2999 directly even if LCU isn't found (e.g., non-admin WeGame mid-match)
+            JsonElement? liveGame = await _lcu.GetLiveClientAllGameDataAsync(ct).ConfigureAwait(false);
+            bool hasLive2999 = liveGame is { ValueKind: JsonValueKind.Object } lgCheck &&
+                               lgCheck.TryGetProperty("allPlayers", out var lgArr) &&
+                               lgArr.ValueKind == JsonValueKind.Array &&
+                               lgArr.GetArrayLength() > 0;
+
+            if (!connected && !hasLive2999)
             {
+                _pollTimer.Interval = TimeSpan.FromSeconds(5.0);
                 if (!silentIfOffline || !HasActiveBoard)
                 {
                     await Application.Current.Dispatcher.InvokeAsync(() =>
                     {
                         PhaseBadge = "未检测到游戏客户端";
                         QueueLine = "本地无运行中的英雄联盟客户端或 Riot Client";
-                        EloSummaryBanner = "请先通过 WeGame 或 Riot Client 登录英雄联盟；接入后将自动提取当前对局/大厅玩家 SGP 战绩并计算 ELO。亦可点击「加载演示对局」预览界面。";
+                        EloSummaryBanner = "开启客户端或进入对局后将自动拉取双方战绩与 2999 实时数据；亦可点击「演示对局」预览全屏单页布局。";
                     });
                 }
                 return;
             }
 
-            var platformId = await _lcu.GetPlatformIdAsync(ct).ConfigureAwait(false);
+            var platformId = connected ? await _lcu.GetPlatformIdAsync(ct).ConfigureAwait(false) : "HN1";
             var srv = SgpMatchClient.ResolveServer(platformId);
             var champById = _championCatalog
                 .GroupBy(c => c.ChampionId)
@@ -259,7 +449,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             var roster = new List<(string Puuid, string RiotId, string Team, int ChampId, bool IsBot)>();
-            string phase = "None";
+            string phase = hasLive2999 ? "InProgress" : "None";
             string queueName = $"国服 · {srv.NameZh}";
             string gameModeKey = "ranked";
             bool enforceIdentityBotCheck = false;
@@ -267,7 +457,10 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             // Tier 1: Full LCU when accessible
             if (_lcu.IsLcuConnected)
             {
-                phase = (await _lcu.GetGameflowPhaseAsync(ct).ConfigureAwait(false)) ?? "None";
+                var lcuPhase = (await _lcu.GetGameflowPhaseAsync(ct).ConfigureAwait(false)) ?? "None";
+                if (!hasLive2999 || lcuPhase is "InProgress" or "WaitingForStats" or "GameStart")
+                    phase = lcuPhase;
+
                 var session = phase is "InProgress" or "WaitingForStats" or "GameStart" or "ChampSelect"
                     ? await _lcu.GetGameflowSessionAsync(ct).ConfigureAwait(false)
                     : null;
@@ -319,32 +512,27 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 }
             }
 
-            // Tier 2A: Port 2999 Official Live Client Data (when InProgress — zero Admin needed!)
-            if (roster.Count == 0)
+            // Tier 2A: Fallback roster from 2999 Live Client Data if LCU roster is empty (non-admin WeGame)
+            if (roster.Count == 0 && hasLive2999 && liveGame is { ValueKind: JsonValueKind.Object } lgObj)
             {
-                var liveGame = await _lcu.GetLiveClientAllGameDataAsync(ct).ConfigureAwait(false);
-                if (liveGame is { ValueKind: JsonValueKind.Object } lgObj &&
-                    lgObj.TryGetProperty("allPlayers", out var playersArr) &&
-                    playersArr.ValueKind == JsonValueKind.Array &&
-                    playersArr.GetArrayLength() > 0)
+                phase = "InProgress";
+                enforceIdentityBotCheck = true;
+                if (lgObj.TryGetProperty("gameData", out var gdLive) &&
+                    gdLive.TryGetProperty("gameMode", out var gmLive))
                 {
-                    phase = "InProgress";
-                    enforceIdentityBotCheck = true;
-                    queueName = "对局进行中";
-                    if (lgObj.TryGetProperty("gameData", out var gdLive) &&
-                        gdLive.TryGetProperty("gameMode", out var gmLive))
+                    var gmStr = gmLive.GetString();
+                    gameModeKey = MapQueueToModeKey(0, gmStr);
+                    queueName = gmStr switch
                     {
-                        var gmStr = gmLive.GetString();
-                        gameModeKey = MapQueueToModeKey(0, gmStr);
-                        queueName = gmStr switch
-                        {
-                            "ARAM" => "极地大乱斗",
-                            "KIWI" => "海克斯大乱斗",
-                            "CHERRY" => "斗魂竞技场",
-                            "URF" => "无限火力",
-                            _ => "召唤师峡谷"
-                        };
-                    }
+                        "ARAM" => "极地大乱斗",
+                        "KIWI" => "海克斯大乱斗",
+                        "CHERRY" => "斗魂竞技场",
+                        "URF" => "无限火力",
+                        _ => "召唤师峡谷"
+                    };
+                }
+                if (lgObj.TryGetProperty("allPlayers", out var playersArr))
+                {
                     foreach (var pl in playersArr.EnumerateArray())
                     {
                         var gn = pl.TryGetProperty("riotIdGameName", out var g) ? g.GetString() ?? "" : "";
@@ -367,7 +555,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 }
             }
 
-            // Tier 2B: Riot Client Presences + Current Self (Lobby / Idle on WeGame non-admin)
+            // Tier 2B: Lobby/Idle single summoner fallback
             if (roster.Count == 0 && _lcu.IsRiotClientConnected)
             {
                 var me = await _lcu.GetRiotClientAuthSummaryAsync(ct).ConfigureAwait(false);
@@ -383,7 +571,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                         if (string.IsNullOrWhiteSpace(pid) && p.TryGetProperty("pid", out var pidEl))
                             pid = (pidEl.GetString() ?? "").Split('@')[0];
                         if (!string.Equals(pid, me.Puuid, StringComparison.OrdinalIgnoreCase)) continue;
-
                         if (p.TryGetProperty("private", out var privEl) && !string.IsNullOrWhiteSpace(privEl.GetString()))
                         {
                             try
@@ -397,7 +584,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                         break;
                     }
                 }
-
                 phase = myGameStatus switch
                 {
                     "inGame" => "InProgress",
@@ -406,7 +592,6 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                     var s when s is not null && s.StartsWith("hosting", StringComparison.OrdinalIgnoreCase) => "Lobby",
                     _ => "Connected"
                 };
-
                 if (me is not null)
                 {
                     var rid = !string.IsNullOrWhiteSpace(me.TagLine) ? $"{me.GameName}#{me.TagLine}" : me.GameName;
@@ -429,78 +614,107 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
                 }
             }
 
-            // Batch-fetch SGP summoner metadata (level + profileIconId) & mode tier winrates in parallel!
-            var summaryMapTask = _sgp.FetchSgpSummonerSummariesAsync(roster.Select(r => r.Puuid), srv, ct);
-            var modeHeroStatsTask = GetModeHeroMetaAsync(gameModeKey, ct);
-            await Task.WhenAll(summaryMapTask, modeHeroStatsTask).ConfigureAwait(false);
-            var summaryMap = summaryMapTask.Result;
-            var modeHeroStats = modeHeroStatsTask.Result;
-
-            using var gate = new SemaphoreSlim(4, 4);
-            var tasks = roster.Select(async slot =>
+            // Cache historical SGP evaluation by roster signature so 2.5s live 2999 polling never hammers SGP!
+            string rosterSig = $"{phase}|{gameModeKey}|{string.Join(",", roster.Select(r => $"{r.Puuid}:{r.RiotId}:{r.ChampId}:{r.Team}"))}";
+            List<ScoutPlayerSummary> evaluated;
+            if (string.Equals(_cachedRosterKey, rosterSig, StringComparison.Ordinal) && _cachedRosterEvaluations.Count > 0)
             {
-                await gate.WaitAsync(ct).ConfigureAwait(false);
-                try
+                evaluated = _cachedRosterEvaluations;
+            }
+            else
+            {
+                var summaryMapTask = _sgp.FetchSgpSummonerSummariesAsync(roster.Select(r => r.Puuid), srv, ct);
+                var modeHeroStatsTask = GetModeHeroMetaAsync(gameModeKey, ct);
+                await Task.WhenAll(summaryMapTask, modeHeroStatsTask).ConfigureAwait(false);
+                var summaryMap = summaryMapTask.Result;
+                var modeHeroStats = modeHeroStatsTask.Result;
+
+                using var gate = new SemaphoreSlim(4, 4);
+                var tasks = roster.Select(async slot =>
                 {
-                    string rid = slot.RiotId;
-                    if (string.IsNullOrWhiteSpace(rid) && !string.IsNullOrWhiteSpace(slot.Puuid) && _lcu.IsLcuConnected)
+                    await gate.WaitAsync(ct).ConfigureAwait(false);
+                    try
                     {
-                        var sum = await _lcu.GetSummonerByPuuidAsync(slot.Puuid, ct).ConfigureAwait(false);
-                        if (sum is { ValueKind: JsonValueKind.Object } so)
+                        string rid = slot.RiotId;
+                        if (string.IsNullOrWhiteSpace(rid) && !string.IsNullOrWhiteSpace(slot.Puuid) && _lcu.IsLcuConnected)
                         {
-                            var gn = so.TryGetProperty("gameName", out var gnel) ? gnel.GetString() ?? "" : "";
-                            var tl = so.TryGetProperty("tagLine", out var tlel) ? tlel.GetString() ?? "" : "";
-                            var dn = so.TryGetProperty("displayName", out var dnel) ? dnel.GetString() ?? "" : "";
-                            rid = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : dn;
+                            var sum = await _lcu.GetSummonerByPuuidAsync(slot.Puuid, ct).ConfigureAwait(false);
+                            if (sum is { ValueKind: JsonValueKind.Object } so)
+                            {
+                                var gn = so.TryGetProperty("gameName", out var gnel) ? gnel.GetString() ?? "" : "";
+                                var tl = so.TryGetProperty("tagLine", out var tlel) ? tlel.GetString() ?? "" : "";
+                                var dn = so.TryGetProperty("displayName", out var dnel) ? dnel.GetString() ?? "" : "";
+                                rid = !string.IsNullOrWhiteSpace(gn) ? $"{gn}#{tl}".Trim('#') : dn;
+                            }
                         }
+                        if (string.IsNullOrWhiteSpace(rid)) rid = "召唤师";
+
+                        bool skipSgp = slot.IsBot || string.IsNullOrWhiteSpace(slot.Puuid) || slot.Puuid.StartsWith("00000000");
+                        var ranksTask = !skipSgp
+                            ? _sgp.FetchRanksAsync(slot.Puuid, srv, ct)
+                            : Task.FromResult(new List<MetaSummonerRankEntry>());
+                        var matchesTask = !skipSgp
+                            ? _sgp.FetchMatchEntriesAsync(slot.Puuid, srv, _championCatalog, _patch, 12, ct)
+                            : Task.FromResult(new List<MetaSummonerMatchEntry>());
+
+                        await Task.WhenAll(ranksTask, matchesTask).ConfigureAwait(false);
+                        var ranks = ranksTask.Result;
+                        var matches = matchesTask.Result;
+
+                        int sumLevel = 0;
+                        string fallbackAvatar = "";
+                        if (!string.IsNullOrWhiteSpace(slot.Puuid) && summaryMap.TryGetValue(slot.Puuid, out var sumJson))
+                        {
+                            if (sumJson.TryGetProperty("level", out var lvlEl) && lvlEl.TryGetInt32(out var lv)) sumLevel = lv;
+                            if (sumLevel <= 0 && sumJson.TryGetProperty("summonerLevel", out var slEl) && slEl.TryGetInt32(out var sl)) sumLevel = sl;
+                            if (sumJson.TryGetProperty("profileIconId", out var pidEl) && pidEl.TryGetInt32(out var pid) && pid > 0)
+                                fallbackAvatar = $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/profileicon/{pid}.png";
+                        }
+
+                        champById.TryGetValue(slot.ChampId, out var cInfo);
+                        var cKey = cInfo?.Key ?? "";
+                        var cZh = cInfo?.NameZh ?? "";
+                        var cIcon = !string.IsNullOrWhiteSpace(cKey)
+                            ? $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/champion/{cKey}.png"
+                            : "";
+                        modeHeroStats.TryGetValue(slot.ChampId, out var heroMeta);
+
+                        return MatchEloAdvisor.EvaluatePlayer(
+                            slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon,
+                            ranks, matches, fallbackAvatar,
+                            slot.IsBot, sumLevel, heroMeta.WinRate, heroMeta.Tier, enforceIdentityBotCheck);
                     }
-                    if (string.IsNullOrWhiteSpace(rid)) rid = "召唤师";
-
-                    bool skipSgp = slot.IsBot || string.IsNullOrWhiteSpace(slot.Puuid) || slot.Puuid.StartsWith("00000000");
-                    var ranksTask = !skipSgp
-                        ? _sgp.FetchRanksAsync(slot.Puuid, srv, ct)
-                        : Task.FromResult(new List<MetaSummonerRankEntry>());
-                    var matchesTask = !skipSgp
-                        ? _sgp.FetchMatchEntriesAsync(slot.Puuid, srv, _championCatalog, _patch, 12, ct)
-                        : Task.FromResult(new List<MetaSummonerMatchEntry>());
-
-                    await Task.WhenAll(ranksTask, matchesTask).ConfigureAwait(false);
-                    var ranks = ranksTask.Result;
-                    var matches = matchesTask.Result;
-
-                    int sumLevel = 0;
-                    string fallbackAvatar = "";
-                    if (!string.IsNullOrWhiteSpace(slot.Puuid) && summaryMap.TryGetValue(slot.Puuid, out var sumJson))
+                    finally
                     {
-                        if (sumJson.TryGetProperty("level", out var lvlEl) && lvlEl.TryGetInt32(out var lv)) sumLevel = lv;
-                        if (sumLevel <= 0 && sumJson.TryGetProperty("summonerLevel", out var slEl) && slEl.TryGetInt32(out var sl)) sumLevel = sl;
-                        if (sumJson.TryGetProperty("profileIconId", out var pidEl) && pidEl.TryGetInt32(out var pid) && pid > 0)
-                            fallbackAvatar = $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/profileicon/{pid}.png";
+                        gate.Release();
                     }
+                });
 
-                    champById.TryGetValue(slot.ChampId, out var cInfo);
-                    var cKey = cInfo?.Key ?? "";
-                    var cZh = cInfo?.NameZh ?? "";
-                    var cIcon = !string.IsNullOrWhiteSpace(cKey)
-                        ? $"https://ddragon.leagueoflegends.com/cdn/{NormalizeVer(_patch)}/img/champion/{cKey}.png"
-                        : "";
-                    modeHeroStats.TryGetValue(slot.ChampId, out var heroMeta);
+                evaluated = (await Task.WhenAll(tasks).ConfigureAwait(false)).ToList();
+                _cachedRosterKey = rosterSig;
+                _cachedRosterEvaluations = evaluated;
+            }
 
-                    return MatchEloAdvisor.EvaluatePlayer(
-                        slot.Puuid, rid, slot.Team, slot.ChampId, cKey, cZh, cIcon,
-                        ranks, matches, fallbackAvatar,
-                        slot.IsBot, sumLevel, heroMeta.WinRate, heroMeta.Tier, enforceIdentityBotCheck);
-                }
-                finally
-                {
-                    gate.Release();
-                }
-            });
+            // Fuse 2999 Live Client Data + Mayhem/Arena Augment Lookup regardless of Tier 1/2!
+            LiveMatchParseResult? parsedLive = null;
+            if (hasLive2999 && liveGame is { ValueKind: JsonValueKind.Object } lgFinal)
+            {
+                _pollTimer.Interval = TimeSpan.FromSeconds(2.5);
+                if (gameModeKey is "mayhem" or "arena")
+                    await EnsureAugmentCatalogAsync(ct).ConfigureAwait(false);
+                parsedLive = MatchEloAdvisor.ParseLiveClientData(lgFinal, _patch, _augmentLookup);
+            }
+            else
+            {
+                _pollTimer.Interval = TimeSpan.FromSeconds(4.5);
+            }
 
-            var players = await Task.WhenAll(tasks).ConfigureAwait(false);
-            var blue = players.Where(p => p.TeamKey == "BLUE").ToList();
-            var red = players.Where(p => p.TeamKey == "RED").ToList();
-            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase, needElev), queueName, $"国服 · {srv.NameZh}", false, blue, red, gameModeKey);
+            if (gameModeKey == "mayhem")
+                await EnrichMayhemAugmentHintsAsync(evaluated, gameModeKey, ct).ConfigureAwait(false);
+
+            var blue = evaluated.Where(p => p.TeamKey == "BLUE").ToList();
+            var red = evaluated.Where(p => p.TeamKey == "RED").ToList();
+            var snap = MatchEloAdvisor.FinalizeSnapshot(phase, TranslatePhase(phase, needElev), queueName, $"国服 · {srv.NameZh}", false, blue, red, gameModeKey, parsedLive);
             await ApplySnapshotAsync(snap).ConfigureAwait(false);
         }
         finally
@@ -515,13 +729,30 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
         var blueVms = snap.BlueTeam.Select(p => new ScoutPlayerCardVm(p)).ToList();
         var redVms = snap.RedTeam.Select(p => new ScoutPlayerCardVm(p)).ToList();
 
+        string FmtGold(int g) => g >= 1000 ? $"{g / 1000.0:F1}k" : $"{g}";
+        int min = (int)(snap.GameTimeSeconds / 60);
+        int sec = (int)(snap.GameTimeSeconds % 60);
+
         await Application.Current.Dispatcher.InvokeAsync(() =>
         {
             PhaseBadge = snap.PhaseZh;
-            QueueLine = $"{snap.QueueNameZh} · {snap.ServerNameZh} · 更新于 {snap.UpdatedAt:HH:mm:ss}";
+            MatchClockText = snap.HasLiveTelemetry && snap.GameTimeSeconds > 0 ? $"{min:D2}:{sec:D2}" : "";
+            QueueLine = string.IsNullOrEmpty(MatchClockText)
+                ? $"{snap.QueueNameZh} · {snap.ServerNameZh} · {snap.UpdatedAt:HH:mm:ss}"
+                : $"{snap.QueueNameZh} · {snap.ServerNameZh} · 局内 {MatchClockText} · 实时同步 {snap.UpdatedAt:HH:mm:ss}";
             EloSummaryBanner = snap.EloDiffSummary;
             BlueAverageEloText = snap.BlueAverageElo > 0 ? $"{snap.BlueAverageElo:F0}" : "--";
             RedAverageEloText = snap.RedAverageElo > 0 ? $"{snap.RedAverageElo:F0}" : "--";
+            HasLiveTelemetry = snap.HasLiveTelemetry;
+            BlueTotalGoldText = snap.HasLiveTelemetry ? $"总经济 {FmtGold(snap.BlueLive.TotalSpentGold)}" : "";
+            RedTotalGoldText = snap.HasLiveTelemetry ? $"总经济 {FmtGold(snap.RedLive.TotalSpentGold)}" : "";
+            BlueLiveObjText = snap.HasLiveTelemetry
+                ? $"{snap.BlueLive.TotalKills}杀 · {snap.BlueLive.TowersDestroyed}塔 · {snap.BlueLive.DragonsSlain + snap.BlueLive.BaronsSlain}龙"
+                : "";
+            RedLiveObjText = snap.HasLiveTelemetry
+                ? $"{snap.RedLive.TotalKills}杀 · {snap.RedLive.TowersDestroyed}塔 · {snap.RedLive.DragonsSlain + snap.RedLive.BaronsSlain}龙"
+                : "";
+
             HasWinProbability = blueVms.Count > 0 && redVms.Count > 0;
             BlueWinProbText = HasWinProbability ? $"{snap.BlueWinProbability:F1}%" : "";
             RedWinProbText = HasWinProbability ? $"{snap.RedWinProbability:F1}%" : "";
@@ -538,7 +769,7 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
             HasActiveBoard = BluePlayers.Count > 0 || RedPlayers.Count > 0;
         });
 
-        await Task.WhenAll(blueVms.Concat(redVms).Select(p => p.LoadIconAsync(_imgCache))).ConfigureAwait(false);
+        await Task.WhenAll(blueVms.Concat(redVms).Select(p => p.LoadIconsAsync(_imgCache))).ConfigureAwait(false);
     }
 
     private async Task<Dictionary<int, (double WinRate, string Tier)>> GetModeHeroMetaAsync(string modeKey, CancellationToken ct)
@@ -609,13 +840,13 @@ public sealed partial class MatchScoutViewModel : ObservableObject, IDisposable
 
     private static string TranslatePhase(string phase, bool needElev) => phase switch
     {
-        "Connected" => needElev ? "已接入国服客户端（SGP + 对局内实时）" : "已接入客户端大厅",
+        "Connected" => needElev ? "已接入国服客户端（SGP + 2999 实时）" : "已接入客户端大厅",
         "None" => "客户端大厅空闲",
         "Lobby" => "组队房间中",
         "Matchmaking" => "正在匹配队列",
         "ReadyCheck" => "确认对局中",
         "ChampSelect" => needElev ? "选人 BP（建议提权读全员）" : "英雄选择 (BP)",
-        "InProgress" => "对局进行中",
+        "InProgress" => "对局实时进行中",
         "WaitingForStats" => "对局结算中",
         "EndOfGame" => "对局已结束",
         _ => phase

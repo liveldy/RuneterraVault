@@ -8,127 +8,163 @@
         WindowState="Maximized"
         Icon="pack://application:,,,/Assets/RuneterraVault.ico"
         Background="{DynamicResource AppBgBrush}"
-        FontFamily="Microsoft YaHei UI, Segoe UI">
+        FontFamily="{DynamicResource LoLBodyFont}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="216" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 左侧模块化导航栏 -->
+        <!-- 左侧海克斯客户端风格导航轨 -->
         <Border Grid.Column="0" Background="{DynamicResource RailBgBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="14,16">
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                <!-- Riot 客户端微弱海克斯纹章底纹 -->
+                <Image Source="pack://application:,,,/Assets/Lol/hextech-crest-bg.png"
+                       Stretch="Uniform" VerticalAlignment="Bottom" Opacity="0.14" Margin="-20,0,-20,-18"
+                       IsHitTestVisible="False" />
 
-                <!-- 品牌标识 -->
-                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,22">
-                    <Image Source="pack://application:,,,/Assets/logo-64.png" Width="34" Height="34"
-                           RenderOptions.BitmapScalingMode="HighQuality" />
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="符文藏馆" FontSize="16" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextStrongBrush}" />
-                        <TextBlock Text="{Binding VersionBadge}" FontSize="11"
-                                   Foreground="{DynamicResource AccentBrush}" />
+                <Grid Margin="14,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 品牌徽标与旋转刻度环 -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,14">
+                        <Grid Width="40" Height="40">
+                            <Image Source="pack://application:,,,/Assets/Lol/hashes.png" Width="40" Height="40" Opacity="0.55"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                            <Image Source="pack://application:,,,/Assets/logo-64.png" Width="30" Height="30"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Grid>
+                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="符文藏馆" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="17" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextStrongBrush}" />
+                            <TextBlock Text="{Binding VersionBadge, StringFormat='RUNETERRA VAULT · {0}'}"
+                                       FontFamily="{DynamicResource LoLDisplayFont}" FontSize="9.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentBrush}" Margin="0,1,0,0" />
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
 
-                <!-- 已装载模块列表 -->
-                <StackPanel Grid.Row="1">
-                    <ItemsControl ItemsSource="{Binding Modules}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <RadioButton GroupName="VaultNav"
-                                             Style="{DynamicResource VaultNavButton}"
-                                             IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                             Command="{Binding DataContext.ActivateModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                             CommandParameter="{Binding}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Data="{Binding Descriptor.IconGlyph}"
-                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                              Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBlock Text="{Binding Descriptor.DisplayName}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </RadioButton>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                    <!-- 海克斯菱形分隔线 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,14" Height="10">
+                        <Border Height="1" Background="{DynamicResource HextechHeaderRuleBrush}" VerticalAlignment="Center" />
+                        <Border Width="6" Height="6" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform><RotateTransform Angle="45" /></Border.RenderTransform>
+                        </Border>
+                    </Grid>
 
-                <!-- 底部操作 -->
-                <StackPanel Grid.Row="2">
-                    <Separator Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,10" />
-                    <Button Content="检查版本更新" Style="{DynamicResource VaultSecondaryButton}"
-                            HorizontalContentAlignment="Left" Margin="0,0,0,6"
-                            Command="{Binding CheckVersionCommand}" />
-                    <Button Content="关于符文藏馆" Style="{DynamicResource VaultSecondaryButton}"
-                            HorizontalContentAlignment="Left"
-                            Command="{Binding ShowAboutCommand}" />
-                </StackPanel>
+                    <!-- 已装载模块列表 -->
+                    <StackPanel Grid.Row="2">
+                        <ItemsControl ItemsSource="{Binding Modules}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton GroupName="VaultNav"
+                                                 Style="{DynamicResource VaultNavButton}"
+                                                 IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                 Command="{Binding DataContext.ActivateModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                 CommandParameter="{Binding}">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Descriptor.EnglishName}" DockPanel.Dock="Right"
+                                                       FontFamily="{DynamicResource LoLDisplayFont}" FontSize="9.5"
+                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{Binding Descriptor.IconGlyph}"
+                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                      Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <TextBlock Text="{Binding Descriptor.DisplayName}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </RadioButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 底部操作 -->
+                    <StackPanel Grid.Row="3">
+                        <Border Height="1" Background="{DynamicResource HextechHeaderRuleBrush}" Margin="0,0,0,12" />
+                        <Button Content="检查版本更新" Style="{DynamicResource VaultSecondaryButton}"
+                                HorizontalContentAlignment="Left" Margin="0,0,0,6"
+                                Command="{Binding CheckVersionCommand}" />
+                        <Button Content="关于符文藏馆" Style="{DynamicResource VaultSecondaryButton}"
+                                HorizontalContentAlignment="Left"
+                                Command="{Binding ShowAboutCommand}" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Border>
 
-        <!-- 右侧主工作区 -->
-        <Grid Grid.Column="1">
+        <!-- 右侧海克斯主工作区 -->
+        <Grid Grid.Column="1" ClipToBounds="True">
             <Grid.RowDefinitions>
-                <RowDefinition Height="54" />
+                <RowDefinition Height="56" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="28" />
+                <RowDefinition Height="26" />
             </Grid.RowDefinitions>
 
-            <!-- 顶栏 -->
+            <!-- 顶栏：Heroic Riot LCU Header -->
             <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="18,0">
-                <DockPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-                        <TextBlock Text="{Binding ActiveModule.Descriptor.DisplayName, FallbackValue='符文藏馆'}"
-                                   FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" />
-                    </StackPanel>
+                <Grid>
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                            <Border Width="8" Height="8" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0" RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform><RotateTransform Angle="45" /></Border.RenderTransform>
+                            </Border>
+                            <TextBlock Text="{Binding ActiveModule.Descriptor.DisplayName, FallbackValue='符文藏馆'}"
+                                       FontFamily="{DynamicResource LoLDisplayFont}" FontSize="16" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text=" · " FontSize="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0" />
+                            <TextBlock Text="{Binding ActiveModule.Descriptor.EnglishName, FallbackValue='HEXTECH WORKBENCH'}"
+                                       FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                        <Button Content="{Binding UpdateBannerText}"
-                                Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVis}}"
-                                Style="{DynamicResource VaultPrimaryButton}" Height="28" Margin="0,0,10,0"
-                                Command="{Binding OpenUpdateDownloadCommand}" />
-                        <Button Width="32" Height="30" Padding="0"
-                                ToolTip="{Binding ThemeToggleTooltip}"
-                                Style="{DynamicResource VaultSecondaryButton}" Margin="0,0,8,0"
-                                Command="{Binding ToggleThemeCommand}">
-                            <Grid>
-                                <!-- 深色模式开启时显示月亮图标 -->
-                                <Path Visibility="{Binding IsDarkTheme, Converter={StaticResource BoolToVis}}"
-                                      Width="15" Height="15" Stretch="Uniform"
-                                      Fill="{DynamicResource TextPrimaryBrush}"
-                                      Data="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z" />
-                                <!-- 浅色模式开启时显示太阳图标 -->
-                                <Path Visibility="{Binding IsLightTheme, Converter={StaticResource BoolToVis}}"
-                                      Width="16" Height="16" Stretch="Uniform"
-                                      Fill="{DynamicResource TextPrimaryBrush}"
-                                      Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
-                            </Grid>
-                        </Button>
-                        <Button Height="30" Padding="11,0"
-                                ToolTip="打开个人中心与账号管理"
-                                Style="{DynamicResource VaultSecondaryButton}"
-                                Command="{Binding OpenProfileCommand}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0"
-                                      Fill="{DynamicResource AccentBrush}"
-                                      Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" />
-                                <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </DockPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                            <Button Content="{Binding UpdateBannerText}"
+                                    Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                    Style="{DynamicResource VaultPrimaryButton}" Height="28" Margin="0,0,10,0"
+                                    Command="{Binding OpenUpdateDownloadCommand}" />
+                            <Button Width="32" Height="30" Padding="0"
+                                    ToolTip="{Binding ThemeToggleTooltip}"
+                                    Style="{DynamicResource VaultSecondaryButton}" Margin="0,0,8,0"
+                                    Command="{Binding ToggleThemeCommand}">
+                                <Grid>
+                                    <Path Visibility="{Binding IsDarkTheme, Converter={StaticResource BoolToVis}}"
+                                          Width="15" Height="15" Stretch="Uniform"
+                                          Fill="{DynamicResource TextPrimaryBrush}"
+                                          Data="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z" />
+                                    <Path Visibility="{Binding IsLightTheme, Converter={StaticResource BoolToVis}}"
+                                          Width="16" Height="16" Stretch="Uniform"
+                                          Fill="{DynamicResource TextPrimaryBrush}"
+                                          Data="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z" />
+                                </Grid>
+                            </Button>
+                            <Button Height="30" Padding="12,0"
+                                    ToolTip="打开个人中心与账号管理"
+                                    Style="{DynamicResource VaultSecondaryButton}"
+                                    Command="{Binding OpenProfileCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0"
+                                          Fill="{DynamicResource AccentBrush}"
+                                          Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" />
+                                    <TextBlock Text="{Binding AccountLabel}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                    <Border VerticalAlignment="Bottom" Height="1" Background="{DynamicResource HextechHeaderRuleBrush}" />
+                </Grid>
             </Border>
 
             <!-- 服务端公告栏 -->
@@ -139,7 +175,11 @@
             </Border>
 
             <!-- 动态模块宿主视图 -->
-            <Grid Grid.Row="2" Margin="14">
+            <Grid Grid.Row="2" Margin="12">
+                <!-- 微妙 Riot 海克斯蓝图纹理底色 -->
+                <Image Source="pack://application:,,,/Assets/Lol/hextech-crest-bg.png"
+                       Stretch="Uniform" Opacity="0.045" IsHitTestVisible="False" />
+
                 <ContentControl Content="{Binding ActiveView}" />
 
                 <!-- 轻量 Toast 提示 -->
@@ -147,9 +187,9 @@
                         Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVis}}"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="14,10" MaxWidth="360">
+                        CornerRadius="2" Padding="14,10" MaxWidth="360">
                     <StackPanel>
-                        <TextBlock Text="{Binding ToastTitle}" FontWeight="SemiBold" FontSize="12.5"
+                        <TextBlock Text="{Binding ToastTitle}" FontFamily="{DynamicResource LoLDisplayFont}" FontWeight="Bold" FontSize="12.5"
                                    Foreground="{DynamicResource AccentBrush}" />
                         <TextBlock Text="{Binding ToastDetail}" TextWrapping="Wrap" FontSize="12"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" />
@@ -161,6 +201,9 @@
             <Border Grid.Row="3" Background="{DynamicResource RailBgBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="18,0">
                 <DockPanel>
+                    <TextBlock Text="HEXTECH EDITION" DockPanel.Dock="Right"
+                               FontFamily="{DynamicResource LoLDisplayFont}" FontSize="10"
+                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding StatusText}" FontSize="11.5"
                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                 </DockPanel>

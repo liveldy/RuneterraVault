@@ -9,24 +9,25 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/Assets/RuneterraVault.ico"
+        FontFamily="{DynamicResource LoLBodyFont}"
         ShowInTaskbar="True">
 
-    <Border CornerRadius="18"
-            BorderBrush="#29405C"
+    <Border CornerRadius="4"
+            BorderBrush="{DynamicResource HextechMetalBorderBrush}"
             BorderThickness="1"
-            Background="#070B12">
+            Background="#010A13">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.58" Color="#000000"/>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.65" Color="#000000"/>
         </Border.Effect>
 
         <Grid x:Name="ClipRoot" SizeChanged="ClipRoot_SizeChanged">
-            <!-- Fallback atmospheric dark backdrop -->
+            <!-- Hextech atmospheric dark backdrop -->
             <Border>
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#091322" Offset="0"/>
-                        <GradientStop Color="#0D1E34" Offset="0.55"/>
-                        <GradientStop Color="#070D18" Offset="1"/>
+                        <GradientStop Color="#010A13" Offset="0"/>
+                        <GradientStop Color="#07192C" Offset="0.55"/>
+                        <GradientStop Color="#020B16" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
@@ -37,7 +38,7 @@
                           UnloadedBehavior="Stop"
                           Stretch="UniformToFill"
                           IsMuted="True"
-                          Opacity="0.88"
+                          Opacity="0.82"
                           MediaEnded="SplashVideo_MediaEnded"
                           MediaFailed="SplashVideo_MediaFailed"/>
 
@@ -45,44 +46,51 @@
             <Border>
                 <Border.Background>
                     <RadialGradientBrush GradientOrigin="0.5,0.48" Center="0.5,0.48" RadiusX="0.72" RadiusY="0.72">
-                        <GradientStop Color="#80060B13" Offset="0"/>
-                        <GradientStop Color="#D6060B13" Offset="1"/>
+                        <GradientStop Color="#7A010A13" Offset="0"/>
+                        <GradientStop Color="#DF010A13" Offset="1"/>
                     </RadialGradientBrush>
                 </Border.Background>
             </Border>
 
+            <!-- Faint Riot Hextech Crest Grid -->
+            <Image Source="pack://application:,,,/Assets/Lol/hextech-crest-bg.png"
+                   Stretch="Uniform" Opacity="0.22" IsHitTestVisible="False"/>
+
             <!-- Centered minimalist HUD: Program Title + 1-line status + Progress Bar -->
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="460">
                 <TextBlock Text="符文藏馆"
-                           FontSize="42"
-                           FontWeight="SemiBold"
-                           Foreground="#F8FAFC"
+                           FontFamily="{DynamicResource LoLDisplayFont}"
+                           FontSize="44"
+                           FontWeight="Bold"
+                           Foreground="#F0F6FC"
                            HorizontalAlignment="Center"
-                           Margin="0,0,0,26"/>
+                           Margin="0,0,0,22"/>
 
                 <TextBlock x:Name="StatusText"
                            Text="正在进行程序完整性检查..."
                            FontSize="12.5"
-                           Foreground="#CBD5E1"
+                           Foreground="#94B2CC"
                            HorizontalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            Margin="0,0,0,10"/>
 
                 <Border x:Name="ProgressTrack"
                         Height="5"
-                        CornerRadius="2.5"
-                        Background="#334B67"
+                        CornerRadius="1"
+                        Background="#172A3E"
+                        BorderBrush="#254C6B"
+                        BorderThickness="0.5"
                         ClipToBounds="True">
                     <Border x:Name="ProgressFill"
                             Height="5"
-                            CornerRadius="2.5"
+                            CornerRadius="1"
                             HorizontalAlignment="Left"
                             Width="0">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                                <GradientStop Color="#0284C7" Offset="0"/>
-                                <GradientStop Color="#38BDF8" Offset="0.55"/>
-                                <GradientStop Color="#22D3EE" Offset="1"/>
+                                <GradientStop Color="#005A82" Offset="0"/>
+                                <GradientStop Color="#0AC8B9" Offset="0.6"/>
+                                <GradientStop Color="#7FF5EC" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
                     </Border>
