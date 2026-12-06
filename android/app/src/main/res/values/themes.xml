@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.RuneterraVault" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/rv_dark</item>
+        <item name="android:navigationBarColor">@color/rv_dark</item>
+        <item name="android:windowBackground">@color/rv_dark</item>
+    </style>
+</resources>

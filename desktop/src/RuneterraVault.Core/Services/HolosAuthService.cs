@@ -31,6 +31,8 @@ public sealed class HolosAuthService
     }
 
     public bool IsSignedIn => !string.IsNullOrWhiteSpace(_settings.Current.HolosAccessToken);
+    public bool IsAdmin => IsSignedIn && _settings.Current.HolosIsAdmin;
+    public string AccessToken => _settings.Current.HolosAccessToken;
 
     public string ActiveAccountKey =>
         IsSignedIn
@@ -146,9 +148,49 @@ public sealed class HolosAuthService
         _settings.Current.HolosDisplayName = string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.Username : profile.DisplayName;
         _settings.Current.HolosAvatarUrl = profile.AvatarUrl;
         _settings.Current.HolosEmail = profile.Email;
+        _settings.Current.HolosIsAdmin = false;
+        _settings.Current.HolosRole = "";
         _settings.Save();
+        await RefreshAdminRoleAsync(ct).ConfigureAwait(false);
         AuthStateChanged?.Invoke();
         return profile;
+    }
+
+    public async Task<bool> RefreshAdminRoleAsync(CancellationToken ct = default)
+    {
+        if (!IsSignedIn)
+        {
+            if (_settings.Current.HolosIsAdmin || !string.IsNullOrEmpty(_settings.Current.HolosRole))
+            {
+                _settings.Current.HolosIsAdmin = false;
+                _settings.Current.HolosRole = "";
+                _settings.Save();
+                AuthStateChanged?.Invoke();
+            }
+            return false;
+        }
+        try
+        {
+            var me = await _api.GetHolosAuthMeAsync(_settings.Current.HolosAccessToken, ct).ConfigureAwait(false);
+            if (me is not null)
+            {
+                bool changed = _settings.Current.HolosIsAdmin != me.IsAdmin ||
+                               !string.Equals(_settings.Current.HolosRole, me.Role, StringComparison.Ordinal);
+                _settings.Current.HolosIsAdmin = me.IsAdmin;
+                _settings.Current.HolosRole = me.Role ?? "";
+                if (changed)
+                {
+                    _settings.Save();
+                    AuthStateChanged?.Invoke();
+                }
+                return me.IsAdmin;
+            }
+        }
+        catch
+        {
+            // Keep existing cached role status if offline
+        }
+        return _settings.Current.HolosIsAdmin;
     }
 
     public void SignOut()
@@ -160,6 +202,8 @@ public sealed class HolosAuthService
         _settings.Current.HolosDisplayName = "";
         _settings.Current.HolosAvatarUrl = "";
         _settings.Current.HolosEmail = "";
+        _settings.Current.HolosIsAdmin = false;
+        _settings.Current.HolosRole = "";
         _settings.Save();
         AuthStateChanged?.Invoke();
     }

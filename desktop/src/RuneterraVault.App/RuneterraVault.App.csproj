@@ -37,11 +37,13 @@
     <Resource Include="Assets\logo-256.png" />
     <Resource Include="Assets\logo-64.png" />
     <Resource Include="Assets\Lol\*.png" />
+    <Resource Include="Assets\Tools\*.png" />
     <Resource Include="Fonts\*.otf" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Assets\splash-load.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\PetViewer\**\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('..\..\tools\whisper_worker.py')">

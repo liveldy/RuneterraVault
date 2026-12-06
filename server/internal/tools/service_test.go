@@ -73,4 +73,21 @@ func TestMixerCatalogAndStemValidation(t *testing.T) {
 	if !rules.Ok || len(rules.Servers) < 8 || !strings.Contains(rules.FormulaName, "Akari") {
 		t.Fatalf("unexpected scouting rules: %+v", rules)
 	}
+
+	quotes := svc.DefaultChampionQuotes()
+	if len(quotes) < 35 {
+		t.Fatalf("expected >=35 seeded champion quotes, got %d", len(quotes))
+	}
+
+	reqBadAudio := httptest.NewRequest(http.MethodGet, "/api/v1/tools/quotes/audio?kind=bad&id=103", nil)
+	recBadAudio := httptest.NewRecorder()
+	svc.ServeQuoteAudio(recBadAudio, reqBadAudio)
+	if recBadAudio.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid quote audio kind, got %d", recBadAudio.Code)
+	}
+
+	pets := svc.ListPets()
+	if len(pets) != 2 || pets[0].PetID != "68001" || pets[1].PetID != "49001" {
+		t.Fatalf("unexpected pets catalog: %+v", pets)
+	}
 }

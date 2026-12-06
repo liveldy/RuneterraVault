@@ -8,6 +8,43 @@ try {
     if (Test-Path $pubDir) { Remove-Item $pubDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $pubDir | Out-Null
 
+    Write-Host '=== Building Responsive Web Client & Android APK ==='
+    Push-Location (Join-Path $projectRoot 'web')
+    try {
+        & npm run build
+        if ($LASTEXITCODE -ne 0) { throw 'Web client Vite build failed' }
+    } finally { Pop-Location }
+
+    $webappDir = Join-Path $projectRoot 'server\internal\server\webapp'
+    New-Item -ItemType Directory -Force -Path $webappDir | Out-Null
+    Remove-Item (Join-Path $webappDir '*') -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $projectRoot 'web\dist\*') $webappDir -Recurse -Force
+
+    $androidAssetsDir = Join-Path $projectRoot 'android\app\src\main\assets'
+    New-Item -ItemType Directory -Force -Path $androidAssetsDir | Out-Null
+    Remove-Item (Join-Path $androidAssetsDir '*') -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $projectRoot 'web\dist\*') $androidAssetsDir -Recurse -Force
+
+    $androidApk = Join-Path $distDir 'RuneterraVault-1.0.0.apk'
+    if (Test-Path $androidApk) { Remove-Item $androidApk -Force }
+    $gradleBin = (Get-Item "C:\Users\Nelson\.gradle\wrapper\dists\gradle-8.11.1-all\*\gradle-8.11.1\bin\gradle.bat" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+    if (-not $gradleBin) { $gradleBin = (Get-Command gradle -ErrorAction SilentlyContinue).Source }
+    if (-not $gradleBin) { throw 'Gradle 8.11.1 binary not found for Android APK build' }
+    $prevJavaHome = $env:JAVA_HOME
+    $prevPath = $env:Path
+    if (Test-Path 'D:\JAVA21') { $env:JAVA_HOME = 'D:\JAVA21' }
+    if ($env:JAVA_HOME) { $env:Path = "$($env:JAVA_HOME)\bin;$prevPath" }
+    Push-Location (Join-Path $projectRoot 'android')
+    try {
+        & $gradleBin assembleDebug --no-daemon
+        if ($LASTEXITCODE -ne 0) { throw 'Android APK Gradle build failed' }
+    } finally {
+        Pop-Location
+        $env:JAVA_HOME = $prevJavaHome
+        $env:Path = $prevPath
+    }
+    Copy-Item (Join-Path $projectRoot 'android\app\build\outputs\apk\debug\app-debug.apk') $androidApk -Force
+
     Write-Host '=== Running .NET & Go test suites ==='
     & dotnet test desktop\RuneterraVault.sln -c Release
     if ($LASTEXITCODE -ne 0) { throw 'Desktop integration tests failed' }
@@ -69,17 +106,20 @@ try {
     if (Test-Path $srcZip) { Remove-Item $srcZip -Force }
     $env:RV_SRC_ROOT = $projectRoot
     $env:RV_SRC_ZIP = $srcZip
-    & D:\python\python.exe -c "import os, zipfile, pathlib; root = pathlib.Path(os.environ['RV_SRC_ROOT']); out = pathlib.Path(os.environ['RV_SRC_ZIP']); skip_dirs = {'.git', 'bin', 'obj', 'dist', '.tools', '.taste-skill', '__pycache__', '.vs', '.vscode', 'node_modules'}; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(p, arcname=str(p.relative_to(root))) for p in root.rglob('*') if p.is_file() and not any(part in skip_dirs for part in p.relative_to(root).parts) and p.relative_to(root).name.lower() not in {'design.md', '.env', 'load.mp4'} and p.relative_to(root).suffix.lower() != '.db']; zf.close()"
+    & D:\python\python.exe -c "import os, zipfile, pathlib; root = pathlib.Path(os.environ['RV_SRC_ROOT']); out = pathlib.Path(os.environ['RV_SRC_ZIP']); skip_dirs = {'.git', 'bin', 'obj', 'dist', '.tools', '.taste-skill', '__pycache__', '.vs', '.vscode', 'node_modules', '.gradle', 'build', 'shots-check'}; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(p, arcname=str(p.relative_to(root))) for p in root.rglob('*') if p.is_file() and not any(part in skip_dirs for part in p.relative_to(root).parts) and p.relative_to(root).name.lower() not in {'design.md', '.env', 'load.mp4', 'local.properties'} and p.relative_to(root).suffix.lower() != '.db']; zf.close()"
     if ($LASTEXITCODE -ne 0) { throw 'Source zip failed' }
 
     $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.0.exe'
     $manifest = [ordered]@{
         version        = '1.0.0'
-        notes          = '符文藏馆 RuneterraVault 1.0.0：全量重塑英雄联盟海克斯科技客户端 UI 与 Beaufort/Spiegel 字体风格；对局辅助工具接入游戏 2999 实时端口每 2.5 秒同步击杀/补刀/经济/装备与强化海克斯并动态重算胜率，精简为单屏免滚动 5v5 全览；云顶 S19 棱彩调音器补全 24 羁绊与 678 音轨分轨。'
+        notes          = '符文藏馆 RuneterraVault 1.0.0：全量三端上线（Windows 桌面端、Android APK 与在线网页端），新增「联盟语录集锦」（Holos 管理员云端编辑）、3D 透明「联盟桌宠」（小小格温 & 小小阿狸）、工具箱图标化改造、放大对局辅助文字，并开放开源仓库。'
         windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.0.exe'
         windowsSha256  = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip'
         portableSha256 = (Get-FileHash -LiteralPath $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        android        = '/api/v1/releases/RuneterraVault-1.0.0.apk'
+        androidSha256  = (Get-FileHash -LiteralPath $androidApk -Algorithm SHA256).Hash.ToLowerInvariant()
+        web            = '/'
         source         = '/api/v1/releases/RuneterraVault-source.zip'
         sourceSha256   = (Get-FileHash -LiteralPath $srcZip -Algorithm SHA256).Hash.ToLowerInvariant()
         publishedAt    = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')

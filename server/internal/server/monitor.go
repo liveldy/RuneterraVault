@@ -54,6 +54,7 @@ func (s *Server) metrics() map[string]any {
 		"提取预设数量":     presets,
 		"语音转文字记录":    transcripts,
 		"公开共享台词":     pubCount,
+		"联盟语录条数":     s.Store.CountQuotes(),
 		"已缓存哈希文件":    cachedHashes,
 		"哈希缓存占用":     fmt.Sprintf("%.1f MB", float64(hashBytes)/(1024*1024)),
 		"维护公告":       s.maintenance.Load(),
@@ -107,7 +108,7 @@ func (s *Server) report(ctx context.Context) error {
 			"health_path":   "/api/health",
 			"version":       AppVersion,
 			"callback_url":  s.Config.CallbackURL,
-			"redirect_uris": []string{"http://127.0.0.1/callback", "runeterravault://oauth/callback"},
+			"redirect_uris": []string{"http://127.0.0.1/callback", "runeterravault://oauth/callback", "https://runeterravault.lmliheng.work/oauth/callback"},
 			"data":          s.metrics(),
 		}, "", &out)
 		if err != nil {

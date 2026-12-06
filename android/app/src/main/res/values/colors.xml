@@ -1,0 +1,5 @@
+<resources>
+    <color name="ic_launcher_background">#010A13</color>
+    <color name="rv_dark">#010A13</color>
+    <color name="rv_accent">#0AC8B9</color>
+</resources>

@@ -77,7 +77,7 @@ type Store struct {
 	db *bolt.DB
 }
 
-var buckets = []string{"settings", "presets", "transcripts", "public_transcripts", "voice_notes", "audit"}
+var buckets = []string{"settings", "presets", "transcripts", "public_transcripts", "voice_notes", "quotes", "audit"}
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {

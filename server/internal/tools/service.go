@@ -33,10 +33,12 @@ type Service struct {
 	cfg        Config
 	httpClient *http.Client
 
-	mu           sync.RWMutex
-	stemFilesSet map[string]struct{}
-	catalogCache *MixerCatalogResponse
-	catalogAt    time.Time
+	mu               sync.RWMutex
+	stemFilesSet     map[string]struct{}
+	catalogCache     *MixerCatalogResponse
+	catalogAt        time.Time
+	quoteChampsCache []QuoteChampionItem
+	quoteChampsAt    time.Time
 }
 
 type remoteIndexJSON struct {
@@ -64,7 +66,7 @@ func New(cfg Config) (*Service, error) {
 		cfg.DDragonVer = defaultDDragonVer
 	}
 	if cfg.CacheDir != "" {
-		for _, sub := range []string{"", "stems", "images", "meta"} {
+		for _, sub := range []string{"", "stems", "images", "meta", "quote_audio", "pets"} {
 			if err := os.MkdirAll(filepath.Join(cfg.CacheDir, sub), 0o700); err != nil {
 				return nil, fmt.Errorf("create tools cache dir: %w", err)
 			}
@@ -86,20 +88,48 @@ func (s *Service) ListTools() ToolsListResponse {
 				Name:        "棱彩音乐盛典调音器",
 				EnglishName: "TFT Set 19 Prismatic Tour Mixer",
 				Subtitle:    "云顶之弈 S19 多轨实时混音引擎",
-				Description: "还原云顶之弈 S19「棱彩音乐盛典」动态分轨配乐机制：自由组合国风、K/DA、心之钢、五杀乐队、真实伤害、爵士、古典等羁绊与上场弈子，实时混合旋律/和声/低音/鼓点音轨，并在五声调式卷帘谱面同步呈现",
-				Badge:       "S19 真实分轨",
-				Tags:        []string{"S19 棱彩音乐盛典", "国风 / K/DA / 心之钢", "多轨实时混音", "五声谱面可视化"},
-				SafeNotice:  "云端缓存全套 S19 真实分轨，支持铜 / 银 / 金与战斗 / 备战实时无损混合与点击定位。",
+				Description: "还原云顶之弈 S19「棱彩音乐盛典」动态分轨配乐机制：自由组合 24 羁绊与 79 音轨，实时混合并同步五声谱面。",
+				Badge:       "S19 全量 24 羁绊",
+				IconKey:     "tool_mixer",
+				IconUrl:     "/tool-icons/tool_mixer.png",
+				DesktopOnly: false,
+				Tags:        []string{"S19 棱彩音乐盛典", "24 羁绊 678 分轨", "多轨实时混音"},
 			},
 			{
 				ID:          "match-scout",
 				Name:        "对局辅助工具",
 				EnglishName: "Live Match Scout & ELO Advisor",
-				Subtitle:    "官方 LCU + SGP 只读战绩分析",
-				Description: "基于官方只读客户端接口（LCU / SGP / Live Client Data）在匹配或选人阶段自动拉取双方召唤师历史战绩与段位，按 Akari 17 维评分与 ELO 模型评估综合实力，精准预警高分大腿、连胜车队与连败状态波动",
+				Subtitle:    "官方 LCU + SGP + 2999 实时对局分析",
+				Description: "基于官方只读客户端接口（LCU / SGP / Live Client Data 2999）实时分析双方 10 名召唤师战绩、出装、经济与动态胜率。",
 				Badge:       "100% 合规只读",
-				Tags:        []string{"无内存注入", "无自动脚本", "Akari ELO 指数", "国服/全区战绩雷达"},
-				SafeNotice:  "仅使用 Riot / 腾讯官方只读本地接口（LCU + SGP + 2999 实时端口），严禁封包篡改、内存读取或自动接单/BP宏操作，零封号风险。",
+				IconKey:     "tool_scout",
+				IconUrl:     "/tool-icons/tool_scout.png",
+				DesktopOnly: true,
+				Tags:        []string{"LCU/SGP", "2999 实时胜率", "人机检测"},
+			},
+			{
+				ID:          "quotes",
+				Name:        "联盟语录集锦",
+				EnglishName: "Runeterra Champion Voice Quotes",
+				Subtitle:    "全英雄经典台词与官方语音朗读库",
+				Description: "收录英雄联盟全英雄经典选人/禁用台词与官方语音播报，支持多维过滤与关键词检索，Holos 管理员可在线编辑并保存至云端。",
+				Badge:       "Holos 协同编辑",
+				IconKey:     "tool_quotes",
+				IconUrl:     "/tool-icons/tool_quotes.png",
+				DesktopOnly: false,
+				Tags:        []string{"官方语音", "过滤搜索", "管理员云编辑"},
+			},
+			{
+				ID:          "pet",
+				Name:        "联盟桌宠",
+				EnglishName: "Runeterra Desktop Companion",
+				Subtitle:    "小小格温 & 小小阿狸 3D 透明桌宠",
+				Description: "直接加载 Khada 完整骨骼、附属物与贴图的小小英雄 3D 模型，支持待机、跳舞、嘲讽、玩笑、施法等动作及桌面悬浮互动。",
+				Badge:       "3D 骨骼悬浮",
+				IconKey:     "tool_pet",
+				IconUrl:     "/tool-icons/tool_pet.png",
+				DesktopOnly: true,
+				Tags:        []string{"小小格温", "小小阿狸", "多动作交互"},
 			},
 		},
 	}
@@ -579,31 +609,31 @@ func parseStemFilename(file string, facts remoteFactsJSON) parsedStem {
 	}
 }
 
-// ServeStemAudio caches and streams a validated Set 19 .ogg stem cleanly.
-func (s *Service) ServeStemAudio(w http.ResponseWriter, r *http.Request) {
-	file := strings.TrimSpace(r.URL.Query().Get("file"))
-	if !validStemFile.MatchString(file) {
-		http.Error(w, "invalid stem file", http.StatusBadRequest)
-		return
-	}
-
+// serveCachedRemoteWithFallback checks a local atomic disk cache, fetches from candidate URLs on miss, and serves with headers.
+func (s *Service) serveCachedRemoteWithFallback(w http.ResponseWriter, r *http.Request, urls []string, subDir, cacheFile, contentType string, minBytes int) {
 	localPath := ""
-	if s.cfg.CacheDir != "" {
-		localPath = filepath.Join(s.cfg.CacheDir, "stems", file)
-	}
-	if localPath != "" {
-		if info, err := os.Stat(localPath); err == nil && info.Size() > 1024 {
-			w.Header().Set("Content-Type", "audio/ogg")
+	if s.cfg.CacheDir != "" && cacheFile != "" {
+		localPath = filepath.Join(s.cfg.CacheDir, subDir, cacheFile)
+		if info, err := os.Stat(localPath); err == nil && info.Size() >= int64(minBytes) {
+			w.Header().Set("Content-Type", contentType)
 			w.Header().Set("Cache-Control", "public, max-age=604800")
 			http.ServeFile(w, r, localPath)
 			return
 		}
 	}
 
-	remoteURL := s.cfg.StemBaseURL + "low/" + file
-	data, err := s.fetchBytes(r.Context(), remoteURL)
-	if err != nil || len(data) < 256 {
-		http.Error(w, "stem unavailable", http.StatusBadGateway)
+	var data []byte
+	for _, u := range urls {
+		if strings.TrimSpace(u) == "" {
+			continue
+		}
+		if fetched, err := s.fetchBytes(r.Context(), u); err == nil && len(fetched) >= minBytes {
+			data = fetched
+			break
+		}
+	}
+	if len(data) < minBytes {
+		http.Error(w, "remote asset unavailable", http.StatusBadGateway)
 		return
 	}
 	if localPath != "" {
@@ -612,46 +642,42 @@ func (s *Service) ServeStemAudio(w http.ResponseWriter, r *http.Request) {
 			_ = os.Rename(tmp, localPath)
 		}
 	}
-
-	w.Header().Set("Content-Type", "audio/ogg")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "public, max-age=604800")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
 
-// ServeImageProxy proxies & caches DDragon Set 19 portraits cleanly inside China.
+// ServeStemAudio caches and streams a validated Set 19 .ogg stem cleanly.
+func (s *Service) ServeStemAudio(w http.ResponseWriter, r *http.Request) {
+	file := strings.TrimSpace(r.URL.Query().Get("file"))
+	if !validStemFile.MatchString(file) {
+		http.Error(w, "invalid stem file", http.StatusBadRequest)
+		return
+	}
+	remoteURL := s.cfg.StemBaseURL + "low/" + file
+	s.serveCachedRemoteWithFallback(w, r, []string{remoteURL}, "stems", file, "audio/ogg", 256)
+}
+
+// ServeImageProxy proxies & caches DDragon / CDragon / Khada portraits cleanly.
 func (s *Service) ServeImageProxy(w http.ResponseWriter, r *http.Request) {
 	rawURL := strings.TrimSpace(r.URL.Query().Get("u"))
 	parsed, err := url.Parse(rawURL)
 	if err != nil || parsed.Scheme != "https" ||
 		(!strings.EqualFold(parsed.Host, "ddragon.leagueoflegends.com") &&
-			!strings.EqualFold(parsed.Host, "raw.communitydragon.org")) {
+			!strings.EqualFold(parsed.Host, "raw.communitydragon.org") &&
+			!strings.EqualFold(parsed.Host, "cdn.modelviewer.lol")) {
 		http.Error(w, "forbidden image host", http.StatusBadRequest)
 		return
 	}
-
 	safeName := regexp.MustCompile(`[^a-zA-Z0-9._-]`).ReplaceAllString(parsed.Path, "_")
-	localPath := ""
-	if s.cfg.CacheDir != "" {
-		localPath = filepath.Join(s.cfg.CacheDir, "images", safeName)
-		if info, err := os.Stat(localPath); err == nil && info.Size() > 64 {
-			w.Header().Set("Cache-Control", "public, max-age=604800")
-			http.ServeFile(w, r, localPath)
-			return
-		}
+	ct := "image/png"
+	if strings.HasSuffix(strings.ToLower(parsed.Path), ".webp") {
+		ct = "image/webp"
+	} else if strings.HasSuffix(strings.ToLower(parsed.Path), ".jpg") || strings.HasSuffix(strings.ToLower(parsed.Path), ".jpeg") {
+		ct = "image/jpeg"
 	}
-
-	data, err := s.fetchBytes(r.Context(), rawURL)
-	if err != nil || len(data) == 0 {
-		http.Error(w, "image fetch failed", http.StatusBadGateway)
-		return
-	}
-	if localPath != "" {
-		_ = os.WriteFile(localPath, data, 0o600)
-	}
-	w.Header().Set("Cache-Control", "public, max-age=604800")
-	w.Header().Set("Content-Type", "image/png")
-	_, _ = w.Write(data)
+	s.serveCachedRemoteWithFallback(w, r, []string{rawURL}, "images", safeName, ct, 65)
 }
 
 func defaultCuratedStemFiles() []string {

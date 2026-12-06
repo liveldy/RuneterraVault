@@ -1,344 +1,393 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="soft" data-buttons="solid" data-motion>
+<html lang="zh-CN" data-tone="dark" data-type="software" data-radius="soft">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RuneterraVault: League of Legends asset extractor for Windows</title>
-<meta name="description" content="Extract 3D meshes, textures, PropertyBin scripts, WAD archives, and Whisper voice transcripts from League of Legends on Windows.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="RuneterraVault: League of Legends asset extractor for Windows">
-<meta property="og:description" content="Desktop workbench for reading Game DATA archives, decoding BCn textures, exporting GLB rigs, and transcribing Wwise voice lines.">
-<meta property="og:image" content="share.jpg">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/brand-icon.png" type="image/png">
-<meta name="theme-color" content="#090d16">
-<link rel="canonical" href="https://runeterravault.lmliheng.work/">
-<meta name="site-kind" content="software">
-<meta name="page-type" content="software">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/system.css">
-<link rel="stylesheet" href="assets/ui/cards.css">
-<link rel="stylesheet" href="assets/motion/motion.css">
-<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
-<link rel="stylesheet" href="assets/layout/layout.css">
-<link rel="stylesheet" href="assets/icons/icon.css">
-<style>
-:root {
-  --p-bg: #090d16; --p-surface: #111927; --p-ink: #f1f5f9; --p-muted: #b0bece;
-  --p-accent: #22d3ee; --p-accent-ink: #090d16; --p-action: #22d3ee; --p-action-ink: #090d16;
-  --p-inv-bg: #f1f5f9; --p-inv-surface: #e2e8f0; --p-inv-ink: #090d16; --p-inv-muted: #475569;
-  --p-inv-accent: #0284c7; --p-inv-accent-ink: #f1f5f9; --p-inv-action: #090d16; --p-inv-action-ink: #f1f5f9;
-  --font-display: "Host Grotesk", system-ui, sans-serif;
-  --font-text: "Host Grotesk", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 500;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.04em;
-  --ly-scale: 0.86;
-}
-.rv-logo-img { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
-.hero--split .hero__grid { align-items: start; }
-.rv-hero-shot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  border-radius: var(--r-lg);
-  background: radial-gradient(circle at 72% 24%, #163042 0%, #0d1320 72%);
-  border: 1px solid #1e2b42;
-  overflow: hidden;
-}
-.rv-hero-shot__img {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  border: 1px solid #2b3e5e;
-  display: block;
-}
-.hero__facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s-4);
-  margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--line);
-}
-.hero__facts > div { grid-column: auto; display: grid; gap: 4px; }
-.hero__facts dt { font-size: var(--t-small); color: var(--muted); }
-.hero__facts dd { margin: 0; font-family: var(--font-mono); font-size: var(--t-body); font-weight: 500; color: var(--ink); }
-.rows .rows__name small { display: block; font-weight: 400; color: var(--muted); font-size: var(--t-small); margin-top: 2px; }
-#workflow .panel {
-  --p-h: 356px;
-  padding: 0;
-  background: #0d1320;
-  border: 1px solid #1e2b42;
-  overflow: hidden;
-}
-.rv-split-panel {
-  padding: 0;
-  background: #0d1320;
-  border: 1px solid #1e2b42;
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  aspect-ratio: 1426 / 892;
-}
-.rv-split-panel > img,
-#workflow .panel > .frame__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  display: block;
-}
-.rv-copy-body { color: var(--ink); }
-.rows__name, .footer__lede, .closing__cta p { overflow-wrap: anywhere; }
-.footer__legal > span { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-@media (max-width: 1120px) {
-  .hero__facts { display: none; }
-  .rv-hero-shot { padding: 14px; }
-}
-@media (max-width: 1023px) {
-  .rv-hero-shot { margin-top: var(--s-7); padding: 12px; }
-  #workflow .panel { --p-h: 220px; }
-  .rv-split-panel { margin-top: var(--s-6); }
-}
-@media (max-width: 639px) {
-  .rv-hero-shot { margin-top: var(--s-6); min-height: 250px; align-content: center; }
-  #workflow { --padt: 88px; --padb: 48px; --head-gap: 16px; }
-  #workflow .panel { --p-h: 120px; }
-  #workflow .card--open { gap: 8px; }
-  #workflow .grid { margin-top: 14px !important; row-gap: 14px; }
-  #modules, #download { --padt: 88px; --padb: 48px; --head-gap: 16px; }
-  #modules .rows > li, #download .rows > li { padding-block: 10px; }
-  #modules .rv-split-panel, #download .rv-split-panel { margin-top: 16px; max-height: 196px; }
-  #contact { --padt: 88px; --padb: 40px; }
-  #contact > .wrap { row-gap: 22px; }
-  #contact .closing__cta { gap: 14px; }
-  #contact .closing__links { gap: 16px; }
-}
-@media (max-width: 370px) {
-  .nav__logo { font-size: 15px !important; gap: 5px !important; }
-  .rv-logo-img { width: 18px; height: 18px; }
-  .nav__actions .btn { padding-inline: 10px !important; font-size: 13px !important; min-height: 44px !important; height: 44px !important; }
-  .btn--xl, .btn--xl.btn--wide { padding-inline: var(--s-4); font-size: 16px; }
-}
-</style>
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script src="assets/backgrounds/backgrounds.js"></script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/cursor-spotlight/moment.js">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>符文藏馆 RuneterraVault · 英雄联盟数据、赛事与工具全平台套件</title>
+  <meta name="description" content="符文藏馆 RuneterraVault 开源跨平台套件：全服梯度与海克斯大乱斗数据、全球总决赛与 MSI 档案、官方 CG 影院、S19 棱彩调音器、联盟语录集锦与桌面宠物。" />
+  <link rel="icon" type="image/png" href="assets/brand-icon.png" />
+  <style>
+    @font-face {
+      font-family: 'Beaufort';
+      src: url('/fonts/beaufortforlol-bold.otf') format('opentype');
+      font-weight: 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Spiegel';
+      src: url('/fonts/spiegel-regular.otf') format('opentype');
+      font-weight: 400;
+      font-display: swap;
+    }
+    :root {
+      --bg: #010a13;
+      --surface: #0a1428;
+      --surface-alt: #0f1c2e;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-accent: rgba(10, 200, 185, 0.45);
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #0ac8b9;
+      --sky: #38bdf8;
+    }
+    *, *::before, *::after { box-sizing: border-box; min-width: 0; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 18% 0%, rgba(10, 200, 185, 0.14), transparent 46%),
+                  radial-gradient(circle at 82% 12%, rgba(56, 189, 248, 0.1), transparent 42%),
+                  var(--bg);
+      color: var(--ink);
+      font-family: 'Spiegel', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { width: min(1160px, 100% - 32px); margin: 0 auto; }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-accent);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: 'Beaufort', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .nav-links a { white-space: nowrap; }
+    .nav-links a:hover { color: var(--accent); }
+
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(10, 200, 185, 0.28), rgba(56, 189, 248, 0.24));
+      border: 1px solid var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { transform: translateY(-1px); background: linear-gradient(135deg, rgba(10, 200, 185, 0.38), rgba(56, 189, 248, 0.32)); }
+    .btn-secondary {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+    .btn-secondary:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+    .hero {
+      padding: 58px 0 40px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(10, 200, 185, 0.12);
+      border: 1px solid var(--border-accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-family: 'Beaufort', sans-serif;
+      font-size: clamp(30px, 4.5vw, 48px);
+      line-height: 1.15;
+      margin: 0 0 16px;
+    }
+    .hero-desc {
+      color: var(--muted);
+      font-size: 16px;
+      margin: 0 0 26px;
+      max-width: 54ch;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .hero-shot {
+      background: var(--surface);
+      border: 1px solid var(--border-accent);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    }
+    .hero-shot img {
+      width: 100%;
+      display: block;
+    }
+
+    .section {
+      padding: 44px 0;
+      border-top: 1px solid var(--border);
+    }
+    .section h2 {
+      font-family: 'Beaufort', sans-serif;
+      font-size: 26px;
+      margin: 0 0 8px;
+    }
+    .section-lead {
+      color: var(--muted);
+      margin: 0 0 24px;
+    }
+
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      font-family: 'Beaufort', sans-serif;
+      font-size: 19px;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .shot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .shot-card img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      display: block;
+    }
+    .shot-caption {
+      padding: 14px 16px;
+    }
+    .shot-caption strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15px;
+    }
+    .shot-caption span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 42px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-top: 32px; }
+      .dl-grid { grid-template-columns: 1fr; }
+      .gallery { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
-<header class="nav">
-  <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top">
-      <img class="rv-logo-img" src="assets/brand-icon.png" alt="" width="22" height="22">
-      RuneterraVault
-    </a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item">
-        <a class="nav__link" href="#workflow">Workspaces <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <div class="menu-col span-4">
-              <p class="t-label">Extraction</p>
-              <a href="#workflow">Convert textures and 3D skins<span>Decode SKN rigs and BCn textures</span></a>
-              <a href="#workflow">Transcribe Whisper voice lines<span>Map BNK and WPK via HIRC</span></a>
-            </div>
-            <div class="menu-col span-4">
-              <p class="t-label">Platform</p>
-              <a href="#modules">Modular WAD core<span>Attach tools through IVaultModule</span></a>
-              <a href="#download">Windows release packages<span>Installer and portable x64 zip</span></a>
-            </div>
-          </div>
-        </div>
+  <header class="wrap topbar">
+    <div class="brand">
+      <img src="assets/brand-icon.png" alt="RuneterraVault" />
+      <div>
+        <div class="brand-title">符文藏馆 RuneterraVault</div>
       </div>
-      <div class="nav__item"><a class="nav__link" href="#modules">Modular WAD core</a></div>
-      <div class="nav__item"><a class="nav__link" href="#download">Windows release packages</a></div>
+    </div>
+    <nav class="nav-links">
+      <a href="#downloads">全端获取</a>
+      <a href="#features">产品实景</a>
+      <a href="https://github.com/liveldy/RuneterraVault" target="_blank" rel="noopener noreferrer">GitHub 开源</a>
+      <a href="/" class="btn-primary" style="padding: 8px 16px; font-size: 13px;">进入网页端</a>
     </nav>
-    <div class="nav__actions">
-      <a class="nav__link" href="https://holos.lmliheng.work" rel="noopener">Sign in</a>
-      <a class="btn btn--primary" href="#download">Get app</a>
-    </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-</header>
+  </header>
 
-<main id="top">
-  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
-    <div class="wrap">
-      <div class="hero-text grid hero__grid">
-        <div class="hero__text span-6">
-          <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Version 1.0.0 on Windows x64 and Go 1.24</p>
-          <h1 id="hero-h">League asset extractor for Windows</h1>
-          <p class="hero__lead">符文藏馆 RuneterraVault reads Game DATA archives read-only for 3D skins, textures, and Whisper voice transcripts.</p>
-          <div class="btn-row">
-            <a class="btn btn--primary" href="#download">Get app<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-            <a class="btn btn--secondary" href="#workflow">Inspect workspaces</a>
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <span class="eyebrow" id="version-badge">开源版本 v1.0.0 · 三端同步</span>
+        <h1>全服数据、全球赛事、官方影院与音乐桌宠套件</h1>
+        <p class="hero-desc">
+          符文藏馆 RuneterraVault 是面向《英雄联盟》与《云顶之弈》玩家的开源跨平台客户端，集成全球服务器梯度百科、S 赛与 MSI 赛事档案馆、高画质 CG 影院、S19 棱彩音乐盛典调音器、全英雄语录集锦与桌面 3D 宠物交互。
+        </p>
+        <div class="cta-row">
+          <a href="/" class="btn-primary">立即打开网页端</a>
+          <a id="cta-win" href="/api/v1/releases/RuneterraVault-Setup-1.0.0.exe" class="btn-secondary">下载 Windows 安装包</a>
+          <a id="cta-apk" href="/api/v1/releases/RuneterraVault-1.0.0.apk" class="btn-secondary">下载 Android APK</a>
+        </div>
+      </div>
+
+      <div class="hero-shot">
+        <img src="shots/hero-3d-800.jpg" alt="符文藏馆客户端 3D 模型与资产工作台预览" />
+      </div>
+    </section>
+
+    <section class="section" id="downloads">
+      <h2>选择您的平台</h2>
+      <p class="section-lead" id="release-notes">网页端开箱即用，Windows 桌面端提供本地游戏资源解包、对局实时辅助与透明 3D 桌宠。</p>
+
+      <div class="dl-grid">
+        <div class="card">
+          <div>
+            <h3>网页端 Web App</h3>
+            <p>响应式自适应桌面与手机屏幕，支持全服梯度百科、海克斯大乱斗数据、外服战绩查询、赛事档案、CG 影院、S19 调音器与语录集锦。</p>
           </div>
-          <dl class="hero__facts">
-            <div><dt>Ahri VO match</dt><dd>157 / 157 lines</dd></div>
-            <div><dt>Indexed hashes</dt><dd>2,486,975</dd></div>
-            <div><dt>Go API port</dt><dd>4015 TLS</dd></div>
-          </dl>
+          <a href="/" class="btn-primary">打开 Web 网页端</a>
         </div>
-        <div class="rv-hero-shot span-6 start-7" data-moment="cursor-spotlight" data-moment-opts='{"rest": [0.72, 0.28], "radius": 420}'>
-          <img class="rv-hero-shot__img"
-               src="shots/hero-3d.jpg"
-               srcset="shots/hero-3d-800.jpg 800w, shots/hero-3d.jpg 1426w"
-               sizes="(max-width: 1023px) 92vw, 628px"
-               width="1426" height="892"
-               alt="RuneterraVault desktop application displaying Ahri 3D mesh, 16 skins, and indexed hash count"
-               fetchpriority="high">
-        </div>
-      </div>
-    </div>
-  </section>
 
-  <section class="section" id="workflow" aria-labelledby="workflow-h">
-    <div class="wrap">
-      <div class="section-head--split">
-        <div>
-          <h2 id="workflow-h">Extract 3D skins and voice lines. <span class="muted">Inspect archives without modifying game files.</span></h2>
-        </div>
-        <a class="btn btn--secondary" href="#download">Get v1.0.0 build</a>
-      </div>
-      <div class="grid" style="margin-top: var(--s-6);">
-        <article class="card card--row card--open span-6">
-          <h3>Convert textures and 3D skins</h3>
-          <p class="rv-copy-body">Reads SKN meshes, SKL skeletons, BCn TEX maps, and Patch 16.21 PropertyBin entries into PNG and GLB.</p>
-          <div class="panel">
-            <img class="frame__img"
-                 src="shots/hero-tex.jpg"
-                 srcset="shots/hero-tex-800.jpg 800w, shots/hero-tex.jpg 1426w"
-                 sizes="(max-width: 1023px) 92vw, 628px"
-                 width="1426" height="892"
-                 alt="Texture preview tab showing Ahri base diffuse map decoded from TEX to PNG"
-                 loading="lazy">
+        <div class="card">
+          <div>
+            <h3>Windows 桌面端 (.exe)</h3>
+            <p>完整版包含 WAD 游戏资产浏览与 3D 骨骼渲染、Whisper 语音听译、合法只读对局辅助雷达与小小格温 / 小小阿狸桌面宠物。</p>
           </div>
-        </article>
-        <article class="card card--row card--open span-6">
-          <h3>Voice-to-text &amp; account notes</h3>
-          <p class="rv-copy-body">Correlates Wwise HIRC banks for zh_CN and en_US, turning WEM speech to editable account notes via vgmstream and faster-whisper.</p>
-          <div class="panel">
-            <img class="frame__img"
-                 src="shots/voice-whisper.jpg"
-                 srcset="shots/voice-whisper-800.jpg 800w, shots/voice-whisper.jpg 1426w"
-                 sizes="(max-width: 1023px) 92vw, 628px"
-                 width="1426" height="892"
-                 alt="Voice transcription table showing Play_vo_Ahri_AhriE_cast3D transcribed in 1.1 seconds"
-                 loading="lazy">
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <a id="dl-setup" href="/api/v1/releases/RuneterraVault-Setup-1.0.0.exe" class="btn-primary">安装程序 Setup (1.0.0)</a>
+            <a id="dl-portable" href="/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip" class="btn-secondary">绿色便携包 (.zip)</a>
           </div>
-        </article>
-      </div>
-    </div>
-  </section>
+        </div>
 
-  <section class="section" id="modules" aria-labelledby="modules-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="modules-h">Modular WAD core. <span class="muted">Attach new extractors via IVaultModule.</span></h2>
-      </div>
-      <div class="grid grid--top" style="margin-top: var(--s-6);">
-        <div class="span-6">
-          <ul class="rows">
-            <li><span class="rows__name">LoL &amp; TFT Analytics (数据)<small>17 servers incl. CN 101, Hextech Mayhem Augments Matrix, TFT Comps &amp; Pro Accounts</small></span><span class="rows__value">17 Regions</span></li>
-            <li><span class="rows__name">WAD &amp; LoL Resources workbench (资源)<small>SKN/SKL rigs, Little Legends 3D, BCn textures &amp; Voice-to-Text notes</small></span><span class="rows__value">2,486,975</span></li>
-            <li><span class="rows__name">LoL &amp; TFT Esports (赛事)<small>Worlds, MSI, Clubs/Teams, Bracket Trees, Pro Dossiers &amp; TFT International</small></span><span class="rows__value">S1–S16 + TFT</span></li>
-            <li><span class="rows__name">Multi-Platform Media Hub (影片)<small>Official LoL/TFT YouTube &amp; Bilibili channels, custom sources &amp; Chromium player</small></span><span class="rows__value">YT · Bili</span></li>
-            <li><span class="rows__name">Go 1.24 server + Holos<small>Daily snapshot daemon, bbolt storage, hash mirror &amp; SSO callbacks</small></span><span class="rows__value">Port 4015</span></li>
-          </ul>
-        </div>
-        <div class="rv-split-panel span-6 start-7">
-          <img src="shots/wad-explorer.jpg"
-               srcset="shots/wad-explorer-800.jpg 800w, shots/wad-explorer.jpg 1426w"
-               sizes="(max-width: 1023px) 92vw, 628px"
-               width="1426" height="892"
-               alt="WAD archive explorer filtering Ahri entries and rendering BCn TEX textures"
-               loading="lazy">
+        <div class="card">
+          <div>
+            <h3>Android 移动端 (.apk)</h3>
+            <p>原生容器结合 Holos OAuth2 PKCE 授权登录，随时查阅外服版本梯度、世界赛战队阵容、欣赏 CG 动画与 S19 多轨混音。</p>
+          </div>
+          <a id="dl-apk" href="/api/v1/releases/RuneterraVault-1.0.0.apk" class="btn-primary">下载 Android APK (1.0.0)</a>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="section" id="download" aria-labelledby="download-h">
-    <div class="wrap">
-      <div class="section-head--split">
-        <div>
-          <h2 id="download-h">Windows release packages. <span class="muted">Build 1.0.0 with Go update checks.</span></h2>
-        </div>
-        <a class="btn btn--secondary" href="/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip">Portable archive</a>
-      </div>
-      <div class="grid grid--top" style="margin-top: var(--s-6);">
-        <div class="span-6">
-          <ul class="rows">
-            <li>
-              <span class="rows__name">Windows NSIS installer<small>RuneterraVault-Setup-1.0.0.exe with Start Menu entry</small></span>
-              <span class="rows__value"><a class="link" href="/api/v1/releases/RuneterraVault-Setup-1.0.0.exe">Setup (.exe)</a></span>
-            </li>
-            <li>
-              <span class="rows__name">Portable win-x64 zip<small>Self-contained directory without registry writes</small></span>
-              <span class="rows__value"><a class="link" href="/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip">Archive (.zip)</a></span>
-            </li>
-            <li>
-              <span class="rows__name">Update manifest JSON<small>SHA-256 release metadata read by Check Updates</small></span>
-              <span class="rows__value"><a class="link" href="/api/v1/version">Version JSON</a></span>
-            </li>
-            <li>
-              <span class="rows__name">Platform scope<small>Modular host reserved for mobile and web; Windows in v1.0.0</small></span>
-              <span class="rows__value">Windows x64</span>
-            </li>
-          </ul>
-        </div>
-        <div class="rv-split-panel span-6 start-7">
-          <img src="shots/export-logs.jpg"
-               srcset="shots/export-logs-800.jpg 800w, shots/export-logs.jpg 1426w"
-               sizes="(max-width: 1023px) 92vw, 628px"
-               width="1426" height="892"
-               alt="Export configuration and runtime logs verifying 2,486,975 loaded hash paths"
-               loading="lazy">
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
+    <section class="section" id="features">
+      <h2>产品实景界面</h2>
+      <p class="section-lead">基于官方海克斯科技视觉体系构建，桌面端本地高速缓存与弱联网丝滑切换。</p>
 
-<footer class="footer closing" id="contact" aria-labelledby="close-h">
-  <div class="wrap">
-    <div class="closing__cta close--type">
-      <div class="section-head">
-        <h2 id="close-h">Get app</h2>
-        <p>RuneterraVault v1.0.0 for Windows 10 and 11 with Go sync on runeterravault.lmliheng.work.</p>
-      </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="/api/v1/releases/RuneterraVault-Setup-1.0.0.exe">Get app<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-    </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-6 stack-4">
-          <a class="nav__logo" href="#top"><img class="rv-logo-img" src="assets/brand-icon.png" alt="" width="22" height="22">RuneterraVault</a>
-          <p class="footer__lede">符文藏馆 RuneterraVault — League of Legends asset extraction desktop app.</p>
+      <div class="gallery">
+        <div class="shot-card">
+          <img src="shots/wad-explorer-800.jpg" alt="游戏本地 WAD 资源树浏览" loading="lazy" />
+          <div class="shot-caption">
+            <strong>只读本地资产工作台</strong>
+            <span>零注入直接解析本地 Game DATA / WAD 资产树、模型、贴图与皮肤资源。</span>
+          </div>
         </div>
-        <div class="span-3 start-7 footer__col"><h3>Workbench</h3><ul><li><a href="#workflow">Workspaces</a></li><li><a href="#modules">Modular WAD core</a></li></ul></div>
-        <div class="span-3 footer__col"><h3>Release</h3><ul><li><a href="/api/v1/releases/RuneterraVault-Setup-1.0.0.exe">Setup (.exe)</a></li><li><a href="/api/v1/version">Version JSON</a></li><li><a href="https://holos.lmliheng.work" rel="noopener">Holos SSO</a></li></ul></div>
+        <div class="shot-card">
+          <img src="shots/hero-tex-800.jpg" alt="高清模型材质与贴图检视" loading="lazy" />
+          <div class="shot-caption">
+            <strong>纹理材质与 3D 预览</strong>
+            <span>检视英雄骨骼动画、DDS 贴图通道以及小小英雄桌宠透明桌面悬浮。</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <img src="shots/voice-whisper-800.jpg" alt="语音听译与语录台词库" loading="lazy" />
+          <div class="shot-caption">
+            <strong>全英雄语录与声效库</strong>
+            <span>覆盖官方选人/禁用语音检索，支持 Holos 管理员云端协同增删台词。</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <img src="shots/export-logs-800.jpg" alt="批量导出与版本数据校验" loading="lazy" />
+          <div class="shot-caption">
+            <strong>完整数据导出与校验</strong>
+            <span>支持一键导出解析资源与赛事数据快照，保障离线缓存零残留清理。</span>
+          </div>
+        </div>
       </div>
-      <div class="footer__legal">
-        <span><span>&copy; 2026 符文藏馆 RuneterraVault</span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
-      </div>
-    </div>
-  </div>
-</footer>
+    </section>
+  </main>
 
-<script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
+  <footer class="wrap">
+    <div>符文藏馆 RuneterraVault · MIT Open Source</div>
+    <div style="display: flex; gap: 16px;">
+      <a href="/portal/privacy.html">隐私说明</a>
+      <a href="/portal/terms.html">服务条款</a>
+      <a id="dl-source" href="/api/v1/releases/RuneterraVault-source.zip">源码归档</a>
+      <a href="https://github.com/liveldy/RuneterraVault" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+    </div>
+  </footer>
+
+  <script>
+    fetch('/api/v1/version')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        if (!v) return;
+        if (v.version) {
+          var badge = document.getElementById('version-badge');
+          if (badge) badge.textContent = '开源版本 v' + v.version + ' · 三端同步';
+        }
+        if (v.notes) {
+          var notes = document.getElementById('release-notes');
+          if (notes) notes.textContent = v.notes;
+        }
+        if (v.windows) {
+          document.getElementById('cta-win').href = v.windows;
+          document.getElementById('dl-setup').href = v.windows;
+        }
+        if (v.portable) {
+          document.getElementById('dl-portable').href = v.portable;
+        }
+        if (v.android) {
+          document.getElementById('cta-apk').href = v.android;
+          document.getElementById('dl-apk').href = v.android;
+        }
+        if (v.source) {
+          document.getElementById('dl-source').href = v.source;
+        }
+      })
+      .catch(function () {});
+  </script>
 </body>
 </html>

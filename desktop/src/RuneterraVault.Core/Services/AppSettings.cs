@@ -24,6 +24,8 @@ public sealed class AppSettings
     public string HolosDisplayName { get; set; } = "";
     public string HolosAvatarUrl { get; set; } = "";
     public string HolosEmail { get; set; } = "";
+    public bool HolosIsAdmin { get; set; }
+    public string HolosRole { get; set; } = "";
 }
 
 public sealed class AppSettingsStore

@@ -2,9 +2,37 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctrl="clr-namespace:RuneterraVault.Modules.Tools.Controls"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              FontFamily="{DynamicResource LoLBodyFont}">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <Style x:Key="ToolHubCardBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource HextechMetalBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="18,26" />
+            <Setter Property="Margin" Value="0,0,14,14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardBd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2" Padding="{TemplateBinding Padding}" ClipToBounds="True">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+                                <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ToolCleanBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -24,37 +52,33 @@
     </UserControl.Resources>
 
     <Grid Background="{DynamicResource AppBgBrush}" Margin="12,8,12,10">
-        <!-- ==================== 视图 0：工具列表 ==================== -->
+        <!-- ==================== 视图 0：工具列表（上图标 + 下名称，点击即进） ==================== -->
         <Grid Visibility="{Binding IsHubVisible, Converter={StaticResource BoolToVis}}" VerticalAlignment="Top">
             <ItemsControl ItemsSource="{Binding ToolCards}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Columns="2" />
+                        <UniformGrid Columns="4" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
-                                BorderThickness="1" CornerRadius="2" Padding="24,22" Margin="0,0,12,12" ClipToBounds="True">
+                        <Button Style="{StaticResource ToolHubCardBtn}"
+                                Command="{Binding DataContext.SelectToolByIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding Id}">
                             <Grid>
                                 <Image Source="pack://application:,,,/RuneterraVault;component/Assets/Lol/hextech-crest-bg.png"
-                                       Stretch="Uniform" Opacity="0.10" HorizontalAlignment="Right" Margin="0,-24,-20,-24"
+                                       Stretch="Uniform" Opacity="0.08" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        IsHitTestVisible="False" />
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="启动" Style="{DynamicResource VaultPrimaryButton}"
-                                            Height="34" Padding="24,0" VerticalAlignment="Center"
-                                            Command="{Binding DataContext.SelectToolByIdCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding Id}" />
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Border Width="8" Height="8" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0" RenderTransformOrigin="0.5,0.5">
-                                            <Border.RenderTransform><RotateTransform Angle="45" /></Border.RenderTransform>
-                                        </Border>
-                                        <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="18" FontWeight="Bold"
-                                                   Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </DockPanel>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border Width="116" Height="116" CornerRadius="3" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
+                                            BorderThickness="1" Background="#05101B" ClipToBounds="True" Margin="0,0,0,16">
+                                        <Image Source="{Binding IconUri}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="17.5" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" TextAlignment="Center" />
+                                </StackPanel>
                             </Grid>
-                        </Border>
+                        </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -351,30 +375,30 @@
 
             <!-- Row 0: 顶部海克斯控制条 -->
             <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
-                    BorderThickness="1" CornerRadius="2" Padding="12,7" Margin="0,0,0,6">
+                    BorderThickness="1" CornerRadius="2" Padding="12,6" Margin="0,0,0,5">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,0,0">
                         <CheckBox Content="局内实时自动刷新 (2.5s)" IsChecked="{Binding IsAutoMonitorEnabled}"
-                                  Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <Button Content="提权读BP" Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="10,0" Margin="0,0,6,0"
+                                  Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <Button Content="提权读BP" Style="{DynamicResource VaultSecondaryButton}" Height="30" FontSize="13" Padding="10,0" Margin="0,0,6,0"
                                 Command="{Binding RestartElevatedCommand}"
                                 Visibility="{Binding ShowElevationButton, Converter={StaticResource BoolToVis}}" />
-                        <Button Content="检测对局" Style="{DynamicResource VaultPrimaryButton}" Height="28" Padding="14,0" Margin="0,0,6,0"
+                        <Button Content="检测对局" Style="{DynamicResource VaultPrimaryButton}" Height="30" FontSize="13" Padding="14,0" Margin="0,0,6,0"
                                 Command="{Binding ScanNowCommand}" />
-                        <Button Content="演示对局" Style="{DynamicResource VaultSecondaryButton}" Height="28" Padding="12,0"
+                        <Button Content="演示对局" Style="{DynamicResource VaultSecondaryButton}" Height="30" FontSize="13" Padding="12,0"
                                 Command="{Binding LoadDemoMatchCommand}" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                         <Button Content="返回" Style="{DynamicResource VaultSecondaryButton}"
-                                Height="28" Padding="12,0" Margin="0,0,10,0"
+                                Height="30" FontSize="13" Padding="12,0" Margin="0,0,10,0"
                                 Command="{Binding DataContext.ShowHubCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                                BorderThickness="1" CornerRadius="2" Padding="9,3" Margin="0,0,10,0">
-                            <TextBlock Text="{Binding PhaseBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="Bold"
+                                BorderThickness="1" CornerRadius="2" Padding="10,3" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding PhaseBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13" FontWeight="Bold"
                                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                         </Border>
-                        <TextBlock Text="{Binding QueueLine}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                        <TextBlock Text="{Binding QueueLine}" FontSize="13.5" Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </DockPanel>
@@ -382,7 +406,7 @@
 
             <!-- Row 1: 双方胜率 + 实时经济 + 推塔控龙HUD -->
             <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
-                    BorderThickness="1" CornerRadius="2" Padding="14,7" Margin="0,0,0,6">
+                    BorderThickness="1" CornerRadius="2" Padding="14,6" Margin="0,0,0,5">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -392,29 +416,29 @@
 
                     <!-- 我方左侧 HUD -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+                        <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="我方 " FontSize="11" Foreground="#0AC8B9" FontWeight="Bold" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding BlueAverageEloText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="18" FontWeight="Bold" Foreground="#0AC8B9" />
+                                <TextBlock Text="我方 " FontSize="13" Foreground="#0AC8B9" FontWeight="Bold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding BlueAverageEloText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="20" FontWeight="Bold" Foreground="#0AC8B9" />
                             </StackPanel>
-                            <TextBlock Text="{Binding BlueTotalGoldText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"
+                            <TextBlock Text="{Binding BlueTotalGoldText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                        Visibility="{Binding HasLiveTelemetry, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
-                        <Border Background="#180AC8B9" BorderBrush="#660AC8B9" BorderThickness="1" CornerRadius="2" Padding="8,4"
+                        <Border Background="#180AC8B9" BorderBrush="#660AC8B9" BorderThickness="1" CornerRadius="2" Padding="10,4"
                                 Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
                             <StackPanel>
-                                <TextBlock Text="{Binding BlueWinProbText, StringFormat={}胜率 {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12.5" FontWeight="Bold" Foreground="#0AC8B9" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding BlueLiveObjText}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"
+                                <TextBlock Text="{Binding BlueWinProbText, StringFormat={}胜率 {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="14.5" FontWeight="Bold" Foreground="#0AC8B9" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding BlueLiveObjText}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
                                            Visibility="{Binding HasLiveTelemetry, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
                     <!-- 中央动态胜率条 -->
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0">
-                        <TextBlock Text="{Binding EloSummaryBanner}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13.5" FontWeight="Bold"
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0">
+                        <TextBlock Text="{Binding EloSummaryBanner}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="15.5" FontWeight="Bold"
                                    Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Grid Height="7" MaxWidth="520" Margin="0,4,0,3"
+                        <Grid Height="8" MaxWidth="520" Margin="0,4,0,3"
                               Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{Binding BlueProbWidth}" />
@@ -423,33 +447,33 @@
                             <Border Grid.Column="0" Background="#0AC8B9" CornerRadius="1,0,0,1" />
                             <Border Grid.Column="1" Background="#E84057" CornerRadius="0,1,1,0" />
                         </Grid>
-                        <TextBlock Text="{Binding PredictionDetailText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                        <TextBlock Text="{Binding PredictionDetailText}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center" Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
                     <!-- 敌方右侧 HUD -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Background="#18E84057" BorderBrush="#66E84057" BorderThickness="1" CornerRadius="2" Padding="8,4"
-                                Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Border Background="#18E84057" BorderBrush="#66E84057" BorderThickness="1" CornerRadius="2" Padding="10,4"
+                                Visibility="{Binding HasWinProbability, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center" Margin="0,0,12,0">
                             <StackPanel>
-                                <TextBlock Text="{Binding RedWinProbText, StringFormat={}胜率 {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12.5" FontWeight="Bold" Foreground="#E84057" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding RedLiveObjText}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"
+                                <TextBlock Text="{Binding RedWinProbText, StringFormat={}胜率 {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="14.5" FontWeight="Bold" Foreground="#E84057" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding RedLiveObjText}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"
                                            Visibility="{Binding HasLiveTelemetry, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </Border>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <TextBlock Text="{Binding RedAverageEloText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="18" FontWeight="Bold" Foreground="#E84057" Margin="0,0,4,0" />
-                                <TextBlock Text="敌方" FontSize="11" Foreground="#E84057" FontWeight="Bold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding RedAverageEloText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="20" FontWeight="Bold" Foreground="#E84057" Margin="0,0,4,0" />
+                                <TextBlock Text="敌方" FontSize="13" Foreground="#E84057" FontWeight="Bold" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock Text="{Binding RedTotalGoldText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"
+                            <TextBlock Text="{Binding RedTotalGoldText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                        HorizontalAlignment="Right" Visibility="{Binding HasLiveTelemetry, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Row 2: 单页全览 5v5 对阵矩阵（零滚动，五等分自适应屏幕高度） -->
+            <!-- Row 2: 单页全览 5v5 对阵矩阵（零滚动，五等分自适应屏幕高度，加大字号提升可读性） -->
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -457,18 +481,18 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 我方 BLUE TEAM（Riot 官方蓝方背光渐变纹理 + 5 行等分无滚动） -->
+                <!-- 我方 BLUE TEAM -->
                 <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="#330AC8B9" BorderThickness="1" CornerRadius="2" ClipToBounds="True">
                     <Grid>
                         <Image Source="pack://application:,,,/RuneterraVault;component/Assets/Lol/blue-backlight.png"
                                Stretch="Fill" HorizontalAlignment="Left" Width="180" Opacity="0.22" IsHitTestVisible="False" />
-                        <Grid Margin="8,6">
+                        <Grid Margin="8,5">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="BLUE TEAM · 我方阵容实时战况" FontFamily="{DynamicResource LoLDisplayFont}"
-                                       FontSize="11.5" FontWeight="Bold" Foreground="#0AC8B9" Margin="2,0,0,5" />
+                                       FontSize="13.5" FontWeight="Bold" Foreground="#0AC8B9" Margin="2,0,0,4" />
 
                             <ItemsControl Grid.Row="1" ItemsSource="{Binding BluePlayers}">
                                 <ItemsControl.ItemsPanel>
@@ -479,32 +503,30 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="2" Padding="8,4" Margin="0,0,0,5">
+                                                BorderThickness="1" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="46" />
+                                                    <ColumnDefinition Width="50" />
                                                     <ColumnDefinition Width="8" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <!-- 头像 + 等级 + 阵亡计时 -->
-                                                <Grid Grid.Column="0" Width="44" Height="44" VerticalAlignment="Center">
-                                                    <Border Width="44" Height="44" CornerRadius="2" ClipToBounds="True"
+                                                <Grid Grid.Column="0" Width="48" Height="48" VerticalAlignment="Center">
+                                                    <Border Width="48" Height="48" CornerRadius="2" ClipToBounds="True"
                                                             Background="{DynamicResource AppBgBrush}" BorderBrush="#660AC8B9" BorderThickness="1">
                                                         <Image Source="{Binding ChampionIcon}" Stretch="UniformToFill" />
                                                     </Border>
-                                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#CC010A13" Padding="3,0"
+                                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#CC010A13" Padding="4,0"
                                                             Visibility="{Binding HasLiveStats, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{Binding LevelBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="9" FontWeight="Bold" Foreground="#0AC8B9" />
+                                                        <TextBlock Text="{Binding LevelBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="Bold" Foreground="#0AC8B9" />
                                                     </Border>
                                                     <Border Background="#BB010A13" Visibility="{Binding IsDead, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{Binding RespawnText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11" FontWeight="Bold" Foreground="#E84057"
+                                                        <TextBlock Text="{Binding RespawnText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13" FontWeight="Bold" Foreground="#E84057"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                 </Grid>
 
-                                                <!-- 玩家身份 + 预警 + 局内 KDA/经济 + 出装/海克斯 -->
                                                 <Grid Grid.Column="2" VerticalAlignment="Center">
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto" />
@@ -512,33 +534,30 @@
                                                         <RowDefinition Height="Auto" />
                                                     </Grid.RowDefinitions>
 
-                                                    <!-- 行1: ID + 英雄胜率 + 告警标签 -->
                                                     <DockPanel Grid.Row="0">
-                                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Alerts}" MaxHeight="18" ClipToBounds="True" VerticalAlignment="Center">
+                                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Alerts}" MaxHeight="22" ClipToBounds="True" VerticalAlignment="Center">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Background="{Binding BackgroundBrush}" CornerRadius="2" Padding="5,1" Margin="4,0,0,0">
-                                                                        <TextBlock Text="{Binding Label}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding ForegroundBrush}" />
+                                                                    <Border Background="{Binding BackgroundBrush}" CornerRadius="2" Padding="6,1" Margin="4,0,0,0">
+                                                                        <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="Bold" Foreground="{Binding ForegroundBrush}" />
                                                                     </Border>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding RiotId}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}"
-                                                                       Margin="0,0,6,0" MaxWidth="150" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding ChampName}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11"
+                                                            <TextBlock Text="{Binding RiotId}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}"
+                                                                       Margin="0,0,8,0" MaxWidth="195" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding ChampName}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13.5"
                                                                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                     </DockPanel>
 
-                                                    <!-- 行2: 实时 KDA/CS/经济 & 历史摘要 -->
-                                                    <TextBlock Grid.Row="1" Text="{Binding CompactTelemetryLine}" FontSize="11"
+                                                    <TextBlock Grid.Row="1" Text="{Binding CompactTelemetryLine}" FontSize="13"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,2" TextTrimming="CharacterEllipsis" />
 
-                                                    <!-- 行3: 实时装备图标 (6格) + 强化/海克斯标签 -->
                                                     <StackPanel Grid.Row="2" Orientation="Horizontal">
                                                         <ItemsControl ItemsSource="{Binding LiveItems}" Visibility="{Binding HasLiveItems, Converter={StaticResource BoolToVis}}">
                                                             <ItemsControl.ItemsPanel>
@@ -546,7 +565,7 @@
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Width="20" Height="20" CornerRadius="1" Margin="0,0,3,0"
+                                                                    <Border Width="22" Height="22" CornerRadius="1" Margin="0,0,3,0"
                                                                             Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
                                                                             BorderThickness="1" ToolTip="{Binding TooltipText}" ClipToBounds="True">
                                                                         <Image Source="{Binding Icon}" Stretch="UniformToFill" />
@@ -562,10 +581,10 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{Binding TierBorderBrush}"
-                                                                            BorderThickness="1" CornerRadius="2" Padding="4,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
+                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
                                                                         <StackPanel Orientation="Horizontal">
-                                                                            <Image Source="{Binding Icon}" Width="14" Height="14" Margin="0,0,3,0" />
-                                                                            <TextBlock Text="{Binding NameZh}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                            <Image Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,4,0" />
+                                                                            <TextBlock Text="{Binding NameZh}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                                         </StackPanel>
                                                                     </Border>
                                                                 </DataTemplate>
@@ -574,15 +593,14 @@
                                                     </StackPanel>
                                                 </Grid>
 
-                                                <!-- 隐藏分徽标 + 详情按钮 -->
                                                 <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
-                                                    <Border Background="{Binding EloBadgeBrush}" CornerRadius="2" Padding="8,2" Margin="0,0,0,3">
+                                                    <Border Background="{Binding EloBadgeBrush}" CornerRadius="2" Padding="9,2" Margin="0,0,0,3">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding EloText, StringFormat={}MMR {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                                            <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级}" FontSize="9.5" Foreground="#F0F6FC" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{Binding EloText, StringFormat={}MMR {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级}" FontSize="11" Foreground="#F0F6FC" HorizontalAlignment="Center" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="20" FontSize="10" Padding="8,0"
+                                                    <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="12" Padding="10,0"
                                                             Command="{Binding DataContext.OpenPlayerDetailCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}" />
                                                 </StackPanel>
@@ -595,7 +613,7 @@
                     </Grid>
                 </Border>
 
-                <!-- 敌方 RED TEAM（Riot 官方红方背光渐变纹理 + 5 行等分无滚动） -->
+                <!-- 敌方 RED TEAM -->
                 <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="#33E84057" BorderThickness="1" CornerRadius="2" ClipToBounds="True">
                     <Grid>
                         <Image Source="pack://application:,,,/RuneterraVault;component/Assets/Lol/red-backlight.png"
@@ -603,13 +621,13 @@
                             <Image.RenderTransformOrigin>0.5,0.5</Image.RenderTransformOrigin>
                             <Image.RenderTransform><ScaleTransform ScaleX="-1" /></Image.RenderTransform>
                         </Image>
-                        <Grid Margin="8,6">
+                        <Grid Margin="8,5">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Text="RED TEAM · 敌方阵容实时战况" FontFamily="{DynamicResource LoLDisplayFont}"
-                                       FontSize="11.5" FontWeight="Bold" Foreground="#E84057" Margin="2,0,0,5" />
+                                       FontSize="13.5" FontWeight="Bold" Foreground="#E84057" Margin="2,0,0,4" />
 
                             <ItemsControl Grid.Row="1" ItemsSource="{Binding RedPlayers}">
                                 <ItemsControl.ItemsPanel>
@@ -620,26 +638,26 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="2" Padding="8,4" Margin="0,0,0,5">
+                                                BorderThickness="1" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="46" />
+                                                    <ColumnDefinition Width="50" />
                                                     <ColumnDefinition Width="8" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <Grid Grid.Column="0" Width="44" Height="44" VerticalAlignment="Center">
-                                                    <Border Width="44" Height="44" CornerRadius="2" ClipToBounds="True"
+                                                <Grid Grid.Column="0" Width="48" Height="48" VerticalAlignment="Center">
+                                                    <Border Width="48" Height="48" CornerRadius="2" ClipToBounds="True"
                                                             Background="{DynamicResource AppBgBrush}" BorderBrush="#66E84057" BorderThickness="1">
                                                         <Image Source="{Binding ChampionIcon}" Stretch="UniformToFill" />
                                                     </Border>
-                                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#CC010A13" Padding="3,0"
+                                                    <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#CC010A13" Padding="4,0"
                                                             Visibility="{Binding HasLiveStats, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{Binding LevelBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="9" FontWeight="Bold" Foreground="#E84057" />
+                                                        <TextBlock Text="{Binding LevelBadge}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="Bold" Foreground="#E84057" />
                                                     </Border>
                                                     <Border Background="#BB010A13" Visibility="{Binding IsDead, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{Binding RespawnText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11" FontWeight="Bold" Foreground="#E84057"
+                                                        <TextBlock Text="{Binding RespawnText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13" FontWeight="Bold" Foreground="#E84057"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                 </Grid>
@@ -652,27 +670,27 @@
                                                     </Grid.RowDefinitions>
 
                                                     <DockPanel Grid.Row="0">
-                                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Alerts}" MaxHeight="18" ClipToBounds="True" VerticalAlignment="Center">
+                                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Alerts}" MaxHeight="22" ClipToBounds="True" VerticalAlignment="Center">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Background="{Binding BackgroundBrush}" CornerRadius="2" Padding="5,1" Margin="4,0,0,0">
-                                                                        <TextBlock Text="{Binding Label}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding ForegroundBrush}" />
+                                                                    <Border Background="{Binding BackgroundBrush}" CornerRadius="2" Padding="6,1" Margin="4,0,0,0">
+                                                                        <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="Bold" Foreground="{Binding ForegroundBrush}" />
                                                                     </Border>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding RiotId}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}"
-                                                                       Margin="0,0,6,0" MaxWidth="150" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding ChampName}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11"
+                                                            <TextBlock Text="{Binding RiotId}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextStrongBrush}"
+                                                                       Margin="0,0,8,0" MaxWidth="195" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding ChampName}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13.5"
                                                                        Foreground="#E84057" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                     </DockPanel>
 
-                                                    <TextBlock Grid.Row="1" Text="{Binding CompactTelemetryLine}" FontSize="11"
+                                                    <TextBlock Grid.Row="1" Text="{Binding CompactTelemetryLine}" FontSize="13"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,2" TextTrimming="CharacterEllipsis" />
 
                                                     <StackPanel Grid.Row="2" Orientation="Horizontal">
@@ -682,7 +700,7 @@
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Border Width="20" Height="20" CornerRadius="1" Margin="0,0,3,0"
+                                                                    <Border Width="22" Height="22" CornerRadius="1" Margin="0,0,3,0"
                                                                             Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
                                                                             BorderThickness="1" ToolTip="{Binding TooltipText}" ClipToBounds="True">
                                                                         <Image Source="{Binding Icon}" Stretch="UniformToFill" />
@@ -698,10 +716,10 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{Binding TierBorderBrush}"
-                                                                            BorderThickness="1" CornerRadius="2" Padding="4,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
+                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
                                                                         <StackPanel Orientation="Horizontal">
-                                                                            <Image Source="{Binding Icon}" Width="14" Height="14" Margin="0,0,3,0" />
-                                                                            <TextBlock Text="{Binding NameZh}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                            <Image Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,4,0" />
+                                                                            <TextBlock Text="{Binding NameZh}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                                         </StackPanel>
                                                                     </Border>
                                                                 </DataTemplate>
@@ -711,13 +729,13 @@
                                                 </Grid>
 
                                                 <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
-                                                    <Border Background="{Binding EloBadgeBrush}" CornerRadius="2" Padding="8,2" Margin="0,0,0,3">
+                                                    <Border Background="{Binding EloBadgeBrush}" CornerRadius="2" Padding="9,2" Margin="0,0,0,3">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding EloText, StringFormat={}MMR {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
-                                                            <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级}" FontSize="9.5" Foreground="#F0F6FC" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{Binding EloText, StringFormat={}MMR {0}}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{Binding EloGrade, StringFormat={}{0} 级}" FontSize="11" Foreground="#F0F6FC" HorizontalAlignment="Center" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="20" FontSize="10" Padding="8,0"
+                                                    <Button Content="详情" Style="{DynamicResource VaultSecondaryButton}" Height="24" FontSize="12" Padding="10,0"
                                                             Command="{Binding DataContext.OpenPlayerDetailCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}" />
                                                 </StackPanel>
@@ -772,6 +790,277 @@
                     </Grid>
                 </Border>
             </Border>
+          </Grid>
+        </Grid>
+
+        <!-- ==================== 视图 3：联盟语录集锦 ==================== -->
+        <Grid Visibility="{Binding IsQuotesVisible, Converter={StaticResource BoolToVis}}">
+          <Grid DataContext="{Binding Quotes}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
+                    BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1" CornerRadius="2" Padding="9,0" Width="210" Height="32" Margin="0,0,8,0">
+                            <Grid>
+                                <TextBox x:Name="QuoteSearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         Background="Transparent" Foreground="{DynamicResource TextPrimaryBrush}"
+                                         CaretBrush="{DynamicResource AccentBrush}" BorderThickness="0"
+                                         VerticalContentAlignment="Center" FontSize="13" />
+                                <TextBlock Text="搜索英雄或台词..." Foreground="{DynamicResource TextMutedBrush}" FontSize="12.5"
+                                           VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text.Length, ElementName=QuoteSearchBox}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+
+                        <ComboBox Width="170" Height="32" Margin="0,0,8,0"
+                                  ItemsSource="{Binding ChampionFilterOptions}"
+                                  SelectedItem="{Binding SelectedChampionFilter}" />
+
+                        <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1" CornerRadius="2" Padding="10,4" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CountBadgeText}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12" FontWeight="Bold"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+
+                        <Button Content="刷新" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="12,0" Margin="0,0,6,0"
+                                Command="{Binding RefreshCommand}" />
+
+                        <Button Content="新增语录" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="14,0"
+                                Visibility="{Binding CanEditQuotes, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding OpenNewQuoteCommand}" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="返回" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="12,0" Margin="0,0,10,0"
+                                Command="{Binding DataContext.ShowHubCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        <ItemsControl ItemsSource="{Binding Categories}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding}" Height="30" Padding="12,0" Margin="0,0,6,0"
+                                            Command="{Binding DataContext.SelectCategoryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}" Style="{DynamicResource VaultSecondaryButton}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding StatusBanner}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding FilteredQuotes}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                    BorderThickness="1" CornerRadius="2" Padding="14,10" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="48" Height="48" CornerRadius="2" BorderBrush="{DynamicResource AccentBrush}"
+                                            BorderThickness="1" Background="{DynamicResource AppBgBrush}" ClipToBounds="True" VerticalAlignment="Center">
+                                        <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                    </Border>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding ChampionName}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="15.5" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                            <Border Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                                    BorderThickness="1" CornerRadius="2" Padding="7,1" Margin="0,0,6,0">
+                                                <TextBlock Text="{Binding Category}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Text}" FontSize="14.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <Button Content="{Binding PlayButtonText}" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="14,0" Margin="0,0,6,0"
+                                                Command="{Binding DataContext.PlayQuoteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="编辑" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="12,0" Margin="0,0,6,0"
+                                                Visibility="{Binding CanEdit, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.OpenEditQuoteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="删除" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="12,0"
+                                                Visibility="{Binding CanEdit, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.DeleteQuoteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- 仅 Holos 管理员可用的新增 / 编辑弹窗 -->
+            <Border Grid.Row="0" Grid.RowSpan="2" Background="#C8010A13"
+                    Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVis}}">
+                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="1" CornerRadius="2" Width="540" Padding="20" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="{Binding EditorTitle}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="17" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,14" />
+                        <TextBlock Text="英雄" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding AvailableChampions}" SelectedItem="{Binding EditSelectedChampion}"
+                                  DisplayMemberPath="NameZh" Height="34" Margin="0,0,0,12" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="语录分类" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding EditorCategories}" SelectedItem="{Binding EditCategory}" Height="34" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="官方音源类型 (choose / ban)" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding EditorAudioKinds}" SelectedItem="{Binding EditAudioKind}" Height="34" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="台词文本" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource VaultInputBox}"
+                                 Height="90" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8" Margin="0,0,0,10" />
+                        <TextBlock Text="{Binding EditError}" FontSize="12.5" Foreground="#E84057" Margin="0,0,0,10" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="取消" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="16,0" Margin="0,0,8,0"
+                                        Command="{Binding CancelEditorCommand}" />
+                                <Button Content="保存至服务器" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="18,0"
+                                        Command="{Binding SaveEditorCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+          </Grid>
+        </Grid>
+
+        <!-- ==================== 视图 4：联盟桌宠（小小格温 / 小小阿狸 3D 控制与桌面悬浮） ==================== -->
+        <Grid Visibility="{Binding IsPetVisible, Converter={StaticResource BoolToVis}}">
+          <Grid DataContext="{Binding Pet}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
+                    BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="桌宠尺寸" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Slider Minimum="180" Maximum="420" Value="{Binding PetSize}" Width="110" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Button Content="{Binding FloatingToggleLabel}" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="18,0"
+                                Command="{Binding ToggleFloatingPetCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="返回" Style="{DynamicResource VaultSecondaryButton}" Height="32" Padding="12,0" Margin="0,0,10,0"
+                                Command="{Binding DataContext.ShowHubCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="360" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧 3D 预览舞台（完整 Khada GLB 附属物、纹理与骨骼动画） -->
+                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource HextechMetalBorderBrush}"
+                        BorderThickness="1" CornerRadius="2" ClipToBounds="True">
+                    <wv2:WebView2 x:Name="PetPreviewWebView" DefaultBackgroundColor="#FF0A1624" />
+                </Border>
+
+                <!-- 右侧小小英雄切换 & 动作控制 -->
+                <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1" CornerRadius="2" Padding="14">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="选择小小英雄 (Khada)" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="14.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Pets}" Margin="0,0,0,14">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Margin="0,0,8,0" Padding="10,12" Height="Auto" MinHeight="104" Cursor="Hand"
+                                                Command="{Binding DataContext.SelectPetCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource VaultSecondaryButton}">
+                                                    <Setter Property="Height" Value="Auto" />
+                                                    <Setter Property="MinHeight" Value="104" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Image Source="{Binding Icon}" Width="56" Height="56" Margin="0,0,0,6" />
+                                                <TextBlock Text="{Binding NameZh}" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextStrongBrush}" HorizontalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="招牌动作演出" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="14.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding Actions}" Margin="0,0,0,14">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding LabelZh}" Style="{DynamicResource VaultSecondaryButton}" Height="34" Margin="0,0,6,6"
+                                                FontSize="13"
+                                                Command="{Binding DataContext.TriggerActionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding MatchHint}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="全部模型原始动画帧" FontFamily="{DynamicResource LoLDisplayFont}" FontSize="13.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                            <ComboBox ItemsSource="{Binding RawClips}" SelectedItem="{Binding SelectedRawClip}" Height="34" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
           </Grid>
         </Grid>
     </Grid>

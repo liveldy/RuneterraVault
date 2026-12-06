@@ -40,6 +40,18 @@ func newTestServer(t *testing.T) (*Server, string) {
 				})
 				return
 			}
+			if body["token"] == "admin-token" {
+				_ = json.NewEncoder(w).Encode(holos.Identity{
+					Active:   true,
+					Sub:      "admin-001",
+					Username: "holos-admin",
+					Status:   "active",
+					IsAdmin:  true,
+					Role:     "top_admin",
+					ClientID: "rv-client",
+				})
+				return
+			}
 			_ = json.NewEncoder(w).Encode(holos.Identity{Active: false})
 			return
 		}
@@ -86,6 +98,7 @@ func TestHealthVersionModulesAndPortal(t *testing.T) {
 		{"/api/v1/meta/img?u=https://evil.example.org/x.png", 403},
 		{"/", 200},
 		{"/portal", 302},
+		{"/portal/", 200},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 		rec := httptest.NewRecorder()
@@ -216,5 +229,70 @@ func TestAuthenticatedTranscriptsAndPresets(t *testing.T) {
 	}
 	if !srv.allowIP("198.51.100.10", "/api/v1/meta/champion", http.MethodGet) {
 		t.Fatalf("API read bucket was starved by image proxy traffic")
+	}
+
+	// Tools catalog (4 tools incl. quotes & pet) + Pet catalog
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tools/list", nil)
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"id":"quotes"`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`"id":"pet"`)) {
+		t.Fatalf("unexpected tools list: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tools/pets/catalog", nil)
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("petchibigwen")) || !bytes.Contains(rec.Body.Bytes(), []byte("petchibiahri")) {
+		t.Fatalf("unexpected pets catalog: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Quotes read + non-admin rejection + Holos admin create/update/delete
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tools/quotes?q=阿狸", nil)
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"canEdit":false`)) || !bytes.Contains(rec.Body.Bytes(), []byte("九尾妖狐")) {
+		t.Fatalf("unexpected quotes public list: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Regular user cannot create/edit/delete quotes
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/tools/quotes", bytes.NewBufferString(`{"championId":"103","championAlias":"Ahri","championName":"阿狸","category":"经典台词","text":"测试台词"}`))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-admin quote post, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Admin check + CRUD
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	req.Header.Set("Authorization", "Bearer admin-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"isAdmin":true`)) {
+		t.Fatalf("expected isAdmin true for admin token: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/tools/quotes", bytes.NewBufferString(`{"id":"q-custom-1","championId":"103","championAlias":"Ahri","championName":"阿狸","category":"经典台词","text":"管理员新增测试语录"}`))
+	req.Header.Set("Authorization", "Bearer admin-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("管理员新增测试语录")) {
+		t.Fatalf("admin create quote failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/tools/quotes/q-custom-1", bytes.NewBufferString(`{"championId":"103","championAlias":"Ahri","championName":"阿狸","category":"经典台词","text":"管理员修改后语录"}`))
+	req.Header.Set("Authorization", "Bearer admin-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("管理员修改后语录")) {
+		t.Fatalf("admin update quote failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/tools/quotes/q-custom-1", nil)
+	req.Header.Set("Authorization", "Bearer admin-token")
+	rec = httptest.NewRecorder()
+	srv.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin delete quote failed: %d %s", rec.Code, rec.Body.String())
 	}
 }

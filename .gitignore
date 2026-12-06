@@ -28,3 +28,13 @@ __pycache__/
 tools/vgmstream/
 models/
 hashtable/
+
+# Web & Android build outputs / local machine SDK config
+web/node_modules/
+web/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+

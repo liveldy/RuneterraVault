@@ -34,21 +34,23 @@ const AppVersion = "1.0.0"
 var validID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
 type Config struct {
-	Listen        string
-	Port          int
-	DataDir       string
-	ReleaseDir    string
-	HashDir       string
-	CallbackURL   string
-	Holos         holos.Client
-	EsportsUser   string
-	EsportsPass   string
-	EsportsAPIURL string
-	DataDragonURL string
-	OpggAPIBase   string
-	OpggMCPURL    string
-	DeepSeekKey   string
-	YtdlpPath     string
+	Listen          string
+	Port            int
+	DataDir         string
+	ReleaseDir      string
+	HashDir         string
+	CallbackURL     string
+	Holos           holos.Client
+	HolosAdminSubs  string
+	HolosAdminUsers string
+	EsportsUser     string
+	EsportsPass     string
+	EsportsAPIURL   string
+	DataDragonURL   string
+	OpggAPIBase     string
+	OpggMCPURL      string
+	DeepSeekKey     string
+	YtdlpPath       string
 }
 
 type Connection struct {
@@ -63,8 +65,11 @@ type Release struct {
 	WindowsSHA256  string `json:"windowsSha256"`
 	Portable       string `json:"portable,omitempty"`
 	PortableSHA256 string `json:"portableSha256,omitempty"`
+	Android        string `json:"android,omitempty"`
+	AndroidSHA256  string `json:"androidSha256,omitempty"`
 	Source         string `json:"source,omitempty"`
 	SourceSHA256   string `json:"sourceSha256,omitempty"`
+	Web            string `json:"web,omitempty"`
 	ClientID       string `json:"clientId"`
 	HolosOrigin    string `json:"holosOrigin"`
 	Maintenance    string `json:"maintenance"`
@@ -86,22 +91,24 @@ type rateLimit struct {
 }
 
 type Server struct {
-	Config       Config
-	Store        *storage.Store
-	Hashes       *hashes.Mirror
-	Esports      *esports.Service
-	Meta         *meta.Service
-	Media        *media.Service
-	Tools        *tools.Service
-	Handler      http.Handler
-	Restart      chan struct{}
-	StartedAt    time.Time
-	maintenance  atomic.Value
-	connectionMu sync.RWMutex
-	connection   Connection
-	mu           sync.Mutex
-	limits       map[string]*rateLimit
-	sessions     map[string]time.Time
+	Config          Config
+	Store           *storage.Store
+	Hashes          *hashes.Mirror
+	Esports         *esports.Service
+	Meta            *meta.Service
+	Media           *media.Service
+	Tools           *tools.Service
+	Handler         http.Handler
+	Restart         chan struct{}
+	StartedAt       time.Time
+	holosAdminSubs  []string
+	holosAdminUsers []string
+	maintenance     atomic.Value
+	connectionMu    sync.RWMutex
+	connection      Connection
+	mu              sync.Mutex
+	limits          map[string]*rateLimit
+	sessions        map[string]time.Time
 }
 
 func New(c Config) (*Server, error) {
@@ -163,19 +170,22 @@ func New(c Config) (*Server, error) {
 	}
 
 	s := &Server{
-		Config:    c,
-		Store:     st,
-		Hashes:    mirror,
-		Esports:   esportsSvc,
-		Meta:      metaSvc,
-		Media:     mediaSvc,
-		Tools:     toolsSvc,
-		Restart:   make(chan struct{}, 1),
-		StartedAt: time.Now(),
-		limits:    map[string]*rateLimit{},
-		sessions:  map[string]time.Time{},
+		Config:          c,
+		Store:           st,
+		Hashes:          mirror,
+		Esports:         esportsSvc,
+		Meta:            metaSvc,
+		Media:           mediaSvc,
+		Tools:           toolsSvc,
+		Restart:         make(chan struct{}, 1),
+		StartedAt:       time.Now(),
+		holosAdminSubs:  splitCSV(c.HolosAdminSubs),
+		holosAdminUsers: splitCSV(c.HolosAdminUsers),
+		limits:          map[string]*rateLimit{},
+		sessions:        map[string]time.Time{},
 	}
 
+	_ = st.SeedDefaultQuotesIfNeeded(toolsSvc.DefaultChampionQuotes())
 	var notice string
 	_ = st.ReadSetting("maintenance", &notice)
 	s.maintenance.Store(notice)
@@ -243,12 +253,21 @@ func New(c Config) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/media/videos/{id}/heartbeat", s.handleMediaHeartbeat)
 	mux.HandleFunc("POST /api/v1/media/videos/{id}/close", s.handleMediaClose)
 
-	// Vault Tools (TFT S19 Prismatic Tour Audio Mixer & Safe Match Scout Rules)
+	// Vault Tools (S19 Mixer, Match Scout, Champion Quotes + Holos Admin Edit, Khada Pets)
+	mux.HandleFunc("GET /api/v1/auth/me", s.auth(s.handleAuthMe))
 	mux.HandleFunc("GET /api/v1/tools/list", s.handleToolsList)
 	mux.HandleFunc("GET /api/v1/tools/mixer/catalog", s.handleToolsMixerCatalog)
 	mux.HandleFunc("GET /api/v1/tools/mixer/stem", s.Tools.ServeStemAudio)
 	mux.HandleFunc("GET /api/v1/tools/img", s.Tools.ServeImageProxy)
 	mux.HandleFunc("GET /api/v1/tools/scouting/rules", s.handleToolsScoutingRules)
+	mux.HandleFunc("GET /api/v1/tools/quotes", s.handleToolsQuotesList)
+	mux.HandleFunc("POST /api/v1/tools/quotes", s.authAdmin(s.handleToolsQuotesCreate))
+	mux.HandleFunc("PUT /api/v1/tools/quotes/{id}", s.authAdmin(s.handleToolsQuotesUpdate))
+	mux.HandleFunc("DELETE /api/v1/tools/quotes/{id}", s.authAdmin(s.handleToolsQuotesDelete))
+	mux.HandleFunc("GET /api/v1/tools/quotes/audio", s.Tools.ServeQuoteAudio)
+	mux.HandleFunc("GET /api/v1/tools/pets/catalog", s.handleToolsPetsCatalog)
+	mux.HandleFunc("GET /api/v1/tools/pets/icon/{id}", s.Tools.ServePetIcon)
+	mux.HandleFunc("GET /api/v1/tools/pets/model/{alias}/{id}", s.Tools.ServePetModel)
 
 	// Holos monitoring reverse actions
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosActions)
@@ -285,6 +304,13 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
@@ -333,6 +359,8 @@ func (s *Server) allowIP(ip, urlPath, method string) bool {
 			urlPath == "/api/v1/esports/img" ||
 			urlPath == "/api/v1/tools/img" ||
 			urlPath == "/api/v1/tools/mixer/stem" ||
+			urlPath == "/api/v1/tools/quotes/audio" ||
+			strings.HasPrefix(urlPath, "/api/v1/tools/pets/") ||
 			strings.HasPrefix(urlPath, "/api/v1/media/") ||
 			strings.HasPrefix(urlPath, "/api/v1/releases/") ||
 			strings.HasPrefix(urlPath, "/portal") {
@@ -365,6 +393,56 @@ func (s *Server) allowIP(ip, urlPath, method string) bool {
 }
 
 type authedHandler func(http.ResponseWriter, *http.Request, holos.Identity)
+
+func (s *Server) optionalIdentity(r *http.Request) (holos.Identity, bool) {
+	h := r.Header.Get("Authorization")
+	if !strings.HasPrefix(h, "Bearer ") || len(h) > 8192 {
+		return holos.Identity{}, false
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	if token == "" {
+		return holos.Identity{}, false
+	}
+	id, err := s.Config.Holos.Introspect(r.Context(), token)
+	if err != nil {
+		return holos.Identity{}, false
+	}
+	return id, true
+}
+
+func (s *Server) authAdmin(next authedHandler) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+		if !id.HasAdminRole(s.holosAdminSubs, s.holosAdminUsers) {
+			failJSON(w, http.StatusForbidden, "仅 Holos 管理员可执行此操作")
+			return
+		}
+		next(w, r, id)
+	})
+}
+
+func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request, id holos.Identity) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"sub":      id.Sub,
+		"username": id.Username,
+		"isAdmin":  id.HasAdminRole(s.holosAdminSubs, s.holosAdminUsers),
+		"role":     id.Role,
+	})
+}
+
+func splitCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 func (s *Server) auth(next authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -456,9 +534,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) currentRelease() Release {
 	rel := Release{
 		Version:     AppVersion,
-		Notes:       "符文藏馆RuneterraVault 1.0.0：模块化桌面架构、英雄联盟 WAD/BIN/Plugins 多源解析、3D 骨骼动画预览、Wwise 事件语音解包与 faster-whisper 语音转文字备注。",
+		Notes:       "符文藏馆RuneterraVault 1.0.0：全平台开放（Windows / Android / Web）、英雄联盟风格重置、联盟语录集锦与小小英雄桌宠。",
 		Windows:     "/api/v1/releases/RuneterraVault-Setup-1.0.0.exe",
 		Portable:    "/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip",
+		Android:     "/api/v1/releases/RuneterraVault-1.0.0.apk",
+		Web:         "/",
 		ClientID:    s.Config.Holos.ClientID,
 		HolosOrigin: s.Config.Holos.Origin,
 		Maintenance: s.maintenance.Load().(string),
@@ -469,6 +549,9 @@ func (s *Server) currentRelease() Release {
 			rel.ClientID = s.Config.Holos.ClientID
 			rel.HolosOrigin = s.Config.Holos.Origin
 			rel.Maintenance = s.maintenance.Load().(string)
+			if rel.Web == "" {
+				rel.Web = "/"
+			}
 		}
 	}
 	return rel

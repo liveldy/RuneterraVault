@@ -392,6 +392,26 @@ public static class UiVerifyRunner
                         await toolsVm.Scout.LoadDemoMatchCommand.ExecuteAsync(null);
                         await Task.Delay(700);
                         CaptureWindow(win, Path.Combine(outDir, "20_tools_scout_dark.png"));
+
+                        toolsVm.ActiveToolIndex = 3;
+                        await toolsVm.Quotes.EnsureInitializedAsync();
+                        await Task.Delay(700);
+                        CaptureWindow(win, Path.Combine(outDir, "19e_tools_quotes_dark.png"));
+
+                        toolsVm.ActiveToolIndex = 4;
+                        await toolsVm.Pet.EnsureInitializedAsync();
+                        for (int pWait = 0; pWait < 24; pWait++)
+                        {
+                            await Task.Delay(350);
+                            if (toolsVm.Pet.RawClips.Count > 0) break;
+                        }
+                        await Task.Delay(700);
+                        Trace($"Pet clips check: count={toolsVm.Pet.RawClips.Count}, status={toolsVm.Pet.StatusText}");
+                        CaptureWindow(win, Path.Combine(outDir, "19f_tools_pet_dark.png"));
+                        if (toolsFe is RuneterraVault.Modules.Tools.Views.ToolsView tv)
+                        {
+                            await tv.CapturePetPreviewAsync(Path.Combine(outDir, "19g_tools_pet_3d.png"));
+                        }
                     }
                 }
 

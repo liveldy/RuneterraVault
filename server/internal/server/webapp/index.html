@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#010A13" />
+    <title>符文藏馆 · RuneterraVault</title>
+    <link rel="icon" type="image/png" href="./icon-256.png" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('rv_theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-BInJUSST.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/icons-CdOzh3hw.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-BQ2IjUsK.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-D1Fw-Njk.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

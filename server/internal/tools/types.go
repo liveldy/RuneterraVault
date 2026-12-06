@@ -8,8 +8,41 @@ type ToolDescriptor struct {
 	Subtitle    string   `json:"subtitle"`
 	Description string   `json:"description"`
 	Badge       string   `json:"badge"`
+	IconKey     string   `json:"iconKey"`
+	IconUrl     string   `json:"iconUrl"`
+	DesktopOnly bool     `json:"desktopOnly"`
 	Tags        []string `json:"tags"`
 	SafeNotice  string   `json:"safeNotice,omitempty"`
+}
+
+// QuoteChampionItem provides champion options for quote filtering and admin editing.
+type QuoteChampionItem struct {
+	ChampionID    string `json:"championId"`
+	Alias         string `json:"alias"`
+	NameZh        string `json:"nameZh"`
+	IconUrl       string `json:"iconUrl"`
+	ChooseAudio   string `json:"chooseAudio"`
+	BanAudio      string `json:"banAudio"`
+}
+
+// PetAnimationSpec labels one animation state available for a Khada tactician pet.
+type PetAnimationSpec struct {
+	Key       string `json:"key"`
+	LabelZh   string `json:"labelZh"`
+	MatchHint string `json:"matchHint"`
+}
+
+// PetDescriptor describes one desktop pet exported/cached from Khada (modelviewer.lol).
+type PetDescriptor struct {
+	ID          string             `json:"id"`
+	PetID       string             `json:"petId"`
+	Alias       string             `json:"alias"`
+	NameZh      string             `json:"nameZh"`
+	EnglishName string             `json:"englishName"`
+	IconUrl     string             `json:"iconUrl"`
+	ModelUrl    string             `json:"modelUrl"`
+	Source      string             `json:"source"`
+	Actions     []PetAnimationSpec `json:"actions"`
 }
 
 // ToolsListResponse is returned by GET /api/v1/tools/list.

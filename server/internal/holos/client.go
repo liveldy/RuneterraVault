@@ -25,8 +25,41 @@ type Identity struct {
 	Username string   `json:"username"`
 	Status   string   `json:"status"`
 	IsAdmin  bool     `json:"is_admin"`
+	Role     string   `json:"role"`
 	Roles    []string `json:"roles"`
 	ClientID string   `json:"client_id"`
+}
+
+// HasAdminRole verifies whether the authenticated Holos identity carries an admin role
+// or appears in server-configured Holos admin allowlists.
+func (id Identity) HasAdminRole(adminSubs, adminUsers []string) bool {
+	if !id.Active || id.Sub == "" {
+		return false
+	}
+	if id.IsAdmin {
+		return true
+	}
+	r := strings.ToLower(strings.TrimSpace(id.Role))
+	if r == "top_admin" || r == "admin" || r == "superadmin" {
+		return true
+	}
+	for _, role := range id.Roles {
+		rl := strings.ToLower(strings.TrimSpace(role))
+		if rl == "top_admin" || rl == "admin" || rl == "superadmin" {
+			return true
+		}
+	}
+	for _, s := range adminSubs {
+		if s != "" && strings.EqualFold(strings.TrimSpace(s), id.Sub) {
+			return true
+		}
+	}
+	for _, u := range adminUsers {
+		if u != "" && strings.EqualFold(strings.TrimSpace(u), id.Username) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Client) httpClient() *http.Client {

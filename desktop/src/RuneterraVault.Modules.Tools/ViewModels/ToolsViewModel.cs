@@ -8,6 +8,13 @@ using RuneterraVault.Modules.Tools.Services;
 
 namespace RuneterraVault.Modules.Tools.ViewModels;
 
+public sealed class ToolCardItem
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string IconUri { get; init; } = "";
+}
+
 public sealed partial class ToolsViewModel : ObservableObject, IDisposable
 {
     private readonly VaultShellContext _shell;
@@ -20,25 +27,36 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         _imgCache = new ToolsImageCache(shell.ApiClient);
         Mixer = new S19MixerViewModel(shell, _imgCache);
         Scout = new MatchScoutViewModel(shell, _imgCache);
+        Quotes = new QuotesViewModel(shell, _imgCache);
+        Pet = new DesktopPetViewModel(shell, _imgCache);
     }
 
     public S19MixerViewModel Mixer { get; }
     public MatchScoutViewModel Scout { get; }
-    public ObservableCollection<ToolDescriptorDto> ToolCards { get; } = new();
+    public QuotesViewModel Quotes { get; }
+    public DesktopPetViewModel Pet { get; }
+    public ObservableCollection<ToolCardItem> ToolCards { get; } = new();
 
-    // 0 = 工具列表 (Hub), 1 = 棱彩音乐盛典调音器 (S19 Mixer), 2 = 对局辅助工具 (Match Scout)
+    // 0 = Hub, 1 = S19 Mixer, 2 = Match Scout, 3 = Quotes, 4 = Desktop Pet
     [ObservableProperty] private int _activeToolIndex;
 
     public bool IsHubVisible => ActiveToolIndex == 0;
     public bool IsMixerVisible => ActiveToolIndex == 1;
     public bool IsScoutVisible => ActiveToolIndex == 2;
+    public bool IsQuotesVisible => ActiveToolIndex == 3;
+    public bool IsPetVisible => ActiveToolIndex == 4;
 
     partial void OnActiveToolIndexChanged(int value)
     {
         OnPropertyChanged(nameof(IsHubVisible));
         OnPropertyChanged(nameof(IsMixerVisible));
         OnPropertyChanged(nameof(IsScoutVisible));
+        OnPropertyChanged(nameof(IsQuotesVisible));
+        OnPropertyChanged(nameof(IsPetVisible));
         if (value == 1) Mixer.RefreshThemeBindings();
+        if (value == 3) _ = Quotes.EnsureInitializedAsync();
+        if (value == 4) _ = Pet.EnsureInitializedAsync();
+        if (value != 3) Quotes.StopAudio();
         Scout.SetViewActive(value == 2);
     }
 
@@ -49,18 +67,37 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
     {
         if (_initialized) return;
         var listResp = await _shell.ApiClient.GetToolsListAsync(ct).ConfigureAwait(false);
-        var items = listResp?.Tools ?? BuildFallbackTools();
+        var items = listResp?.Tools is { Count: > 0 } ? listResp.Tools : BuildFallbackTools();
         await Application.Current.Dispatcher.InvokeAsync(() =>
         {
             ToolCards.Clear();
-            foreach (var t in items) ToolCards.Add(t);
+            foreach (var t in items)
+            {
+                var key = !string.IsNullOrWhiteSpace(t.IconKey) ? t.IconKey : ResolveIconKey(t.Id);
+                ToolCards.Add(new ToolCardItem
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    IconUri = $"pack://application:,,,/RuneterraVault;component/Assets/Tools/{key}.png"
+                });
+            }
         });
 
         await Task.WhenAll(
             Mixer.PreloadAsync(ct),
-            Scout.InitializeAsync(ct)).ConfigureAwait(false);
+            Scout.InitializeAsync(ct),
+            Quotes.EnsureInitializedAsync(ct)).ConfigureAwait(false);
         _initialized = true;
     }
+
+    private static string ResolveIconKey(string id) => id switch
+    {
+        "s19-mixer" => "tool_mixer",
+        "match-scout" => "tool_scout",
+        "quotes" => "tool_quotes",
+        "pet" => "tool_pet",
+        _ => "tool_mixer"
+    };
 
     [RelayCommand]
     private void SelectToolById(string? id)
@@ -69,6 +106,8 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
         {
             "s19-mixer" or "1" => 1,
             "match-scout" or "2" => 2,
+            "quotes" or "3" => 3,
+            "pet" or "4" => 4,
             _ => 0
         };
     }
@@ -78,32 +117,17 @@ public sealed partial class ToolsViewModel : ObservableObject, IDisposable
 
     private static List<ToolDescriptorDto> BuildFallbackTools() =>
     [
-        new()
-        {
-            Id = "s19-mixer",
-            Name = "棱彩音乐盛典调音器",
-            EnglishName = "TFT Set 19 Prismatic Tour Mixer",
-            Subtitle = "云顶之弈 S19 多轨实时混音引擎",
-            Description = "移植云顶之弈 S19 动态分轨系统：自由启用国风、K/DA、心之钢、五杀乐队、真实伤害等羁绊与弈子，混合播放实时分轨音频并在五声卷帘谱面同步显示。",
-            Badge = "S19 真实分轨",
-            SafeNotice = "云端缓存全套 S19 真实分轨，支持铜 / 银 / 金与战斗 / 备战实时无损混合与点击定位。",
-            Tags = ["S19 棱彩音乐盛典", "国风 / K/DA / 心之钢", "多轨实时混音"]
-        },
-        new()
-        {
-            Id = "match-scout",
-            Name = "对局辅助工具",
-            EnglishName = "Live Match Scout & ELO Advisor",
-            Subtitle = "官方 LCU + SGP 只读战绩分析",
-            Description = "利用官方只读 LCU / SGP / LiveClient 接口在匹配选人后显示双方 10 名玩家历史战绩、本命英雄与 Akari 17 维 ELO 指数，预警高分大腿与连败波折。",
-            Badge = "100% 合规只读",
-            Tags = ["零内存读取", "Akari ELO 指数", "国服/全区战绩雷达"]
-        }
+        new() { Id = "s19-mixer", Name = "棱彩音乐盛典调音器", IconKey = "tool_mixer" },
+        new() { Id = "match-scout", Name = "对局辅助工具", IconKey = "tool_scout" },
+        new() { Id = "quotes", Name = "联盟语录集锦", IconKey = "tool_quotes" },
+        new() { Id = "pet", Name = "联盟桌宠", IconKey = "tool_pet" }
     ];
 
     public void Dispose()
     {
         Mixer.Dispose();
         Scout.Dispose();
+        Quotes.Dispose();
+        Pet.Dispose();
     }
 }
