@@ -12,7 +12,7 @@ public sealed class ToolsVaultModule : IVaultModule
         Id: "tools",
         DisplayName: "工具",
         EnglishName: "Vault Tools",
-        Version: "1.0.0",
+        Version: "1.0.1",
         Category: "Mixer & Safe Scouting",
         Description: "云顶之弈 S19 棱彩音乐盛典多轨实时调音器与官方只读对局 ELO 辅助工具",
         Status: VaultModuleStatus.Active,

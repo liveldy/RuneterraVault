@@ -6,7 +6,7 @@ public sealed record ScoutAlertTag(string Label, string Severity); // HighRisk |
 
 public sealed record LiveItemInfo(int ItemId, string Name, int GoldValue, int Count, string IconUrl);
 
-public sealed record LiveAugmentInfo(int AugmentId, string NameZh, string TierLabel, string IconUrl, double WinRate);
+public sealed record LiveAugmentInfo(int AugmentId, string NameZh, string TierLabel, string IconUrl, double WinRate, bool IsPicked = true);
 
 public sealed class LiveMatchPlayerTelemetry
 {
@@ -40,6 +40,9 @@ public sealed class LiveMatchParseResult
 {
     public double GameTimeSeconds { get; init; }
     public string GameModeRaw { get; init; } = "";
+    public string LocalPlayerRiotId { get; init; } = "";
+    public string LocalPlayerSummonerName { get; init; } = "";
+    public string LocalChampionKey { get; init; } = "";
     public LiveMatchTeamState BlueTeamState { get; init; } = new();
     public LiveMatchTeamState RedTeamState { get; init; } = new();
     public Dictionary<string, LiveMatchPlayerTelemetry> PlayersByKey { get; init; } = new(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +50,7 @@ public sealed class LiveMatchParseResult
 
 public sealed class ScoutPlayerSummary
 {
+    public bool IsLocalPlayer { get; set; }
     public string Puuid { get; init; } = "";
     public string RiotId { get; init; } = "";
     public string TeamKey { get; init; } = "BLUE"; // BLUE | RED
@@ -507,6 +511,88 @@ public static class MatchEloAdvisor
         var ver = string.IsNullOrWhiteSpace(patchVersion) ? "16.23.1" : patchVersion.Trim().TrimStart('v');
         if (ver.Count(c => c == '.') == 1) ver += ".1";
 
+        var nameLookup = new Dictionary<string, (int Id, string NameZh, string TierLabel, string IconUrl, double WinRate)>(StringComparer.OrdinalIgnoreCase);
+        if (augmentLookup is not null)
+        {
+            foreach (var kv in augmentLookup)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Value.NameZh) && !nameLookup.ContainsKey(kv.Value.NameZh.Trim()))
+                    nameLookup[kv.Value.NameZh.Trim()] = (kv.Key, kv.Value.NameZh, kv.Value.TierLabel, kv.Value.IconUrl, kv.Value.WinRate);
+            }
+        }
+
+        void CollectAugmentsFromNode(JsonElement node, List<LiveAugmentInfo> dest)
+        {
+            void AddAugById(int aid, string? rawName = null)
+            {
+                if (aid > 0)
+                {
+                    if (dest.Any(x => x.AugmentId == aid)) return;
+                    if (augmentLookup is not null && augmentLookup.TryGetValue(aid, out var meta))
+                        dest.Add(new LiveAugmentInfo(aid, meta.NameZh, meta.TierLabel, meta.IconUrl, meta.WinRate, true));
+                    else
+                        dest.Add(new LiveAugmentInfo(aid, string.IsNullOrWhiteSpace(rawName) ? $"海克斯 #{aid}" : rawName!, "", "", 50.0, true));
+                    return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(rawName))
+                {
+                    var trimmed = rawName.Trim();
+                    if (int.TryParse(trimmed, out var parsedId) && parsedId > 0)
+                    {
+                        AddAugById(parsedId);
+                        return;
+                    }
+                    if (nameLookup.TryGetValue(trimmed, out var byName) && !dest.Any(x => x.AugmentId == byName.Id))
+                        dest.Add(new LiveAugmentInfo(byName.Id, byName.NameZh, byName.TierLabel, byName.IconUrl, byName.WinRate, true));
+                    else if (!dest.Any(x => string.Equals(x.NameZh, trimmed, StringComparison.OrdinalIgnoreCase)))
+                        dest.Add(new LiveAugmentInfo(0, trimmed, "", "", 50.0, true));
+                }
+            }
+
+            if (node.TryGetProperty("augments", out var augArr) && augArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var ag in augArr.EnumerateArray())
+                {
+                    if (ag.ValueKind == JsonValueKind.Number && ag.TryGetInt32(out var aid))
+                        AddAugById(aid);
+                    else if (ag.ValueKind == JsonValueKind.String)
+                        AddAugById(0, ag.GetString());
+                    else if (ag.ValueKind == JsonValueKind.Object)
+                    {
+                        int aidObj = 0;
+                        if (ag.TryGetProperty("id", out var aie) && aie.TryGetInt32(out var aiv)) aidObj = aiv;
+                        else if (ag.TryGetProperty("augmentId", out var aie2) && aie2.TryGetInt32(out var aiv2)) aidObj = aiv2;
+                        string? dn = ag.TryGetProperty("displayName", out var dne) ? dne.GetString()
+                            : (ag.TryGetProperty("name", out var ne) ? ne.GetString() : null);
+                        AddAugById(aidObj, dn);
+                    }
+                }
+            }
+
+            for (int s = 1; s <= 6; s++)
+            {
+                if (node.TryGetProperty($"playerAugment{s}", out var paEl) && paEl.TryGetInt32(out var paId) && paId > 0)
+                    AddAugById(paId);
+            }
+        }
+
+        string localRiotId = "";
+        string localSumName = "";
+        string localChampKey = "";
+        var activePlayerAugs = new List<LiveAugmentInfo>();
+        if (root.TryGetProperty("activePlayer", out var apEl) && apEl.ValueKind == JsonValueKind.Object)
+        {
+            var apGn = apEl.TryGetProperty("riotIdGameName", out var apGnEl) ? apGnEl.GetString() ?? "" : "";
+            var apTl = apEl.TryGetProperty("riotIdTagLine", out var apTlEl) ? apTlEl.GetString() ?? "" : "";
+            var apRid = apEl.TryGetProperty("riotId", out var apRidEl) ? apRidEl.GetString() ?? "" : "";
+            localSumName = apEl.TryGetProperty("summonerName", out var apSnEl) ? apSnEl.GetString() ?? "" : "";
+            localRiotId = !string.IsNullOrWhiteSpace(apRid)
+                ? apRid
+                : (!string.IsNullOrWhiteSpace(apGn) ? $"{apGn}#{apTl}".Trim('#') : localSumName);
+            CollectAugmentsFromNode(apEl, activePlayerAugs);
+        }
+
         double gameTime = 0;
         string gameMode = "";
         if (root.TryGetProperty("gameData", out var gd))
@@ -585,40 +671,34 @@ public static class MatchEloAdvisor
                 }
                 items = items.OrderByDescending(x => x.GoldValue).Take(6).ToList();
 
-                // Parse optional direct augments / playerAugments nodes if exposed in JSON
+                // Parse direct augments / playerAugments nodes + merge activePlayer augments for the local player
                 var augList = new List<LiveAugmentInfo>();
-                void TryAddAugId(int aid)
-                {
-                    if (aid <= 0 || augList.Any(x => x.AugmentId == aid)) return;
-                    if (augmentLookup is not null && augmentLookup.TryGetValue(aid, out var meta))
-                        augList.Add(new LiveAugmentInfo(aid, meta.NameZh, meta.TierLabel, meta.IconUrl, meta.WinRate));
-                    else
-                        augList.Add(new LiveAugmentInfo(aid, $"海克斯 #{aid}", "", "", 50.0));
-                }
-
-                if (pl.TryGetProperty("augments", out var augArr) && augArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var ag in augArr.EnumerateArray())
-                    {
-                        if (ag.ValueKind == JsonValueKind.Number && ag.TryGetInt32(out var aid))
-                            TryAddAugId(aid);
-                        else if (ag.ValueKind == JsonValueKind.Object)
-                        {
-                            int aidObj = ag.TryGetProperty("id", out var aie) && aie.TryGetInt32(out var aiv) ? aiv : 0;
-                            if (aidObj > 0) TryAddAugId(aidObj);
-                        }
-                    }
-                }
-                for (int s = 1; s <= 6; s++)
-                {
-                    if (pl.TryGetProperty($"playerAugment{s}", out var paEl) && paEl.TryGetInt32(out var paId))
-                        TryAddAugId(paId);
-                }
+                CollectAugmentsFromNode(pl, augList);
 
                 var rawChamp = pl.TryGetProperty("rawChampionName", out var rcEl) ? rcEl.GetString() ?? "" : "";
                 var champKey = rawChamp.StartsWith("game_character_displayname_", StringComparison.OrdinalIgnoreCase)
                     ? rawChamp["game_character_displayname_".Length..]
                     : "";
+
+                bool matchesLocal =
+                    (!string.IsNullOrWhiteSpace(localRiotId) &&
+                     string.Equals(fullRiotId, localRiotId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrWhiteSpace(localSumName) &&
+                     (string.Equals(sumName, localSumName, StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(fullRiotId.Split('#')[0], localSumName.Split('#')[0], StringComparison.OrdinalIgnoreCase)));
+
+                if (matchesLocal)
+                {
+                    if (!string.IsNullOrWhiteSpace(champKey)) localChampKey = champKey;
+                    foreach (var apa in activePlayerAugs)
+                    {
+                        if (apa.AugmentId > 0 ? !augList.Any(x => x.AugmentId == apa.AugmentId)
+                            : !augList.Any(x => string.Equals(x.NameZh, apa.NameZh, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            augList.Add(apa);
+                        }
+                    }
+                }
 
                 var tel = new LiveMatchPlayerTelemetry
                 {
@@ -699,6 +779,9 @@ public static class MatchEloAdvisor
         {
             GameTimeSeconds = gameTime,
             GameModeRaw = gameMode,
+            LocalPlayerRiotId = localRiotId,
+            LocalPlayerSummonerName = localSumName,
+            LocalChampionKey = localChampKey,
             PlayersByKey = byKey,
             BlueTeamState = new LiveMatchTeamState
             {
@@ -749,6 +832,12 @@ public static class MatchEloAdvisor
         {
             void AttachPlayerLive(ScoutPlayerSummary p)
             {
+                p.IsLocalPlayer =
+                    (!string.IsNullOrWhiteSpace(liveData.LocalPlayerRiotId) &&
+                     string.Equals(p.RiotId, liveData.LocalPlayerRiotId, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrWhiteSpace(liveData.LocalPlayerSummonerName) &&
+                     string.Equals(p.RiotId.Split('#')[0], liveData.LocalPlayerSummonerName.Split('#')[0], StringComparison.OrdinalIgnoreCase));
+
                 if (liveData.PlayersByKey.TryGetValue($"id:{p.RiotId}", out var t) ||
                     liveData.PlayersByKey.TryGetValue($"sum:{p.RiotId.Split('#')[0]}", out t) ||
                     (!string.IsNullOrWhiteSpace(p.AssignedChampionKey) &&

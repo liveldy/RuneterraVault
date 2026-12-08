@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -41,14 +42,25 @@ internal static class PetWebViewHelper
         control.Source = new Uri($"https://petviewer.local/pet.html?mode={Uri.EscapeDataString(mode)}");
     }
 
-    public static string BuildLoadModelScript(string modelPath, string actionHint)
+    public static bool IsChibiModel(string? modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(modelPath)) return false;
+        var name = Path.GetFileName(modelPath);
+        return name.Contains("chibi", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string BuildLoadModelScript(string modelPath, string actionHint, bool? isChibiOverride = null)
     {
         if (!File.Exists(modelPath))
             return "console.error('pet model missing');";
         var b64 = Convert.ToBase64String(File.ReadAllBytes(modelPath));
-        return $"window.loadPetModelFromBase64 && window.loadPetModelFromBase64({JsonSerializer.Serialize(b64)}, {JsonSerializer.Serialize(actionHint)});";
+        bool isChibi = isChibiOverride ?? IsChibiModel(modelPath);
+        return $"window.loadPetModelFromBase64 && window.loadPetModelFromBase64({JsonSerializer.Serialize(b64)}, {JsonSerializer.Serialize(actionHint)}, {(isChibi ? "true" : "false")});";
     }
 
     public static string BuildPlayAnimationScript(string actionHint) =>
         $"window.playPetAnimation && window.playPetAnimation({JsonSerializer.Serialize(actionHint)});";
+
+    public static string BuildSetFacingScript(double yawRad) =>
+        $"window.setPetFacing && window.setPetFacing({yawRad.ToString("F4", CultureInfo.InvariantCulture)});";
 }

@@ -13,6 +13,8 @@ type Config struct {
 	OpggMCPURL           string
 	TencentGuidesBaseURL string
 	TencentKiwiURL       string
+	HextechMayhemURL     string
+	BlitzAPIBaseURL      string
 	MetaTFTCompsURL      string
 	CacheDir             string
 }

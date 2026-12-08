@@ -691,6 +691,60 @@ public class CoreIntegrationTests
     }
 
     [Fact]
+    public void LiveMayhemSync_ActivePlayer_And_ChibiDetection_Work_Cleanly()
+    {
+        var demo = MatchEloAdvisor.BuildDemoScoutingSession("16.23.1");
+        var liveJson = """
+        {
+          "gameData": { "gameTime": 640.0, "gameMode": "KIWI" },
+          "activePlayer": {
+            "riotIdGameName": "艾欧剑圣",
+            "riotIdTagLine": "2048",
+            "riotId": "艾欧剑圣#2048",
+            "augments": ["珠光护手"]
+          },
+          "allPlayers": [
+            {
+              "summonerName": "艾欧剑圣",
+              "riotIdGameName": "艾欧剑圣",
+              "riotIdTagLine": "2048",
+              "team": "ORDER",
+              "level": 11,
+              "isDead": false,
+              "respawnTimer": 0,
+              "rawChampionName": "game_character_displayname_Aatrox",
+              "scores": { "kills": 7, "deaths": 2, "assists": 9, "creepScore": 42, "wardScore": 0 },
+              "items": [],
+              "augments": [212]
+            }
+          ]
+        }
+        """;
+        using var doc = System.Text.Json.JsonDocument.Parse(liveJson);
+        var augLookup = new Dictionary<int, (string, string, string, double)>
+        {
+            [212] = ("狂徒快跑", "棱彩", "", 56.2),
+            [318] = ("珠光护手", "棱彩", "", 55.4)
+        };
+        var parsed = MatchEloAdvisor.ParseLiveClientData(doc.RootElement, "16.23.1", augLookup);
+        Assert.Equal("艾欧剑圣#2048", parsed.LocalPlayerRiotId);
+        Assert.Equal("Aatrox", parsed.LocalChampionKey);
+
+        var snap = MatchEloAdvisor.FinalizeSnapshot("InProgress", "对局进行中", "海克斯大乱斗", "国服", true, demo.BlueTeam.ToList(), demo.RedTeam.ToList(), "mayhem", parsed);
+        var local = snap.BlueTeam.FirstOrDefault(p => p.IsLocalPlayer);
+        Assert.NotNull(local);
+        Assert.Equal("艾欧剑圣#2048", local!.RiotId);
+        Assert.Contains(local.Live.Augments, a => a.AugmentId == 212 && a.IsPicked);
+        Assert.Contains(local.Live.Augments, a => a.AugmentId == 318 && a.IsPicked);
+
+        var chibi = new RuneterraVault.Modules.Tools.ViewModels.PetCardVm(new PetDescriptorDto { Id = "chibi-gwen", Alias = "petchibigwen", NameZh = "小小格温" });
+        var standard = new RuneterraVault.Modules.Tools.ViewModels.PetCardVm(new PetDescriptorDto { Id = "yasuo", Alias = "yasuo", NameZh = "疾风剑豪", EnglishName = "Yasuo" });
+        Assert.True(chibi.IsChibi);
+        Assert.False(standard.IsChibi);
+        Assert.Null(typeof(RuneterraVault.Modules.Tools.ViewModels.MatchScoutViewModel).GetProperty("ShowElevationButton"));
+    }
+
+    [Fact]
     public void NavigationRequests_And_Settings_Persist_Safely()
     {
         var rootDir = Path.Combine(Path.GetTempPath(), $"rv-nav-settings-{Guid.NewGuid():N}");

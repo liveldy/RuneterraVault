@@ -62,12 +62,16 @@ if (!isFloating) {
       }
     }
   });
-  canvas.addEventListener('pointerup', () => {
-    if (downPt && !dragged) {
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.button === 0 && downPt && !dragged) {
       window.chrome?.webview?.postMessage({ type: 'pet-poke' });
     }
     downPt = null;
     dragged = false;
+  });
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    window.chrome?.webview?.postMessage({ type: 'pet-contextmenu' });
   });
 }
 
@@ -87,10 +91,27 @@ gltfLoader.setKTX2Loader(ktx2Loader);
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
 let rootGroup = null;
+let gltfSceneRef = null;
 let mixer = null;
 let clips = [];
 let activeAction = null;
 let modelMeshes = [];
+let animatedBones = [];
+let rigidMeshes = [];
+let currentIsChibi = false;
+let targetYaw = 0;
+let currentYaw = 0;
+let baseRestPad = 0.26;
+let baseTargetY = 0.62;
+let baseCamDist = 2.85;
+let camCurrDist = 2.85;
+const camCurrTarget = new THREE.Vector3(0, 0.62, 0);
+const liveBox = new THREE.Box3();
+const liveSize = new THREE.Vector3();
+const liveCenter = new THREE.Vector3();
+const _bonePos = new THREE.Vector3();
+const _rigidBox = new THREE.Box3();
+const _rigidPad = new THREE.Vector3();
 const clock = new THREE.Clock();
 
 const EXPR_MATERIALS = new Set([
@@ -185,7 +206,11 @@ function playClip(hint) {
 
 window.playPetAnimation = (hint) => playClip(hint);
 
-window.loadPetModelFromBase64 = async (b64, defaultHint) => {
+window.setPetFacing = (yawRad) => {
+  targetYaw = Number.isFinite(yawRad) ? Number(yawRad) : 0;
+};
+
+window.loadPetModelFromBase64 = async (b64, defaultHint, isChibi = false) => {
   const statusEl = document.getElementById('status-pill');
   if (statusEl) {
     statusEl.style.display = 'block';
@@ -199,7 +224,7 @@ window.loadPetModelFromBase64 = async (b64, defaultHint) => {
       bytes[i] = binStr.charCodeAt(i);
     }
     const gltf = await gltfLoader.parseAsync(bytes.buffer, './');
-    mountParsedGltf(gltf, defaultHint, statusEl);
+    mountParsedGltf(gltf, defaultHint, statusEl, Boolean(isChibi));
   } catch (err) {
     console.error('loadPetModelFromBase64 error:', err);
     if (statusEl) {
@@ -209,28 +234,54 @@ window.loadPetModelFromBase64 = async (b64, defaultHint) => {
   }
 };
 
-function mountParsedGltf(gltf, defaultHint, statusEl) {
+function getCameraPitchRad() {
+  // TFT Chibi models tilt their head/eyes ~42-45 deg upward for TFT's top-down arena view.
+  // Tilt ONLY for Chibi heroes; non-chibi models keep the normal horizontal angle.
+  if (currentIsChibi) {
+    return THREE.MathUtils.degToRad(isFloating ? 44 : 42);
+  }
+  return THREE.MathUtils.degToRad(isFloating ? 8.5 : 10);
+}
+
+function mountParsedGltf(gltf, defaultHint, statusEl, isChibi = false) {
   if (rootGroup) {
     scene.remove(rootGroup);
     mixer?.stopAllAction();
     rootGroup = null;
+    gltfSceneRef = null;
     mixer = null;
     activeAction = null;
   }
 
+  currentIsChibi = Boolean(isChibi);
+  targetYaw = 0;
+  currentYaw = 0;
+
   rootGroup = new THREE.Group();
+  gltfSceneRef = gltf.scene;
   rootGroup.add(gltf.scene);
 
   modelMeshes = [];
+  const boneSet = new Set();
+  rigidMeshes = [];
   gltf.scene.traverse((obj) => {
+    if (obj.isBone) {
+      boneSet.add(obj);
+    }
     if (obj.isMesh) {
       const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       modelMeshes.push({
         mesh: obj,
         matName: (m?.name || '').trim().toLowerCase(),
       });
+      if (obj.isSkinnedMesh && obj.skeleton?.bones) {
+        for (const b of obj.skeleton.bones) boneSet.add(b);
+      } else {
+        rigidMeshes.push(obj);
+      }
     }
   });
+  animatedBones = Array.from(boneSet);
 
   const box = new THREE.Box3().setFromObject(gltf.scene);
   const size = new THREE.Vector3();
@@ -238,21 +289,34 @@ function mountParsedGltf(gltf, defaultHint, statusEl) {
   box.getSize(size);
   box.getCenter(center);
   const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-  const scale = 1.65 / maxDim;
+  const scale = (isFloating ? 1.24 : 1.56) / maxDim;
   gltf.scene.scale.setScalar(scale);
   gltf.scene.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+
+  const restH = size.y * scale;
+  const restW = Math.max(size.x * scale, size.z * scale);
+  baseRestPad = Math.max(0.24, restH * 0.24);
+  baseTargetY = restH * (currentIsChibi ? 0.56 : 0.50);
+  const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const tanHalfH = tanHalfV * Math.max(0.5, camera.aspect);
+  const fitV = (restH * 0.5 * (isFloating ? 1.38 : 1.20)) / tanHalfV;
+  const fitH = (restW * 0.5 * (isFloating ? 1.38 : 1.20)) / tanHalfH;
+  baseCamDist = Math.max(isFloating ? 2.45 : 2.65, fitV, fitH);
+  camCurrDist = baseCamDist;
+  camCurrTarget.set(0, baseTargetY, 0);
 
   scene.add(rootGroup);
   clips = gltf.animations || [];
   mixer = new THREE.AnimationMixer(gltf.scene);
 
+  const pitch = getCameraPitchRad();
   if (controls) {
-    camera.position.set(0, 1.05, 2.85);
-    controls.target.set(0, 0.68, 0);
+    camera.position.set(0, baseTargetY + baseCamDist * Math.sin(pitch), baseCamDist * Math.cos(pitch));
+    controls.target.set(0, baseTargetY, 0);
     controls.update();
   } else {
-    camera.position.set(0, 0.98, 2.65);
-    camera.lookAt(0, 0.68, 0);
+    camera.position.set(0, baseTargetY + baseCamDist * Math.sin(pitch), baseCamDist * Math.cos(pitch));
+    camera.lookAt(0, baseTargetY, 0);
   }
 
   playClip(defaultHint || 'idle_base,idle');
@@ -263,7 +327,7 @@ function mountParsedGltf(gltf, defaultHint, statusEl) {
   if (statusEl) statusEl.style.display = 'none';
 }
 
-window.loadPetModel = async (modelUrl, defaultHint) => {
+window.loadPetModel = async (modelUrl, defaultHint, isChibi = false) => {
   const statusEl = document.getElementById('status-pill');
   if (statusEl) {
     statusEl.style.display = 'block';
@@ -271,7 +335,7 @@ window.loadPetModel = async (modelUrl, defaultHint) => {
   }
   try {
     const gltf = await gltfLoader.loadAsync(modelUrl);
-    mountParsedGltf(gltf, defaultHint, statusEl);
+    mountParsedGltf(gltf, defaultHint, statusEl, Boolean(isChibi));
   } catch (err) {
     console.error('loadPetModel error:', err);
     if (statusEl) {
@@ -293,6 +357,68 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
+
+  if (rootGroup && gltfSceneRef) {
+    // Smooth 3D turning toward autonomous desktop walking direction
+    let diff = targetYaw - currentYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    currentYaw += diff * Math.min(1, dt * 9.5);
+    rootGroup.rotation.y = currentYaw;
+
+    // Live skeletal bone + rigid prop Box3 tracking in floating mode so jumps/dives never clip
+    if (isFloating) {
+      gltfSceneRef.updateMatrixWorld(true);
+      liveBox.makeEmpty();
+      if (animatedBones.length > 0) {
+        for (let i = 0; i < animatedBones.length; i++) {
+          _bonePos.setFromMatrixPosition(animatedBones[i].matrixWorld);
+          liveBox.expandByPoint(_bonePos);
+        }
+        _rigidPad.set(baseRestPad, baseRestPad * 1.15, baseRestPad);
+        liveBox.min.sub(_rigidPad);
+        liveBox.max.add(_rigidPad);
+      }
+      for (let i = 0; i < rigidMeshes.length; i++) {
+        const rm = rigidMeshes[i];
+        if (!rm.visible || !rm.geometry) continue;
+        if (!rm.geometry.boundingBox) rm.geometry.computeBoundingBox();
+        if (rm.geometry.boundingBox) {
+          _rigidBox.copy(rm.geometry.boundingBox).applyMatrix4(rm.matrixWorld);
+          liveBox.union(_rigidBox);
+        }
+      }
+      if (liveBox.isEmpty()) liveBox.setFromObject(gltfSceneRef);
+
+      liveBox.getSize(liveSize);
+      liveBox.getCenter(liveCenter);
+
+      const sphereR = Math.max(0.35, Math.hypot(liveSize.x, liveSize.y, liveSize.z) * 0.5);
+      const halfFovV = THREE.MathUtils.degToRad(camera.fov) * 0.5;
+      const halfFovH = Math.atan(Math.tan(halfFovV) * Math.max(0.5, camera.aspect));
+      const sinMin = Math.max(0.18, Math.sin(Math.min(halfFovV, halfFovH)));
+      const needSphere = (sphereR * 0.96) / sinMin;
+      const desiredDist = Math.max(baseCamDist, needSphere);
+      const desiredTargetY = Math.max(baseTargetY * 0.85, liveCenter.y);
+      const desiredTargetX = liveCenter.x * 0.85;
+
+      const distRate = desiredDist > camCurrDist ? 14.0 : 4.5;
+      const alphaD = 1 - Math.exp(-dt * distRate);
+      const alphaC = 1 - Math.exp(-dt * 12.0);
+      camCurrDist += (desiredDist - camCurrDist) * alphaD;
+      camCurrTarget.x += (desiredTargetX - camCurrTarget.x) * alphaC;
+      camCurrTarget.y += (desiredTargetY - camCurrTarget.y) * alphaC;
+
+      const pitch = getCameraPitchRad();
+      camera.position.set(
+        camCurrTarget.x,
+        camCurrTarget.y + camCurrDist * Math.sin(pitch),
+        camCurrDist * Math.cos(pitch)
+      );
+      camera.lookAt(camCurrTarget.x, camCurrTarget.y, 0);
+    }
+  }
+
   if (controls) controls.update();
   renderer.render(scene, camera);
 }

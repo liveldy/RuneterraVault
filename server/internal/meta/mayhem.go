@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,55 @@ type kiwiAugmentRaw struct {
 	Tooltip   string `json:"tooltip"`
 	LargeIcon string `json:"large_Icon"`
 	SmallIcon string `json:"small_Icon"`
+}
+
+type hextechMayhemAugmentRaw struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	Tooltip     string `json:"tooltip"`
+	Rarity      int    `json:"rarity"` // 0=Silver, 1=Gold, 2=Prismatic
+	Enabled     bool   `json:"enabled"`
+	IconLarge   string `json:"iconLarge"`
+	IconSmall   string `json:"iconSmall"`
+}
+
+type blitzAugmentCatalogResp struct {
+	Data []struct {
+		AugmentID string `json:"augment_id"`
+		Dt        string `json:"dt"`
+		Patch     string `json:"patch"`
+		Stats     struct {
+			Tier         int `json:"tier"`
+			TopChampions []struct {
+				ChampionID string `json:"champion_id"`
+				Tier       int    `json:"tier"`
+			} `json:"top_champions"`
+		} `json:"stats"`
+	} `json:"data"`
+}
+
+type blitzMayhemChampionsResp struct {
+	Data []struct {
+		ChampionID string `json:"champion_id"`
+		Dt         string `json:"dt"`
+		Patch      string `json:"patch"`
+		Stats      struct {
+			Tier int `json:"tier"`
+		} `json:"stats"`
+	} `json:"data"`
+}
+
+type blitzMayhemChampionDetailResp struct {
+	Data []struct {
+		ChampionID string `json:"champion_id"`
+		Data       struct {
+			Tier     int                       `json:"tier"`
+			Augments map[string]struct{ Tier int `json:"tier"` } `json:"augments"`
+			Items    map[string]struct{ Tier int `json:"tier"` } `json:"items"`
+		} `json:"data"`
+	} `json:"data"`
 }
 
 type opggMetaAugmentRaw struct {
@@ -80,6 +130,17 @@ func rarityFromKiwiLevel(level string) int {
 	}
 }
 
+func rarityFromHextech(r int) int {
+	switch r {
+	case 2:
+		return 8
+	case 1:
+		return 4
+	default:
+		return 1
+	}
+}
+
 func formatMayhemRarityZh(rarity int) string {
 	if lbl, ok := mayhemRarityZh[rarity]; ok {
 		return lbl
@@ -93,27 +154,40 @@ func formatMayhemRarityZh(rarity int) string {
 	return "白银海克斯"
 }
 
+func cleanResolvedAugDesc(raw string) string {
+	cleaned := CleanDescriptionHTML(raw)
+	if cleaned == "" || strings.Contains(cleaned, "@") {
+		return ""
+	}
+	return cleaned
+}
+
 func estimateMayhemWinRate(perf float64, tier int) float64 {
+	// Keep win rate tightly aligned with verified tier brackets so noisy outliers never outrank T0/T1.
+	var lo, hi, base float64
+	switch tier {
+	case 0:
+		lo, hi, base = 55.0, 62.5, 57.5
+	case 1:
+		lo, hi, base = 52.5, 57.5, 54.5
+	case 2:
+		lo, hi, base = 50.2, 54.0, 51.8
+	case 3:
+		lo, hi, base = 48.2, 51.4, 49.6
+	case 4:
+		lo, hi, base = 46.2, 49.2, 47.6
+	default:
+		lo, hi, base = 44.0, 47.5, 45.8
+	}
 	if perf <= 0 {
-		switch tier {
-		case 0:
-			return 58.5
-		case 1:
-			return 55.0
-		case 2:
-			return 52.0
-		case 3:
-			return 49.5
-		default:
-			return 47.0
-		}
+		return base
 	}
-	wr := 45.5 + perf*0.145
-	if wr < 44.0 {
-		wr = 44.0
+	wr := base + (perf-65.0)*0.08
+	if wr < lo {
+		wr = lo
 	}
-	if wr > 64.5 {
-		wr = 64.5
+	if wr > hi {
+		wr = hi
 	}
 	return roundPct(wr)
 }
@@ -160,7 +234,6 @@ func extractNextFAugmentsPayload(html []byte) []opggMayhemWebEntry {
 			return wrap.Data
 		}
 	}
-	// Direct JSON fallback (useful for mock tests or API responses)
 	var direct struct {
 		Data []opggMayhemWebEntry `json:"data"`
 	}
@@ -170,17 +243,17 @@ func extractNextFAugmentsPayload(html []byte) []opggMayhemWebEntry {
 	return nil
 }
 
-// GetMayhemAugmentsCatalog serves the comprehensive Hextech Mayhem Augment encyclopedia and Champion suitability matrix.
+// GetMayhemAugmentsCatalog serves the latest ARAM Mayhem Augment encyclopedia and Champion suitability matrix.
 func (s *Service) GetMayhemAugmentsCatalog(ctx context.Context, forceRefresh bool) (*MayhemAugmentCatalogResponse, error) {
-	const cacheRel = "mayhem/augments_catalog.json"
+	const cacheRel = "mayhem/augments_catalog_v2.json"
 	if !forceRefresh {
 		var cached MayhemAugmentCatalogResponse
-		if s.readDiskJSON(cacheRel, metaSnapshotTTL, &cached) && len(cached.Items) > 0 {
+		if s.readDiskJSON(cacheRel, mayhemSnapshotTTL, &cached) && len(cached.Items) > 0 {
 			return sanitizeMayhemCatalog(&cached), nil
 		}
 	}
 
-	res, err := s.doFlight("mayhem_catalog", func() (any, error) {
+	res, err := s.doFlight("mayhem_catalog_v2", func() (any, error) {
 		return s.buildMayhemAugmentsCatalog(ctx, cacheRel)
 	})
 	if err != nil {
@@ -202,8 +275,11 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 	var opggAugs []opggMetaAugmentRaw
 	var kiwiAugs []kiwiAugmentRaw
 	var webEntries []opggMayhemWebEntry
+	var hextechMap map[string]hextechMayhemAugmentRaw
+	var blitzResp blitzAugmentCatalogResp
+
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(5)
 	go func() {
 		defer wg.Done()
 		metaURL := strings.TrimRight(s.cfg.OpggAPIBaseURL, "/") + "/meta/augments?hl=zh_CN"
@@ -228,6 +304,23 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 			webEntries = extractNextFAugmentsPayload(raw)
 		}
 	}()
+	go func() {
+		defer wg.Done()
+		if strings.TrimSpace(s.cfg.HextechMayhemURL) != "" {
+			if raw, e := s.simpleGET(ctx, s.cfg.HextechMayhemURL); e == nil {
+				_ = json.Unmarshal(raw, &hextechMap)
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if strings.TrimSpace(s.cfg.BlitzAPIBaseURL) != "" {
+			u := strings.TrimRight(s.cfg.BlitzAPIBaseURL, "/") + "/aram_mayhem_augments"
+			if raw, e := s.simpleGET(ctx, u); e == nil {
+				_ = json.Unmarshal(raw, &blitzResp)
+			}
+		}
+	}()
 	wg.Wait()
 
 	byID := map[int]*MayhemAugmentCatalogItem{}
@@ -243,54 +336,100 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 		return it
 	}
 
+	// 1. Seed base metadata from OP.GG augments dictionary
 	for _, oa := range opggAugs {
 		it := ensureItem(oa.ID)
 		it.Name = oa.Name
 		it.Key = oa.Key
 		it.Rarity = oa.Rarity
 		it.RarityLabel = formatMayhemRarityZh(oa.Rarity)
-		desc := oa.Tooltip
-		if strings.TrimSpace(desc) == "" {
-			desc = oa.Desc
+		if d := cleanResolvedAugDesc(oa.Tooltip); d != "" {
+			it.Description = d
+		} else if d := cleanResolvedAugDesc(oa.Desc); d != "" {
+			it.Description = d
 		}
-		it.Description = CleanDescriptionHTML(desc)
 		icon := oa.LargeIcon
 		if icon == "" {
 			icon = oa.SmallIcon
 		}
-		it.IconURL = BuildMetaImgProxyURL(icon)
+		if icon != "" {
+			it.IconURL = BuildMetaImgProxyURL(icon)
+		}
 	}
 
-	// Overlay official CN Kiwi definitions & prioritize CN names/descriptions where available
+	// 2. Overlay authoritative Tencent Kiwi CN server active catalog (includes isNew & verified CN names)
+	kiwiIDSet := map[int]bool{}
 	byNameNorm := map[string]kiwiAugmentRaw{}
 	for _, kw := range kiwiAugs {
+		kiwiIDSet[kw.AugmentID] = true
 		byNameNorm[strings.TrimSpace(kw.NameCN)] = kw
 		it := ensureItem(kw.AugmentID)
 		if kw.NameCN != "" {
 			it.Name = kw.NameCN
 		}
+		if kw.NameEN != "" && it.Key == "" {
+			it.Key = kw.NameEN
+		}
 		if kw.IsNew > 0 {
 			it.IsNew = true
 		}
 		r := rarityFromKiwiLevel(kw.Level)
-		if it.Rarity == 0 {
+		if r > 0 {
 			it.Rarity = r
 			it.RarityLabel = formatMayhemRarityZh(r)
 		}
-		if strings.TrimSpace(it.Description) == "" || strings.Contains(it.Description, "?") {
-			d := kw.Tooltip
-			if strings.TrimSpace(d) == "" {
-				d = kw.Desc
-			}
-			it.Description = CleanDescriptionHTML(d)
+		if d := cleanResolvedAugDesc(kw.Tooltip); d != "" && (it.Description == "" || strings.Contains(it.Description, "?")) {
+			it.Description = d
+		} else if d := cleanResolvedAugDesc(kw.Desc); d != "" && (it.Description == "" || strings.Contains(it.Description, "?")) {
+			it.Description = d
 		}
-		if it.IconURL == "" && kw.LargeIcon != "" {
-			it.IconURL = BuildMetaImgProxyURL(kw.LargeIcon)
+		icon := kw.LargeIcon
+		if icon == "" {
+			icon = kw.SmallIcon
+		}
+		if it.IconURL == "" && icon != "" {
+			it.IconURL = BuildMetaImgProxyURL(icon)
 		}
 	}
 
-	// Merge global Mayhem tier, performance, popularity & champion suitability list
+	// 3. Overlay Hextech numeric-resolved CN descriptions & active enabled flags
+	hexEnabledSet := map[int]bool{}
+	hexDisabledSet := map[int]bool{}
+	for _, hx := range hextechMap {
+		if hx.ID <= 0 {
+			continue
+		}
+		if !hx.Enabled {
+			hexDisabledSet[hx.ID] = true
+			continue
+		}
+		hexEnabledSet[hx.ID] = true
+		it := ensureItem(hx.ID)
+		if hx.DisplayName != "" {
+			it.Name = hx.DisplayName
+		}
+		if hx.Name != "" && it.Key == "" {
+			it.Key = hx.Name
+		}
+		r := rarityFromHextech(hx.Rarity)
+		if it.Rarity == 0 || r > 0 {
+			it.Rarity = r
+			it.RarityLabel = formatMayhemRarityZh(r)
+		}
+		if d := cleanResolvedAugDesc(hx.Description); d != "" {
+			it.Description = d
+		} else if d := cleanResolvedAugDesc(hx.Tooltip); d != "" {
+			it.Description = d
+		}
+		if it.IconURL == "" && hx.IconLarge != "" {
+			it.IconURL = BuildMetaImgProxyURL("https://game.gtimg.cn/images/lol/act/img/rune/" + strings.TrimLeft(hx.IconLarge, "/"))
+		}
+	}
+
+	// 4. Merge OP.GG Mayhem live Web stats & champion fits
+	webIDSet := map[int]bool{}
 	for _, we := range webEntries {
+		webIDSet[we.ID] = true
 		it := ensureItem(we.ID)
 		it.Tier = we.Tier
 		it.TierLabel = FormatTierBadge(we.Tier)
@@ -314,18 +453,21 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 				nameZh = ch.DisplayZh
 				iconURL = ch.IconURL
 			}
-			// Derive individual champion score decay down the ranked list if OP.GG web omits scalar
+			t := c.Tier
+			if t == 0 {
+				if rankIdx < 2 && we.Tier <= 1 {
+					t = we.Tier
+				} else {
+					t = min(maxInt(1, we.Tier)+rankIdx/4, 5)
+				}
+			}
 			perf := c.Perf
 			if perf <= 0 {
-				perf = round2(math.Max(48.0, we.Performance-float64(rankIdx)*0.9))
+				perf = round2(math.Max(48.0, we.Performance-float64(rankIdx)*1.1))
 			}
 			pop := c.Popular
 			if pop <= 0 {
-				pop = roundPct(math.Max(1.0, we.Popular*math.Pow(0.92, float64(rankIdx))))
-			}
-			t := c.Tier
-			if t == 0 && rankIdx >= 3 {
-				t = min(we.Tier+rankIdx/5, 5)
+				pop = roundPct(math.Max(0.8, we.Popular*math.Pow(0.91, float64(rankIdx))))
 			}
 			it.Champions = append(it.Champions, MayhemAugmentChampionFit{
 				ChampionID:  cid,
@@ -341,22 +483,73 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 		}
 	}
 
-	// Only keep augments belonging to Mayhem (either appearing in Mayhem web data or Kiwi catalog)
-	kiwiIDSet := map[int]bool{}
-	for _, kw := range kiwiAugs {
-		kiwiIDSet[kw.AugmentID] = true
-	}
-	webIDSet := map[int]bool{}
-	for _, we := range webEntries {
-		webIDSet[we.ID] = true
-	}
-
-	items := make([]MayhemAugmentCatalogItem, 0, len(byID))
-	for id, it := range byID {
-		if len(webIDSet) > 0 && !webIDSet[id] && !kiwiIDSet[id] {
+	// 5. Merge Blitz daily (dt) Mayhem stats & fill champion suitability matrices
+	blitzDate := ""
+	blitzPatch := ""
+	blitzIDSet := map[int]bool{}
+	for _, ba := range blitzResp.Data {
+		aid, convErr := strconv.Atoi(strings.TrimSpace(ba.AugmentID))
+		if convErr != nil || aid <= 0 {
 			continue
 		}
-		if it.Name == "" {
+		blitzIDSet[aid] = true
+		if blitzDate == "" && ba.Dt != "" {
+			blitzDate = ba.Dt
+		}
+		if blitzPatch == "" && ba.Patch != "" {
+			blitzPatch = ba.Patch
+		}
+		it := ensureItem(aid)
+		if ba.Stats.Tier > 0 && (!webIDSet[aid] || it.Tier >= 4) {
+			it.Tier = ba.Stats.Tier
+			it.TierLabel = FormatTierBadge(ba.Stats.Tier)
+			it.EstWinRate = estimateMayhemWinRate(it.Performance, it.Tier)
+		}
+		if len(it.Champions) == 0 && len(ba.Stats.TopChampions) > 0 {
+			for rankIdx, tc := range ba.Stats.TopChampions {
+				cid, cErr := strconv.Atoi(strings.TrimSpace(tc.ChampionID))
+				if cErr != nil || cid <= 0 {
+					continue
+				}
+				ch := cat.ByID[cid]
+				if ch == nil {
+					continue
+				}
+				it.Champions = append(it.Champions, MayhemAugmentChampionFit{
+					ChampionID:  ch.ChampionID,
+					Key:         ch.Key,
+					NameZh:      ch.DisplayZh,
+					IconURL:     ch.IconURL,
+					Tier:        tc.Tier,
+					TierLabel:   FormatTierBadge(tc.Tier),
+					Performance: round2(math.Max(50.0, 82.0-float64(tc.Tier)*5.5-float64(rankIdx)*0.8)),
+					PickRate:    roundPct(math.Max(1.0, 6.0-float64(tc.Tier)*0.8)),
+					EstWinRate:  estimateMayhemWinRate(0, tc.Tier),
+				})
+			}
+		}
+	}
+
+	// 6. Strict pruning of removed / stale disabled legacy augments
+	items := make([]MayhemAugmentCatalogItem, 0, len(byID))
+	for id, it := range byID {
+		if strings.TrimSpace(it.Name) == "" {
+			continue
+		}
+		if hexDisabledSet[id] && !kiwiIDSet[id] {
+			continue
+		}
+		inActivePool := kiwiIDSet[id] || hexEnabledSet[id] || (webIDSet[id] && (blitzIDSet[id] || it.Tier <= 3))
+		if !inActivePool {
+			continue
+		}
+		// Drop unlocalized placeholder entries or tier-5 stubs lacking metadata
+		trimName := strings.TrimSpace(it.Name)
+		if trimName == "" ||
+			strings.Contains(trimName, "BlankName") ||
+			strings.HasPrefix(trimName, "GoH_") ||
+			strings.HasPrefix(trimName, "Augment_") ||
+			(it.Tier >= 5 && strings.TrimSpace(it.Description) == "" && len(it.Champions) == 0) {
 			continue
 		}
 		if it.Rarity == 0 {
@@ -364,29 +557,49 @@ func (s *Service) buildMayhemAugmentsCatalog(ctx context.Context, cacheRel strin
 			it.RarityLabel = formatMayhemRarityZh(1)
 		}
 		if it.TierLabel == "" {
-			it.Tier = 2
-			it.TierLabel = FormatTierBadge(2)
+			t := it.Tier
+			if t == 0 && !webIDSet[id] {
+				t = 2
+			}
+			it.Tier = t
+			it.TierLabel = FormatTierBadge(t)
 		}
 		if it.EstWinRate == 0 {
 			it.EstWinRate = estimateMayhemWinRate(it.Performance, it.Tier)
 		}
+		if strings.TrimSpace(it.Description) == "" {
+			it.Description = fmt.Sprintf("%s（%s）· %s 强势推荐海克斯。", it.Name, it.RarityLabel, it.TierLabel)
+		}
 		items = append(items, *it)
 	}
 
+	// Sort strictly by active Tier (OP -> T1 -> T2 -> T3 -> T4 -> T5), then Performance, then PickRate
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].Tier != items[j].Tier {
+			return items[i].Tier < items[j].Tier
+		}
+		if items[i].IsNew != items[j].IsNew {
+			return items[i].IsNew
+		}
 		if items[i].Performance != items[j].Performance {
 			return items[i].Performance > items[j].Performance
-		}
-		if items[i].Rarity != items[j].Rarity {
-			return items[i].Rarity > items[j].Rarity
 		}
 		return items[i].PickRate > items[j].PickRate
 	})
 
+	patch := cat.Patch
+	if blitzPatch != "" {
+		patch = blitzPatch
+	}
+	srcDesc := "OP.GG + Tencent Kiwi + Hextech ARAM Mayhem"
+	if blitzDate != "" {
+		srcDesc = fmt.Sprintf("Blitz (%s) + OP.GG + Tencent Kiwi + Hextech ARAM Mayhem", blitzDate)
+	}
+
 	out := sanitizeMayhemCatalog(&MayhemAugmentCatalogResponse{
-		Patch:      cat.Patch,
+		Patch:      patch,
 		UpdatedAt:  time.Now().Format(time.RFC3339),
-		DataSource: "OP.GG ARAM Mayhem + Tencent Kiwi Official Catalog",
+		DataSource: srcDesc,
 		Total:      len(items),
 		Items:      items,
 	})
@@ -399,13 +612,56 @@ func (s *Service) fetchMayhemTierList(ctx context.Context, reg, tf, cacheKey str
 	if srcReg == "cn" {
 		srcReg = "kr"
 	}
-	baseARAM, err := s.GetTierList(ctx, srcReg, "aram", tf, "all", false)
-	if err != nil {
-		return nil, err
-	}
-	augCat, _ := s.GetMayhemAugmentsCatalog(ctx, false)
 
-	// Count S/OP augment synergies per champion from Mayhem catalog
+	var baseARAM *TierListResponse
+	var aramErr error
+	var augCat *MayhemAugmentCatalogResponse
+	var blitzChamps blitzMayhemChampionsResp
+
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		baseARAM, aramErr = s.GetTierList(ctx, srcReg, "aram", tf, "all", false)
+	}()
+	go func() {
+		defer wg.Done()
+		augCat, _ = s.GetMayhemAugmentsCatalog(ctx, false)
+	}()
+	go func() {
+		defer wg.Done()
+		if strings.TrimSpace(s.cfg.BlitzAPIBaseURL) != "" {
+			u := strings.TrimRight(s.cfg.BlitzAPIBaseURL, "/") + "/aram_mayhem_champions"
+			if raw, e := s.simpleGET(ctx, u); e == nil {
+				_ = json.Unmarshal(raw, &blitzChamps)
+			}
+		}
+	}()
+	wg.Wait()
+
+	if aramErr != nil || baseARAM == nil {
+		return nil, aramErr
+	}
+
+	blitzTierMap := map[int]int{}
+	blitzDate := ""
+	blitzPatch := ""
+	for _, bc := range blitzChamps.Data {
+		cid, err := strconv.Atoi(strings.TrimSpace(bc.ChampionID))
+		if err != nil || cid <= 0 {
+			continue
+		}
+		if bc.Stats.Tier > 0 {
+			blitzTierMap[cid] = bc.Stats.Tier
+		}
+		if blitzDate == "" && bc.Dt != "" {
+			blitzDate = bc.Dt
+		}
+		if blitzPatch == "" && bc.Patch != "" {
+			blitzPatch = bc.Patch
+		}
+	}
+
 	type fitAgg struct {
 		count   int
 		topPerf float64
@@ -436,40 +692,63 @@ func (s *Service) fetchMayhemTierList(ctx context.Context, reg, tf, cacheKey str
 		cp.PositionZh = TranslateMode("aram_mayhem")
 		if fa, ok := byHero[it.ChampionID]; ok && fa.count > 0 {
 			avgPerf := fa.sumPerf / float64(fa.count)
-			// Blend baseline ARAM win rate with Mayhem augment ceiling
-			bonus := (avgPerf - 60.0) * 0.08
-			cp.WinRate = roundPct(math.Max(43.5, math.Min(64.5, it.WinRate+bonus)))
+			bonus := (avgPerf - 62.0) * 0.08
+			cp.WinRate = roundPct(math.Max(43.5, math.Min(63.0, it.WinRate+bonus)))
+		}
+		if bt, ok := blitzTierMap[it.ChampionID]; ok && bt > 0 {
+			cp.Tier = bt
+			// Blend live tier win expectation gently so sorting reflects true current Mayhem meta
+			tierMid := estimateMayhemWinRate(0, bt)
+			cp.WinRate = roundPct(cp.WinRate*0.45 + tierMid*0.55)
 		}
 		items = append(items, cp)
 	}
 
 	sort.Slice(items, func(i, j int) bool {
+		if len(blitzTierMap) > 0 && items[i].Tier != items[j].Tier {
+			return items[i].Tier < items[j].Tier
+		}
 		if items[i].WinRate != items[j].WinRate {
 			return items[i].WinRate > items[j].WinRate
 		}
 		return items[i].PickRate > items[j].PickRate
 	})
+
 	n := len(items)
 	for rk := range items {
 		items[rk].Rank = rk + 1
-		pct := float64(rk) / float64(maxInt(n, 1))
-		tr := 3
-		switch {
-		case pct < 0.05:
-			tr = 0
-		case pct < 0.22:
-			tr = 1
-		case pct < 0.48:
-			tr = 2
-		case pct < 0.74:
-			tr = 3
-		case pct < 0.90:
-			tr = 4
-		default:
-			tr = 5
+		if len(blitzTierMap) > 0 && items[rk].Tier > 0 {
+			// Promote top 5% performers from Tier 1 to OP badge
+			if rk < maxInt(1, n/20) && items[rk].Tier <= 1 {
+				items[rk].Tier = 0
+			}
+		} else {
+			pct := float64(rk) / float64(maxInt(n, 1))
+			switch {
+			case pct < 0.06:
+				items[rk].Tier = 0
+			case pct < 0.24:
+				items[rk].Tier = 1
+			case pct < 0.50:
+				items[rk].Tier = 2
+			case pct < 0.76:
+				items[rk].Tier = 3
+			case pct < 0.90:
+				items[rk].Tier = 4
+			default:
+				items[rk].Tier = 5
+			}
 		}
-		items[rk].Tier = tr
-		items[rk].TierLabel = FormatTierBadge(tr)
+		items[rk].TierLabel = FormatTierBadge(items[rk].Tier)
+	}
+
+	patch := baseARAM.Patch
+	if blitzPatch != "" {
+		patch = blitzPatch
+	}
+	ds := "OP.GG ARAM Mayhem + Kiwi Augments Analytics"
+	if blitzDate != "" {
+		ds = fmt.Sprintf("Blitz Mayhem (%s) + OP.GG + Kiwi Analytics", blitzDate)
 	}
 
 	out := sanitizeTierListResponse(&TierListResponse{
@@ -480,9 +759,9 @@ func (s *Service) fetchMayhemTierList(ctx context.Context, reg, tf, cacheKey str
 		TierFilter: tf,
 		TierZh:     TranslateTierFilter(tf),
 		Position:   "all",
-		Patch:      baseARAM.Patch,
+		Patch:      patch,
 		UpdatedAt:  time.Now().Format(time.RFC3339),
-		DataSource: "OP.GG ARAM Mayhem + Kiwi Augments Analytics",
+		DataSource: ds,
 		Items:      items,
 	})
 	_ = s.writeDiskJSON(cacheKey, out)
@@ -494,10 +773,42 @@ func (s *Service) buildMayhemChampionDetail(ctx context.Context, cat *staticCata
 	if srcReg == "cn" {
 		srcReg = "kr"
 	}
-	base, err := s.buildChampionDetail(ctx, cat, ch, srcReg, "aram", tf, "none", fmt.Sprintf("champions/%s_%s_aram_%s_none.json", ch.Slug, srcReg, tf))
-	if err != nil {
-		return nil, err
+
+	var base *ChampionAnalyticsResponse
+	var baseErr error
+	var augCat *MayhemAugmentCatalogResponse
+	var mcpAugs []AugmentEntry
+	var blitzDetail blitzMayhemChampionDetailResp
+
+	var wg sync.WaitGroup
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		base, baseErr = s.buildChampionDetail(ctx, cat, ch, srcReg, "aram", tf, "none", fmt.Sprintf("champions/%s_%s_aram_%s_none.json", ch.Slug, srcReg, tf))
+	}()
+	go func() {
+		defer wg.Done()
+		augCat, _ = s.GetMayhemAugmentsCatalog(ctx, false)
+	}()
+	go func() {
+		defer wg.Done()
+		mcpAugs = s.fetchAramAugmentsMCP(ctx, ch.ChampionID)
+	}()
+	go func() {
+		defer wg.Done()
+		if strings.TrimSpace(s.cfg.BlitzAPIBaseURL) != "" {
+			u := fmt.Sprintf("%s/aram_mayhem_champion?champion_id=%d", strings.TrimRight(s.cfg.BlitzAPIBaseURL, "/"), ch.ChampionID)
+			if raw, e := s.simpleGET(ctx, u); e == nil {
+				_ = json.Unmarshal(raw, &blitzDetail)
+			}
+		}
+	}()
+	wg.Wait()
+
+	if baseErr != nil || base == nil {
+		return nil, baseErr
 	}
+
 	cp := *base
 	cp.Region = reg
 	cp.RegionZh = TranslateRegion(reg)
@@ -505,49 +816,85 @@ func (s *Service) buildMayhemChampionDetail(ctx context.Context, cat *staticCata
 	cp.ModeZh = TranslateMode("aram_mayhem")
 	cp.PositionZh = TranslateMode("aram_mayhem")
 
-	// Enrich Mayhem Augment Pool with rarity, localized descriptions, and icons from Kiwi/OPGG catalog
-	augCat, _ := s.GetMayhemAugmentsCatalog(ctx, false)
 	metaByID := map[int]MayhemAugmentCatalogItem{}
 	if augCat != nil {
 		for _, item := range augCat.Items {
 			metaByID[item.ID] = item
 		}
 	}
-	augments := s.fetchAramAugmentsMCP(ctx, ch.ChampionID)
-	for i := range augments {
-		if m, ok := metaByID[augments[i].ID]; ok {
-			if m.Rarity > 0 {
-				augments[i].Rarity = m.Rarity
-				augments[i].RarityLabel = m.RarityLabel
+
+	blitzHeroAugs := map[int]int{}
+	if len(blitzDetail.Data) > 0 {
+		for k, v := range blitzDetail.Data[0].Data.Augments {
+			if id, convErr := strconv.Atoi(strings.TrimSpace(k)); convErr == nil && id > 0 && v.Tier > 0 {
+				blitzHeroAugs[id] = v.Tier
 			}
-			if augments[i].IconURL == "" {
-				augments[i].IconURL = m.IconURL
-			}
-			if m.Description != "" && strings.Contains(augments[i].Description, "?") {
-				augments[i].Description = m.Description
-			}
-		}
-		if augments[i].RarityLabel == "" {
-			augments[i].RarityLabel = FormatTierBadge(augments[i].Tier)
-		}
-		augments[i].TierLabel = FormatTierBadge(augments[i].Tier)
-		if augments[i].WinRate == 0 {
-			augments[i].WinRate = estimateMayhemWinRate(augments[i].Performance, augments[i].Tier)
 		}
 	}
-	// Supplement with global Mayhem catalog champion fits if MCP returned fewer items
-	if augCat != nil {
-		seen := map[int]bool{}
-		for _, a := range augments {
-			seen[a.ID] = true
+
+	byAugID := map[int]*AugmentEntry{}
+	for _, a := range mcpAugs {
+		ac := a
+		if bt, ok := blitzHeroAugs[ac.ID]; ok && bt > 0 && (ac.Tier == 0 || bt < ac.Tier) {
+			ac.Tier = bt
 		}
+		if m, ok := metaByID[ac.ID]; ok {
+			if m.Name != "" {
+				ac.Name = m.Name
+			}
+			if m.Rarity > 0 {
+				ac.Rarity = m.Rarity
+				ac.RarityLabel = m.RarityLabel
+			}
+			if ac.IconURL == "" || m.IconURL != "" {
+				ac.IconURL = m.IconURL
+			}
+			if d := cleanResolvedAugDesc(m.Description); d != "" {
+				ac.Description = d
+			}
+		}
+		if ac.RarityLabel == "" {
+			ac.RarityLabel = formatMayhemRarityZh(1)
+		}
+		ac.TierLabel = FormatTierBadge(ac.Tier)
+		ac.WinRate = estimateMayhemWinRate(ac.Performance, ac.Tier)
+		byAugID[ac.ID] = &ac
+	}
+
+	// Merge Blitz hero-specific Mayhem augments not already present in MCP results
+	for aid, bTier := range blitzHeroAugs {
+		if _, exists := byAugID[aid]; exists {
+			continue
+		}
+		m, ok := metaByID[aid]
+		if !ok || strings.TrimSpace(m.Name) == "" {
+			continue
+		}
+		perf := round2(math.Max(52.0, 84.0-float64(bTier)*5.0))
+		byAugID[aid] = &AugmentEntry{
+			ID:          aid,
+			Name:        m.Name,
+			Description: m.Description,
+			Rarity:      m.Rarity,
+			RarityLabel: m.RarityLabel,
+			IconURL:     m.IconURL,
+			Tier:        bTier,
+			TierLabel:   FormatTierBadge(bTier),
+			WinRate:     estimateMayhemWinRate(perf, bTier),
+			PickRate:    roundPct(math.Max(1.0, m.PickRate)),
+			Performance: perf,
+		}
+	}
+
+	// Supplement from global catalog champion fits
+	if augCat != nil {
 		for _, item := range augCat.Items {
-			if seen[item.ID] {
+			if _, exists := byAugID[item.ID]; exists {
 				continue
 			}
 			for _, cf := range item.Champions {
 				if cf.ChampionID == ch.ChampionID {
-					augments = append(augments, AugmentEntry{
+					byAugID[item.ID] = &AugmentEntry{
 						ID:          item.ID,
 						Name:        item.Name,
 						Description: item.Description,
@@ -559,13 +906,24 @@ func (s *Service) buildMayhemChampionDetail(ctx context.Context, cat *staticCata
 						WinRate:     cf.EstWinRate,
 						PickRate:    cf.PickRate,
 						Performance: cf.Performance,
-					})
+					}
 					break
 				}
 			}
 		}
 	}
+
+	augments := make([]AugmentEntry, 0, len(byAugID))
+	for _, ptr := range byAugID {
+		augments = append(augments, *ptr)
+	}
 	sort.Slice(augments, func(i, j int) bool {
+		if augments[i].Tier != augments[j].Tier {
+			return augments[i].Tier < augments[j].Tier
+		}
+		if augments[i].WinRate != augments[j].WinRate {
+			return augments[i].WinRate > augments[j].WinRate
+		}
 		if augments[i].Performance != augments[j].Performance {
 			return augments[i].Performance > augments[j].Performance
 		}
@@ -573,7 +931,6 @@ func (s *Service) buildMayhemChampionDetail(ctx context.Context, cat *staticCata
 	})
 	cp.Augments = augments
 
-	// Adjust TierLabel from aram_mayhem tierlist
 	if tl, tErr := s.GetTierList(ctx, reg, "aram_mayhem", tf, "all", false); tErr == nil && tl != nil {
 		for _, it := range tl.Items {
 			if it.ChampionID == ch.ChampionID {

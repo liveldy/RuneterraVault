@@ -12,7 +12,7 @@ public sealed class EsportsVaultModule : IVaultModule
         Id: "esports",
         DisplayName: "赛事",
         EnglishName: "LoL Esports",
-        Version: "1.0.0",
+        Version: "1.0.1",
         Category: "Worlds & MSI",
         Description: "全球总决赛 (Worlds)、季中冠军赛 (MSI) 完整战绩、战队阵容、BP数据与职业选手全景档案",
         Status: VaultModuleStatus.Active,

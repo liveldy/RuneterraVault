@@ -411,6 +411,13 @@ public static class UiVerifyRunner
                         if (toolsFe is RuneterraVault.Modules.Tools.Views.ToolsView tv)
                         {
                             await tv.CapturePetPreviewAsync(Path.Combine(outDir, "19g_tools_pet_3d.png"));
+                            toolsVm.Pet.ToggleFloatingPetCommand.Execute(null);
+                            await Task.Delay(1300);
+                            toolsVm.Pet.TriggerActionCommand.Execute("dive_in,dive_out");
+                            await Task.Delay(450);
+                            await tv.CaptureFloatingPetAsync(Path.Combine(outDir, "19h_tools_pet_floating_dive_3d.png"));
+                            toolsVm.Pet.ToggleFloatingPetCommand.Execute(null);
+                            await Task.Delay(250);
                         }
                     }
                 }

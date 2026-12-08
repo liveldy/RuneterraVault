@@ -245,7 +245,9 @@ export const MetaView: React.FC<MetaViewProps> = ({ navRequest }) => {
   const filteredAugments = useMemo(() => {
     const q = augQuery.trim().toLowerCase();
     return augments.filter((a) => {
-      if (augRarity > 0 && a.rarity !== augRarity) return false;
+      if (augRarity === 8 && a.rarity !== 8 && !a.rarity_label?.includes('棱彩')) return false;
+      if (augRarity === 4 && a.rarity !== 4 && !a.rarity_label?.includes('黄金')) return false;
+      if (augRarity === 1 && a.rarity !== 1 && !a.rarity_label?.includes('白银')) return false;
       if (!q) return true;
       return a.name.toLowerCase().includes(q) || stripHtmlTags(a.description).toLowerCase().includes(q);
     });
@@ -466,8 +468,8 @@ export const MetaView: React.FC<MetaViewProps> = ({ navRequest }) => {
                   <div className="segmented">
                     {[
                       { k: 0, label: '全部品质' },
-                      { k: 4, label: '棱彩' },
-                      { k: 2, label: '黄金' },
+                      { k: 8, label: '棱彩' },
+                      { k: 4, label: '黄金' },
                       { k: 1, label: '白银' },
                     ].map((r) => (
                       <button
@@ -504,7 +506,7 @@ export const MetaView: React.FC<MetaViewProps> = ({ navRequest }) => {
                 </div>
               ) : (
                 <div className="cards-grid-3">
-                  {filteredAugments.slice(0, 90).map((aug) => (
+                  {filteredAugments.slice(0, 300).map((aug) => (
                     <div key={aug.id} className="hx-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <img

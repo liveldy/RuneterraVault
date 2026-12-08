@@ -15,6 +15,8 @@ const (
 	defaultOpggMCPURL        = "https://mcp-api.op.gg/mcp"
 	defaultTencentGuidesBase = "https://lol.qq.com/act/lbp/common/guides"
 	defaultTencentKiwiURL    = "https://game.gtimg.cn/images/lol/act/img/js/kiwi/kiwi_augments.json"
+	defaultHextechMayhemURL  = "https://hextech.dtodo.cn/data/aram-mayhem-augments.zh_cn.json"
+	defaultBlitzAPIBase      = "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol"
 	defaultMetaTFTCompsURL   = "https://api-hc.metatft.com/tft-comps-api/comps_data?queue=1100&patch=current"
 	opggStaticCDN            = "https://opgg-static.akamaized.net"
 )

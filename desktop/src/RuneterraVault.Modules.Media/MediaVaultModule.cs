@@ -10,7 +10,7 @@ public sealed class MediaVaultModule : IVaultModule
         Id: "media",
         DisplayName: "影片",
         EnglishName: "Vault Theater",
-        Version: "1.0.0",
+        Version: "1.0.1",
         Category: "Official Pure CG",
         Description: "英雄联盟官方纯 CG 影片点播与封面常驻影库",
         Status: VaultModuleStatus.Active,

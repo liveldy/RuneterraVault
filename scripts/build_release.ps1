@@ -11,21 +11,22 @@ try {
     Write-Host '=== Building Responsive Web Client & Android APK ==='
     Push-Location (Join-Path $projectRoot 'web')
     try {
+        if (Test-Path 'dist') { Remove-Item 'dist' -Recurse -Force }
         & npm run build
         if ($LASTEXITCODE -ne 0) { throw 'Web client Vite build failed' }
     } finally { Pop-Location }
 
     $webappDir = Join-Path $projectRoot 'server\internal\server\webapp'
+    if (Test-Path $webappDir) { Remove-Item $webappDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $webappDir | Out-Null
-    Remove-Item (Join-Path $webappDir '*') -Recurse -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $projectRoot 'web\dist\*') $webappDir -Recurse -Force
 
     $androidAssetsDir = Join-Path $projectRoot 'android\app\src\main\assets'
+    if (Test-Path $androidAssetsDir) { Remove-Item $androidAssetsDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $androidAssetsDir | Out-Null
-    Remove-Item (Join-Path $androidAssetsDir '*') -Recurse -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $projectRoot 'web\dist\*') $androidAssetsDir -Recurse -Force
 
-    $androidApk = Join-Path $distDir 'RuneterraVault-1.0.0.apk'
+    $androidApk = Join-Path $distDir 'RuneterraVault-1.0.1.apk'
     if (Test-Path $androidApk) { Remove-Item $androidApk -Force }
     $gradleBin = (Get-Item "C:\Users\Nelson\.gradle\wrapper\dists\gradle-8.11.1-all\*\gradle-8.11.1\bin\gradle.bat" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
     if (-not $gradleBin) { $gradleBin = (Get-Command gradle -ErrorAction SilentlyContinue).Source }
@@ -56,11 +57,20 @@ try {
     } finally { Pop-Location }
 
     Write-Host '=== Publishing Windows x64 self-contained desktop ==='
+    $appObjRelease = Join-Path $projectRoot 'desktop\src\RuneterraVault.App\obj\Release'
+    if (Test-Path $appObjRelease) { Remove-Item $appObjRelease -Recurse -Force }
     & dotnet publish desktop\src\RuneterraVault.App\RuneterraVault.App.csproj `
         -c Release -r win-x64 --self-contained true `
         -p:PublishReadyToRun=true -p:DebugType=None -p:DebugSymbols=false `
         -o $pubDir
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+
+    # Verify embedded requireAdministrator manifest in final apphost binary
+    $pubExe = Join-Path $pubDir 'RuneterraVault.exe'
+    $exeText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pubExe))
+    if ($exeText -notmatch 'requireAdministrator') {
+        throw 'Published RuneterraVault.exe is missing requireAdministrator manifest!'
+    }
 
     # Ensure whisper_worker.py is placed under tools\ in publish directory
     $toolsPub = Join-Path $pubDir 'tools'
@@ -68,7 +78,7 @@ try {
     Copy-Item (Join-Path $projectRoot 'desktop\tools\whisper_worker.py') (Join-Path $toolsPub 'whisper_worker.py') -Force
 
     Write-Host '=== Building portable win-x64 ZIP ==='
-    $portableZip = Join-Path $distDir 'RuneterraVault-win-x64-1.0.0.zip'
+    $portableZip = Join-Path $distDir 'RuneterraVault-win-x64-1.0.1.zip'
     if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
     $stagePortable = Join-Path $distDir 'portable-stage\RuneterraVault'
     if (Test-Path (Split-Path $stagePortable -Parent)) { Remove-Item (Split-Path $stagePortable -Parent) -Recurse -Force }
@@ -106,18 +116,18 @@ try {
     if (Test-Path $srcZip) { Remove-Item $srcZip -Force }
     $env:RV_SRC_ROOT = $projectRoot
     $env:RV_SRC_ZIP = $srcZip
-    & D:\python\python.exe -c "import os, zipfile, pathlib; root = pathlib.Path(os.environ['RV_SRC_ROOT']); out = pathlib.Path(os.environ['RV_SRC_ZIP']); skip_dirs = {'.git', 'bin', 'obj', 'dist', '.tools', '.taste-skill', '__pycache__', '.vs', '.vscode', 'node_modules', '.gradle', 'build', 'shots-check'}; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(p, arcname=str(p.relative_to(root))) for p in root.rglob('*') if p.is_file() and not any(part in skip_dirs for part in p.relative_to(root).parts) and p.relative_to(root).name.lower() not in {'design.md', '.env', 'load.mp4', 'local.properties'} and p.relative_to(root).suffix.lower() != '.db']; zf.close()"
+    & D:\python\python.exe -c "import os, zipfile, pathlib; root = pathlib.Path(os.environ['RV_SRC_ROOT']); out = pathlib.Path(os.environ['RV_SRC_ZIP']); skip_dirs = {'.git', 'bin', 'obj', 'dist', '.tools', '.taste-skill', '__pycache__', '.vs', '.vscode', 'node_modules', '.gradle', 'build', 'shots-check', 'shots-verify-bin'}; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(p, arcname=str(p.relative_to(root))) for p in root.rglob('*') if p.is_file() and not any(part in skip_dirs for part in p.relative_to(root).parts) and p.relative_to(root).name.lower() not in {'design.md', '.env', 'load.mp4', 'local.properties'} and p.relative_to(root).suffix.lower() != '.db']; zf.close()"
     if ($LASTEXITCODE -ne 0) { throw 'Source zip failed' }
 
-    $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.0.exe'
+    $setupExe = Join-Path $distDir 'RuneterraVault-Setup-1.0.1.exe'
     $manifest = [ordered]@{
-        version        = '1.0.0'
-        notes          = '符文藏馆 RuneterraVault 1.0.0：全量三端上线（Windows 桌面端、Android APK 与在线网页端），新增「联盟语录集锦」（Holos 管理员云端编辑）、3D 透明「联盟桌宠」（小小格温 & 小小阿狸）、工具箱图标化改造、放大对局辅助文字，并开放开源仓库。'
-        windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.0.exe'
+        version        = '1.0.1'
+        notes          = '符文藏馆 RuneterraVault 1.0.1：默认以管理员权限单次启动免重复提权；全面更新海克斯大乱斗最新梯度/强化的多源实时数据，对局辅助支持 2999 局内实时同步关键海克斯选择；联盟桌宠移除底部悬浮条、修正小小英雄仰视视角、新增自主桌面漫步与动作自适应防裁剪。'
+        windows        = '/api/v1/releases/RuneterraVault-Setup-1.0.1.exe'
         windowsSha256  = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
-        portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip'
+        portable       = '/api/v1/releases/RuneterraVault-win-x64-1.0.1.zip'
         portableSha256 = (Get-FileHash -LiteralPath $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
-        android        = '/api/v1/releases/RuneterraVault-1.0.0.apk'
+        android        = '/api/v1/releases/RuneterraVault-1.0.1.apk'
         androidSha256  = (Get-FileHash -LiteralPath $androidApk -Algorithm SHA256).Hash.ToLowerInvariant()
         web            = '/'
         source         = '/api/v1/releases/RuneterraVault-source.zip'
@@ -126,6 +136,12 @@ try {
     }
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $distDir 'manifest.json'), ($manifest | ConvertTo-Json -Depth 4), $utf8NoBom)
+
+    $sumLines = Get-ChildItem -LiteralPath $distDir -File | Where-Object { $_.Name -ne 'sha256sums.txt' } | Sort-Object Name | ForEach-Object {
+        $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$h  $($_.Name)"
+    }
+    [System.IO.File]::WriteAllText((Join-Path $distDir 'sha256sums.txt'), (($sumLines -join "`n") + "`n"), $utf8NoBom)
 
     Get-ChildItem -LiteralPath $distDir -File | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
 } finally {

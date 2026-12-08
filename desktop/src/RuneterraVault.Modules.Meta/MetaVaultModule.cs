@@ -12,7 +12,7 @@ public sealed class MetaVaultModule : IVaultModule, INavigableModule
         Id: "data-meta",
         DisplayName: "数据",
         EnglishName: "LoL Meta",
-        Version: "1.0.0",
+        Version: "1.0.1",
         Category: "全服全模式数据",
         Description: "全球16大区全模式（单双排位/极地大乱斗/斗魂竞技场/无限火力/极限闪击）英雄梯度与胜率、出装符文加点、克制组合、版本与时长走势、技能百科及召唤师实时战绩查询",
         Status: VaultModuleStatus.Active,

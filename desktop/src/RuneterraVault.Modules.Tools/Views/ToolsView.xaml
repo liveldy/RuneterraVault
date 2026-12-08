@@ -90,6 +90,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -370,6 +371,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -380,9 +382,6 @@
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,0,0">
                         <CheckBox Content="局内实时自动刷新 (2.5s)" IsChecked="{Binding IsAutoMonitorEnabled}"
                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <Button Content="提权读BP" Style="{DynamicResource VaultSecondaryButton}" Height="30" FontSize="13" Padding="10,0" Margin="0,0,6,0"
-                                Command="{Binding RestartElevatedCommand}"
-                                Visibility="{Binding ShowElevationButton, Converter={StaticResource BoolToVis}}" />
                         <Button Content="检测对局" Style="{DynamicResource VaultPrimaryButton}" Height="30" FontSize="13" Padding="14,0" Margin="0,0,6,0"
                                 Command="{Binding ScanNowCommand}" />
                         <Button Content="演示对局" Style="{DynamicResource VaultSecondaryButton}" Height="30" FontSize="13" Padding="12,0"
@@ -473,8 +472,40 @@
                 </Grid>
             </Border>
 
-            <!-- Row 2: 单页全览 5v5 对阵矩阵（零滚动，五等分自适应屏幕高度，加大字号提升可读性） -->
-            <Grid Grid.Row="2">
+            <!-- Row 2: 海克斯大乱斗 · 局内关键海克斯实时同步建议条（仅在海克斯模式激活） -->
+            <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="#660AC8B9"
+                    BorderThickness="1" CornerRadius="2" Padding="10,4" Margin="0,0,0,5"
+                    Visibility="{Binding HasMayhemAdvisor, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding MayhemAdvisorHeader}"
+                               FontFamily="{DynamicResource LoLDisplayFont}" FontSize="12.5" FontWeight="Bold"
+                               Foreground="#0AC8B9" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ItemsControl ItemsSource="{Binding MayhemAdvisorItems}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{Binding TierBorderBrush}"
+                                        BorderThickness="1" CornerRadius="2" Padding="6,2" Margin="0,0,6,0"
+                                        Opacity="{Binding ChipOpacity}" ToolTip="{Binding TooltipText}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,5,0" />
+                                        <Border Background="{Binding StatusBackgroundBrush}" CornerRadius="2" Padding="4,0" Margin="0,0,5,0">
+                                            <TextBlock Text="{Binding StatusBadgeText}" FontSize="10.5" FontWeight="Bold" Foreground="{Binding StatusForegroundBrush}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding NameZh}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextStrongBrush}" Margin="0,0,5,0" />
+                                        <TextBlock Text="{Binding TierWinText}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+            </Border>
+
+            <!-- Row 3: 单页全览 5v5 对阵矩阵（零滚动，五等分自适应屏幕高度，加大字号提升可读性） -->
+            <Grid Grid.Row="3">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="10" />
@@ -502,8 +533,8 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{Binding CardBorderBrush}"
+                                                BorderThickness="{Binding CardBorderThickness}" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="50" />
@@ -581,9 +612,12 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{Binding TierBorderBrush}"
-                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
+                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" Opacity="{Binding ChipOpacity}" ToolTip="{Binding TooltipText}">
                                                                         <StackPanel Orientation="Horizontal">
                                                                             <Image Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,4,0" />
+                                                                            <Border Background="{Binding StatusBackgroundBrush}" CornerRadius="1" Padding="3,0" Margin="0,0,3,0">
+                                                                                <TextBlock Text="{Binding StatusBadgeText}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding StatusForegroundBrush}" />
+                                                                            </Border>
                                                                             <TextBlock Text="{Binding NameZh}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                                         </StackPanel>
                                                                     </Border>
@@ -637,8 +671,8 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                BorderThickness="1" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{Binding CardBorderBrush}"
+                                                BorderThickness="{Binding CardBorderThickness}" CornerRadius="2" Padding="8,3" Margin="0,0,0,4">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="50" />
@@ -716,9 +750,12 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <Border Background="{DynamicResource AppBgBrush}" BorderBrush="{Binding TierBorderBrush}"
-                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" ToolTip="{Binding TooltipText}">
+                                                                            BorderThickness="1" CornerRadius="2" Padding="5,1" Margin="0,0,4,0" Opacity="{Binding ChipOpacity}" ToolTip="{Binding TooltipText}">
                                                                         <StackPanel Orientation="Horizontal">
                                                                             <Image Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,4,0" />
+                                                                            <Border Background="{Binding StatusBackgroundBrush}" CornerRadius="1" Padding="3,0" Margin="0,0,3,0">
+                                                                                <TextBlock Text="{Binding StatusBadgeText}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding StatusForegroundBrush}" />
+                                                                            </Border>
                                                                             <TextBlock Text="{Binding NameZh}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                                         </StackPanel>
                                                                     </Border>
@@ -750,7 +787,7 @@
             </Grid>
 
             <!-- 浮层：点击「详情」弹出完整 17 维战绩分析对话框 -->
-            <Border Grid.Row="0" Grid.RowSpan="3" Background="#C8010A13"
+            <Border Grid.Row="0" Grid.RowSpan="4" Background="#C8010A13"
                     Visibility="{Binding IsDetailModalOpen, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}"
                         BorderThickness="1" CornerRadius="2" MaxWidth="540" MaxHeight="380" Padding="20" VerticalAlignment="Center">
@@ -974,6 +1011,8 @@
                     BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,8">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="自由漫步" IsChecked="{Binding AutoWander}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <TextBlock Text="桌宠尺寸" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Slider Minimum="180" Maximum="420" Value="{Binding PetSize}" Width="110" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <Button Content="{Binding FloatingToggleLabel}" Style="{DynamicResource VaultPrimaryButton}" Height="32" Padding="18,0"

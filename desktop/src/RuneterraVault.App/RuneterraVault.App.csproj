@@ -9,9 +9,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\RuneterraVault.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <ApplicationManifest Condition="'$(NoElevationManifest)' != '1'">app.manifest</ApplicationManifest>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Product>RuneterraVault</Product>
     <Company>符文藏馆 RuneterraVault</Company>
     <Description>League of Legends asset extraction and Whisper voice transcription desktop workbench</Description>

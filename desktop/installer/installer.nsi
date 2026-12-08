@@ -1,9 +1,9 @@
 Unicode True
 !include "MUI2.nsh"
 !define PRODUCT "RuneterraVault"
-!define VERSION "1.0.0"
+!define VERSION "1.0.1"
 Name "${PRODUCT}"
-OutFile "..\..\dist\RuneterraVault-Setup-1.0.0.exe"
+OutFile "..\..\dist\RuneterraVault-Setup-1.0.1.exe"
 InstallDir "$LOCALAPPDATA\Programs\RuneterraVault"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -21,11 +21,11 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey /LANG=2052 "ProductName" "RuneterraVault"
 VIAddVersionKey /LANG=2052 "FileDescription" "符文藏馆 RuneterraVault 安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "1.0.0"
-VIAddVersionKey /LANG=2052 "ProductVersion" "1.0.0"
+VIAddVersionKey /LANG=2052 "FileVersion" "1.0.1"
+VIAddVersionKey /LANG=2052 "ProductVersion" "1.0.1"
 VIAddVersionKey /LANG=2052 "CompanyName" "符文藏馆 RuneterraVault"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (c) 2026 RuneterraVault"
 

@@ -24,6 +24,11 @@ public sealed partial class PetCardVm : ObservableObject
     public string NameZh => Dto.NameZh;
     public string EnglishName => Dto.EnglishName;
     public string Source => Dto.Source;
+    public bool IsChibi =>
+        Id.Contains("chibi", StringComparison.OrdinalIgnoreCase) ||
+        Alias.Contains("chibi", StringComparison.OrdinalIgnoreCase) ||
+        EnglishName.Contains("chibi", StringComparison.OrdinalIgnoreCase) ||
+        NameZh.Contains("小小", StringComparison.Ordinal);
 
     [ObservableProperty] private ImageSource? _icon;
     [ObservableProperty] private bool _isSelected;
@@ -38,6 +43,7 @@ public sealed partial class DesktopPetViewModel : ObservableObject, IDisposable
     public event Action<string, string>? LoadModelRequested; // modelFilePath, defaultActionHint
     public event Action<string>? PlayAnimationRequested;
     public event Action<bool, int, string, string>? ToggleFloatingPetRequested; // show, sizePx, modelPath, actionHint
+    public event Action<bool>? AutoWanderChanged;
 
     public DesktopPetViewModel(VaultShellContext shell, ToolsImageCache imgCache)
     {
@@ -61,6 +67,16 @@ public sealed partial class DesktopPetViewModel : ObservableObject, IDisposable
     public string FloatingToggleLabel => IsFloatingActive ? "收回桌面悬浮宠物" : "召唤到 Windows 桌面";
 
     partial void OnIsFloatingActiveChanged(bool value) => OnPropertyChanged(nameof(FloatingToggleLabel));
+
+    partial void OnAutoWanderChanged(bool value) => AutoWanderChanged?.Invoke(value);
+
+    public void CycleNextPet()
+    {
+        if (Pets.Count <= 1) return;
+        int idx = SelectedPet is null ? -1 : Pets.IndexOf(SelectedPet);
+        var next = Pets[(idx + 1) % Pets.Count];
+        _ = SelectPetAsync(next);
+    }
 
     partial void OnSelectedRawClipChanged(string value)
     {

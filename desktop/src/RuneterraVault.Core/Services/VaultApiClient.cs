@@ -7,7 +7,7 @@ namespace RuneterraVault.Core.Services;
 
 public sealed class ServerVersionInfo
 {
-    [JsonPropertyName("version")] public string Version { get; set; } = "1.0.0";
+    [JsonPropertyName("version")] public string Version { get; set; } = "1.0.1";
     [JsonPropertyName("notes")] public string Notes { get; set; } = "";
     [JsonPropertyName("windows")] public string Windows { get; set; } = "";
     [JsonPropertyName("windowsSha256")] public string WindowsSha256 { get; set; } = "";
@@ -69,7 +69,7 @@ public sealed class RemoteVoiceNoteRecord
 
 public sealed partial class VaultApiClient : IDisposable
 {
-    public const string CurrentClientVersion = "1.0.0";
+    public const string CurrentClientVersion = "1.0.1";
     private readonly AppSettingsStore _settings;
     private readonly HttpClient _http;
 

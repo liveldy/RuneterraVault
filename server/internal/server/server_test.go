@@ -23,7 +23,7 @@ func newTestServer(t *testing.T) (*Server, string) {
 	if err := os.MkdirAll(hashDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(filepath.Join(relDir, "RuneterraVault-Setup-1.0.0.exe"), []byte("MZ-TEST-INSTALLER"), 0o644)
+	_ = os.WriteFile(filepath.Join(relDir, "RuneterraVault-Setup-1.0.1.exe"), []byte("MZ-TEST-INSTALLER"), 0o644)
 	_ = os.WriteFile(filepath.Join(hashDir, "hashes.game.txt.0"), []byte("1234567890abcdef data/test.bin\n"), 0o644)
 
 	holosMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +91,7 @@ func TestHealthVersionModulesAndPortal(t *testing.T) {
 		{"/api/v1/lol/hashes/hashes.game.txt.0", 200},
 		{"/api/v1/lol/hashes/invalid_file.txt", 400},
 		{"/api/v1/nonexistent", 404},
-		{"/api/v1/releases/RuneterraVault-Setup-1.0.0.exe", 200},
+		{"/api/v1/releases/RuneterraVault-Setup-1.0.1.exe", 200},
 		{"/api/v1/releases/missing.exe", 404},
 		{"/api/v1/meta/champion", 400},
 		{"/api/v1/meta/summoner", 400},

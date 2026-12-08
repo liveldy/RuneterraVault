@@ -23,6 +23,7 @@ import (
 
 const (
 	metaSnapshotTTL    = 12 * time.Hour
+	mayhemSnapshotTTL  = 4 * time.Hour
 	metaDetailTTL      = 6 * time.Hour
 	metaSummonerTTL    = 15 * time.Minute
 	metaLeaderboardTTL = 12 * time.Hour
@@ -63,11 +64,18 @@ func New(cfg Config) (*Service, error) {
 	if strings.TrimSpace(cfg.OpggWebBaseURL) == "" {
 		cfg.OpggWebBaseURL = defaultOpggWebBase
 	}
+	isLocalMock := strings.Contains(cfg.OpggAPIBaseURL, "127.0.0.1") || strings.Contains(cfg.OpggAPIBaseURL, "localhost")
 	if strings.TrimSpace(cfg.TencentGuidesBaseURL) == "" {
 		cfg.TencentGuidesBaseURL = defaultTencentGuidesBase
 	}
 	if strings.TrimSpace(cfg.TencentKiwiURL) == "" {
 		cfg.TencentKiwiURL = defaultTencentKiwiURL
+	}
+	if strings.TrimSpace(cfg.HextechMayhemURL) == "" && !isLocalMock {
+		cfg.HextechMayhemURL = defaultHextechMayhemURL
+	}
+	if strings.TrimSpace(cfg.BlitzAPIBaseURL) == "" && !isLocalMock {
+		cfg.BlitzAPIBaseURL = defaultBlitzAPIBase
 	}
 	if strings.TrimSpace(cfg.MetaTFTCompsURL) == "" {
 		cfg.MetaTFTCompsURL = defaultMetaTFTCompsURL
@@ -261,10 +269,15 @@ func (s *Service) GetTierList(ctx context.Context, region, mode, tierFilter, pos
 	posFilter := normalizePosition(position)
 
 	cacheKey := fmt.Sprintf("tierlists/%s_%s_%s.json", reg, md, tf)
+	ttl := metaSnapshotTTL
+	if md == "aram_mayhem" {
+		cacheKey = fmt.Sprintf("tierlists/%s_%s_%s_v2.json", reg, md, tf)
+		ttl = mayhemSnapshotTTL
+	}
 	var baseResp *TierListResponse
 	if !forceRefresh {
 		var disk TierListResponse
-		if s.readDiskJSON(cacheKey, metaSnapshotTTL, &disk) && len(disk.Items) > 0 {
+		if s.readDiskJSON(cacheKey, ttl, &disk) && len(disk.Items) > 0 {
 			baseResp = sanitizeTierListResponse(&disk)
 		}
 	}
@@ -617,8 +630,13 @@ func (s *Service) GetChampionDetail(ctx context.Context, champQuery, region, mod
 	}
 
 	cacheKey := fmt.Sprintf("champions/%s_%s_%s_%s_%s.json", ch.Slug, reg, md, tf, pos)
+	ttl := metaDetailTTL
+	if md == "aram_mayhem" {
+		cacheKey = fmt.Sprintf("champions/%s_%s_%s_%s_%s_v2.json", ch.Slug, reg, md, tf, pos)
+		ttl = mayhemSnapshotTTL
+	}
 	var cached ChampionAnalyticsResponse
-	if s.readDiskJSON(cacheKey, metaDetailTTL, &cached) && cached.Encyclopedia.Key != "" {
+	if s.readDiskJSON(cacheKey, ttl, &cached) && cached.Encyclopedia.Key != "" {
 		return sanitizeChampionAnalytics(&cached), nil
 	}
 

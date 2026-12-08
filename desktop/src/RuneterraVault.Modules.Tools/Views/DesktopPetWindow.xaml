@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="RuneterraVault Companion"
-        Width="260" Height="290"
+        Width="260" Height="260"
         WindowStyle="None"
         Background="Transparent"
         Topmost="True"
@@ -13,36 +13,7 @@
         <WindowChrome GlassFrameThickness="-1" CaptionHeight="0" CornerRadius="0" ResizeBorderThickness="0" />
     </WindowChrome.WindowChrome>
     <Grid Background="Transparent">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="30" />
-        </Grid.RowDefinitions>
-
         <wv2:WebView2 x:Name="FloatingPetWebView"
-                      Grid.Row="0"
                       DefaultBackgroundColor="Transparent" />
-
-        <!-- 底部悬浮互动控制条（鼠标悬停显露，支持拖动、动作切换与收回） -->
-        <Border Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Background="#D805101B" BorderBrush="#880AC8B9" BorderThickness="1" CornerRadius="2"
-                Padding="6,2" MouseLeftButtonDown="DragBar_MouseLeftButtonDown" Cursor="SizeAll">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Opacity" Value="0.32" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=IsMouseOver}" Value="True">
-                            <Setter Property="Opacity" Value="1.0" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="⋮⋮" Foreground="#0AC8B9" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="2,0,6,0" />
-                <Button Content="动作" Background="Transparent" BorderThickness="0" Foreground="#F0F6FC" FontSize="11"
-                        Padding="6,1" Cursor="Hand" Click="NextAction_Click" />
-                <Button Content="✕" Background="Transparent" BorderThickness="0" Foreground="#E84057" FontSize="11"
-                        FontWeight="Bold" Padding="6,1" Cursor="Hand" Click="ClosePet_Click" />
-            </StackPanel>
-        </Border>
     </Grid>
 </Window>

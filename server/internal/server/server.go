@@ -29,7 +29,7 @@ import (
 	"runeterravault/internal/tools"
 )
 
-const AppVersion = "1.0.0"
+const AppVersion = "1.0.1"
 
 var validID = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
@@ -534,10 +534,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) currentRelease() Release {
 	rel := Release{
 		Version:     AppVersion,
-		Notes:       "符文藏馆RuneterraVault 1.0.0：全平台开放（Windows / Android / Web）、英雄联盟风格重置、联盟语录集锦与小小英雄桌宠。",
-		Windows:     "/api/v1/releases/RuneterraVault-Setup-1.0.0.exe",
-		Portable:    "/api/v1/releases/RuneterraVault-win-x64-1.0.0.zip",
-		Android:     "/api/v1/releases/RuneterraVault-1.0.0.apk",
+		Notes:       "符文藏馆RuneterraVault 1.0.1：默认管理员权限单次启动、最新海克斯大乱斗梯度与强化数据、对局辅助局内同步海克斯选择，以及小小英雄桌面宠物视角与自主漫步升级。",
+		Windows:     "/api/v1/releases/RuneterraVault-Setup-1.0.1.exe",
+		Portable:    "/api/v1/releases/RuneterraVault-win-x64-1.0.1.zip",
+		Android:     "/api/v1/releases/RuneterraVault-1.0.1.apk",
 		Web:         "/",
 		ClientID:    s.Config.Holos.ClientID,
 		HolosOrigin: s.Config.Holos.Origin,

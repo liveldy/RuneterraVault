@@ -120,7 +120,7 @@ export const App: React.FC = () => {
           <img src="./icon-256.png" alt="符文藏馆" />
           <div>
             <div className="brand-name">符文藏馆</div>
-            <div className="brand-sub">RuneterraVault · v1.0.0</div>
+            <div className="brand-sub">RuneterraVault · v1.0.1</div>
           </div>
         </div>
 

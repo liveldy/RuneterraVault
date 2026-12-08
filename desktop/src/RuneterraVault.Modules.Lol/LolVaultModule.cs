@@ -12,7 +12,7 @@ public sealed class LolVaultModule : IVaultModule, INavigableModule
         Id: "lol-extractor",
         DisplayName: "资源",
         EnglishName: "LoL Resources",
-        Version: "1.0.0",
+        Version: "1.0.1",
         Category: "资源解包与语音转文字",
         Description: "读取 Game\\DATA 与 LeagueClient\\Plugins 多源归档，支持英雄与小小英雄 3D 骨骼动画预览、贴图 PNG 还原、多源资源浏览、Wwise 语音映射及 faster-whisper 转文字备注。",
         Status: VaultModuleStatus.Active,

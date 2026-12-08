@@ -46,7 +46,13 @@ public partial class ToolsView : UserControl
             _vm.Pet.LoadModelRequested += OnPetLoadRequested;
             _vm.Pet.PlayAnimationRequested += OnPetPlayRequested;
             _vm.Pet.ToggleFloatingPetRequested += OnToggleFloatingPet;
+            _vm.Pet.AutoWanderChanged += OnPetAutoWanderChanged;
         }
+    }
+
+    private void OnPetAutoWanderChanged(bool enabled)
+    {
+        Dispatcher.Invoke(() => _floatingPetWin?.SetAutoWander(enabled));
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -85,6 +91,19 @@ public partial class ToolsView : UserControl
             if (_floatingPetWin is null)
             {
                 _floatingPetWin = new DesktopPetWindow();
+                _floatingPetWin.SetAutoWander(_vm?.Pet.AutoWander ?? true);
+                _floatingPetWin.AutoWanderToggled += enabled =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (_vm is not null && _vm.Pet.AutoWander != enabled)
+                            _vm.Pet.AutoWander = enabled;
+                    });
+                };
+                _floatingPetWin.SwitchPetRequested += () =>
+                {
+                    Dispatcher.Invoke(() => _vm?.Pet.CycleNextPet());
+                };
                 _floatingPetWin.Closed += (_, _) =>
                 {
                     _floatingPetWin = null;
@@ -93,7 +112,7 @@ public partial class ToolsView : UserControl
                 _floatingPetWin.Show();
             }
             _floatingPetWin.UpdateSize(sizePx);
-            _floatingPetWin.LoadOrPlay(modelPath, hint);
+            _floatingPetWin.LoadOrPlay(modelPath, hint, _vm?.Pet.SelectedPet?.IsChibi);
         });
     }
 
@@ -135,7 +154,7 @@ public partial class ToolsView : UserControl
         if (!_previewReady || PetPreviewWebView.CoreWebView2 is null || string.IsNullOrEmpty(_pendingModelPath))
             return;
         _ = PetPreviewWebView.ExecuteScriptAsync(
-            PetWebViewHelper.BuildLoadModelScript(_pendingModelPath, _pendingActionHint ?? "idle_base,idle"));
+            PetWebViewHelper.BuildLoadModelScript(_pendingModelPath, _pendingActionHint ?? "idle_base,idle", _vm?.Pet.SelectedPet?.IsChibi));
     }
 
     public async Task<bool> CapturePetPreviewAsync(string pngPath)
@@ -144,5 +163,11 @@ public partial class ToolsView : UserControl
         using var fs = File.Create(pngPath);
         await PetPreviewWebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
         return true;
+    }
+
+    public async Task<bool> CaptureFloatingPetAsync(string pngPath)
+    {
+        if (_floatingPetWin is null) return false;
+        return await _floatingPetWin.CaptureAsync(pngPath);
     }
 }

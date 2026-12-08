@@ -111,9 +111,36 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 		})
 	})
 	mux.HandleFunc("/lol/modes/aram-mayhem", func(w http.ResponseWriter, r *http.Request) {
-		payload := `5a:["$","$L5e",null,{"data":[{"id":3176,"tier":0,"performance":85.17,"popular":7.74,"champion_ids":[{"id":103,"name":"九尾妖狐","key":"ahri","image_url":"https://opgg-static.akamaized.net/ahri.png"}]}]}]`
+		payload := `5a:["$","$L5e",null,{"data":[{"id":3176,"tier":0,"performance":85.17,"popular":7.74,"champion_ids":[{"id":103,"name":"九尾妖狐","key":"ahri","image_url":"https://opgg-static.akamaized.net/ahri.png"}]},{"id":1418,"tier":5,"performance":127.5,"popular":0.01,"champion_ids":[]}]}]`
 		enc, _ := json.Marshal(payload)
 		_, _ = w.Write([]byte(`<script>self.__next_f.push([1,` + string(enc) + `])</script>`))
+	})
+	mux.HandleFunc("/hextech/aram-mayhem-augments.zh_cn.json", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"3176": map[string]any{"id": 3176, "name": "MadScientist", "displayName": "疯狂科学家", "description": "获得35%体型和25%移动速度。", "rarity": 2, "enabled": true, "iconLarge": "mad_large.png"},
+			"1418": map[string]any{"id": 1418, "name": "CrackOpenThatEgg", "displayName": "砸开那颗蛋", "description": "", "rarity": 0, "enabled": false},
+		})
+	})
+	mux.HandleFunc("/blitz/aram_mayhem_augments", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{
+				{"augment_id": "3176", "dt": "2026-12-08", "patch": "16.23", "stats": map[string]any{"tier": 1, "top_champions": []map[string]any{{"champion_id": "103", "tier": 1}}}},
+			},
+		})
+	})
+	mux.HandleFunc("/blitz/aram_mayhem_champions", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{
+				{"champion_id": "103", "dt": "2026-12-08", "patch": "16.23", "stats": map[string]any{"tier": 1}},
+			},
+		})
+	})
+	mux.HandleFunc("/blitz/aram_mayhem_champion", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{
+				{"champion_id": "103", "data": map[string]any{"tier": 1, "augments": map[string]any{"3176": map[string]any{"tier": 1}}}},
+			},
+		})
 	})
 	mux.HandleFunc("/qq/guideschampion_position.js", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`var GUIDES_POS={"list":{"103":{"mid":"661"}},"gameVer":"16.23"};/* trailing */`))
@@ -256,6 +283,8 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 		OpggMCPURL:           ts.URL + "/mcp",
 		TencentGuidesBaseURL: ts.URL + "/qq",
 		TencentKiwiURL:       ts.URL + "/kiwi/kiwi_augments.json",
+		HextechMayhemURL:     ts.URL + "/hextech/aram-mayhem-augments.zh_cn.json",
+		BlitzAPIBaseURL:      ts.URL + "/blitz",
 		MetaTFTCompsURL:      ts.URL + "/metatft/comps",
 		CacheDir:             t.TempDir(),
 	})
@@ -305,15 +334,15 @@ Root("zh_CN",103,Data([Aug(1136,"扇巴掌","每当你<status>定身</status>敌
 
 	// Verify ARAM Mayhem Augment Encyclopedia, Tier List & Hero Dossier
 	augCat, err := svc.GetMayhemAugmentsCatalog(ctx, true)
-	if err != nil || len(augCat.Items) != 1 || augCat.Items[0].Name != "疯狂科学家" || len(augCat.Items[0].Champions) != 1 {
+	if err != nil || len(augCat.Items) != 1 || augCat.Items[0].Name != "疯狂科学家" || !strings.Contains(augCat.Items[0].Description, "35%") || len(augCat.Items[0].Champions) != 1 {
 		t.Fatalf("unexpected mayhem augments catalog: %+v err=%v", augCat, err)
 	}
 	mayhemTier, err := svc.GetTierList(ctx, "kr", "aram_mayhem", "emerald_plus", "all", true)
-	if err != nil || len(mayhemTier.Items) != 1 {
+	if err != nil || len(mayhemTier.Items) != 1 || mayhemTier.Items[0].Tier != 0 {
 		t.Fatalf("unexpected mayhem tierlist: %+v err=%v", mayhemTier, err)
 	}
 	mayhemDet, err := svc.GetChampionDetail(ctx, "Ahri", "kr", "aram_mayhem", "emerald_plus", "none")
-	if err != nil || len(mayhemDet.Augments) != 1 || mayhemDet.Augments[0].Rarity != 8 {
+	if err != nil || len(mayhemDet.Augments) != 1 || mayhemDet.Augments[0].Rarity != 8 || !strings.Contains(mayhemDet.Augments[0].Description, "35%") {
 		t.Fatalf("unexpected mayhem hero detail: %+v err=%v", mayhemDet, err)
 	}
 
